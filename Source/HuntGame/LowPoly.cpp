@@ -132,7 +132,7 @@ void FLowPoly::Blob(const FVector& Center, const FVector& Radii, FColor Color, f
 	TArray<FVector> Dirs;
 	for (const auto& T : F) Dirs.Append({P[T[0]], P[T[1]], P[T[2]]});
 	const float Biggest = Radii.GetMax();
-	for (int32 Level = Biggest < 6.f ? 1 : Biggest < 25.f ? 2 : 3; Level > 0; --Level)
+	for (int32 Level = Biggest < 25.f ? 2 : 3; Level > 0; --Level)
 	{
 		TArray<FVector> Finer;
 		for (int32 i = 0; i < Dirs.Num(); i += 3)
@@ -758,7 +758,7 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 		M.SoftBall(FVector(0, 0, 53), FVector(17, 28, 13), Olive);
 		M.SoftBall(FVector(0, 0, 9), FVector(60, 60, 4), BarkDark); M.AsPaint();
 		for (int32 S = -1; S <= 1; S += 2) { M.SoftTube(FVector(22, S * 10, 14), FVector(18, S * 11, 56), 5, 5, FColor(240, 226, 120)); M.AsPaint(); }
-		M.Melt(9.f, 1.1f);
+		M.Melt(9.f, .8f);
 		M.Box(FVector(20.5f, 0, 9), FVector(2, 4.5f, 3.5f), FColor(214, 180, 84));
 		M.Box(FVector(-26, 0, 33), FVector(10, 17, 20), Olive);
 		M.Box(FVector(-27, 0, 47), FVector(11.5f, 18, 7), FLowPoly::Shade(Olive, -.2f));
@@ -795,18 +795,75 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 	{
 		M.SoftTube(FVector(0, 27, 0), FVector(16, 27, -24), 9, 7.4f, Olive); M.SoftTube(FVector(16, 27, -24), FVector(32, 15, -11), 7.4f, 6, Olive); M.SoftBall(FVector(37, 12, -9), FVector(6.6f), Skin);
 		M.Melt(3.f, 1.3f);
+		M.Tube(FVector(29, 17.2f, -13.4f), FVector(33.4f, 13.9f, -9.8f), 7.1f, 7.1f, 12, FLowPoly::Shade(Olive, -.25f));   // cuffs
+		M.Tube(FVector(53.4f, 3.1f, -11.1f), FVector(58.4f, 7.2f, -9.5f), 7.1f, 7.1f, 12, FLowPoly::Shade(Olive, -.25f));
 		M.SoftTube(FVector(0, -27, 0), FVector(26, -20, -20), 9, 7.4f, Olive); M.SoftTube(FVector(26, -20, -20), FVector(57, 6, -10), 7.4f, 6, Olive); M.SoftBall(FVector(62, 10, -8), FVector(6.6f), Skin);
 		M.Melt(3.f, 1.3f);
 	}
 	else if (N == TEXT("Rifle"))
 	{
-		M.Box(FVector(-22, 0, -5), FVector(15, 2.6f, 6), FColor(126, 78, 44), FRotator(12, 0, 0));
-		M.Box(FVector(6, 0, 0), FVector(18, 3, 4.6f), FColor(126, 78, 44));
-		M.Box(FVector(30, 0, -.5f), FVector(14, 2.6f, 3), FColor(140, 90, 52));
-		M.Tube(FVector(10, 0, 3), FVector(68, 0, 3), 2, 1.8f, 12, FColor(62, 66, 72));
-		M.Tube(FVector(0, 0, 10), FVector(24, 0, 10), 2.7f, 3.2f, 14, FColor(44, 46, 50));
-		M.Box(FVector(6, 0, 6.5f), FVector(1.5f, 1.2f, 3), Metal); M.Box(FVector(18, 0, 6.5f), FVector(1.5f, 1.2f, 3), Metal);
-		M.Blob(FVector(-4, 0, -8), FVector(5, 1.5f, 5), Metal);
+		const FColor Walnut(140, 82, 44), Steel(70, 76, 86, 40), Blacked(38, 41, 47, 70), Brass(214, 170, 78, 40);
+		// A round part along X: each pair is a place and the radius there.
+		auto Lathe = [&](const FVector& At, const TArray<FVector2D>& Outline, FColor C)
+		{
+			const int32 Last = Outline.Num() - 1;
+			M.Sheet([&](float U, float V)
+			{
+				const int32 k = FMath::Min(int32(V * Last), Last - 1);
+				const FVector2D E = FMath::Lerp(Outline[k], Outline[k + 1], FMath::Clamp(V * Last - k, 0.f, 1.f));
+				return At + FVector(E.X, FMath::Cos(U * 2 * PI) * E.Y, FMath::Sin(U * 2 * PI) * E.Y);
+			}, 32, Last * 2, At + FVector(FMath::Lerp(Outline[Last / 2].X, Outline[FMath::Min(Last / 2 + 1, Last)].X, (Last % 2) * .5f), 0, 0), [&](float, float) { return C; });
+		};
+		// One piece of wood from the shoulder to the front hand.
+		M.SoftBall(FVector(-29, 0, -7.5f), FVector(12, 2.9f, 6.2f), Walnut, FVector(1, 0, .16f));
+		M.SoftTube(FVector(-34, 0, -4.4f), FVector(-13, 0, -1.6f), 2.6f, 2.7f, Walnut);
+		M.SoftTube(FVector(-14, 0, -2.4f), FVector(0, 0, -.6f), 2.7f, 3, Walnut);
+		M.SoftTube(FVector(-9, 0, -3), FVector(-13, 0, -8.6f), 2.6f, 2.2f, Walnut);
+		M.SoftBall(FVector(9, 0, -.4f), FVector(17, 3.2f, 3.7f), Walnut);
+		M.SoftTube(FVector(14, 0, -.2f), FVector(43, 0, .6f), 3.1f, 2.3f, Walnut);
+		M.SoftBall(FVector(-44, 0, -8), FVector(5.5f, 12, 14), Blacked); M.AsPaint();
+		M.SoftBall(FVector(44.6f, 0, .6f), FVector(3, 8, 8), Blacked); M.AsPaint();
+		M.Melt(3.5f, .55f);
+		for (int32 i = 0; i < M.Verts.Num(); ++i) if (M.Colors[i].R > 100)   // grain, with a little varnish
+		{
+			const FVector& P = M.Verts[i];
+			const float Wave = P.Z * 1.5f + P.Y * .5f + 2.2f * FMath::PerlinNoise3D(P * FVector(.05f, .2f, .2f) + 4.f);
+			M.Colors[i] = FLowPoly::Shade(M.Colors[i], .11f * FMath::Sin(Wave * 2.4f));
+			M.Colors[i].A = 130;
+		}
+		// Action, barrel and muzzle
+		M.SoftTube(FVector(-6, 0, 2.6f), FVector(17, 0, 3.1f), 2.5f, 2.6f, Steel);
+		M.SoftTube(FVector(1, -2, 3), FVector(10, -2, 3), 1.1f, 1.1f, Blacked);
+		M.Melt(.8f, .5f);
+		const int32 Metals = M.Verts.Num();
+		Lathe(FVector(0, 0, 3), {{14, 2.5f}, {18, 2.5f}, {21, 2.05f}, {40, 1.75f}, {62, 1.6f}, {62.6f, 2.1f}, {63.2f, 2.3f}, {67.4f, 2.3f}, {68, 2.1f}, {68, 1.2f}, {66, 1.1f}}, Steel);
+		M.Blob(FVector(66.2f, 0, 3), FVector(.4f, 1.2f, 1.2f), FColor(12, 12, 14));
+		// Bolt, trigger and its guard
+		M.Tube(FVector(-3, 1.5f, 3), FVector(-4.5f, 5.4f, 1), .75f, .65f, 6, Steel);
+		M.Blob(FVector(-4.7f, 6, .6f), FVector(1.35f), Steel);
+		M.Sheet([&](float U, float V)
+		{
+			const float A = PI * (1.f + V), B = U * 2 * PI, R = .5f * FMath::Cos(B);
+			return FVector(-3.6f + FMath::Cos(A) * (4.2f + R), .8f * FMath::Sin(B), -2.8f + FMath::Sin(A) * (3.7f + R));
+		}, 12, 20, FVector(-3.6f, 0, -6.4f), [&](float, float) { return Steel; });
+		M.Tube(FVector(-3, 0, -2.6f), FVector(-4, 0, -5.4f), .5f, .4f, 6, Brass);
+		// Scope: a wide eyepiece, a slim tube and a wide front, with glass at both ends
+		Lathe(FVector(0, 0, 10), {{-.6f, 2.3f}, {-1.5f, 2.5f}, {-1.7f, 2.8f}, {-1.4f, 3.05f}, {-.8f, 3.15f}, {3, 3.15f}, {4, 3.0f}, {5.4f, 2.3f}, {6.4f, 1.95f}, {10, 1.9f}, {15, 1.9f}, {16.4f, 2.05f}, {19.5f, 3.2f}, {21, 3.45f}, {25, 3.5f}, {25.6f, 3.4f}, {25.9f, 3.1f}, {25.6f, 2.8f}, {24.6f, 2.7f}}, Blacked);
+		Lathe(FVector(0, 0, 10), {{1.3f, 3.15f}, {1.4f, 3.32f}, {1.6f, 3.38f}, {2.2f, 3.38f}, {2.4f, 3.32f}, {2.5f, 3.15f}}, Brass);
+		for (const FVector& L : {FVector(-.7f, 2.45f, -1), FVector(24.8f, 2.8f, 1)})
+			M.Sheet([&](float U, float V) { return FVector(L.X + L.Z * .5f * (1.f - V * V), FMath::Cos(U * 2 * PI) * L.Y * V, 10 + FMath::Sin(U * 2 * PI) * L.Y * V); }, 32, 6, FVector(12, 0, 10), [&](float U, float V)
+			{
+				// Sky in the top of the glass, dark below.
+				const float High = V * FMath::Sin(U * 2 * PI + .6f);
+				return Mix(FColor(26, 52, 78, 0), FColor(120, 190, 214, 0), FMath::SmoothStep(-.35f, .85f, High));
+			});
+		M.Tube(FVector(10.5f, 0, 11.4f), FVector(10.5f, 0, 13.1f), 1.5f, 1.4f, 12, Blacked); M.Blob(FVector(10.5f, 0, 13.1f), FVector(1.4f, 1.4f, .4f), Blacked);
+		M.Tube(FVector(10.5f, 1.4f, 10), FVector(10.5f, 3.1f, 10), 1.5f, 1.4f, 12, Blacked); M.Blob(FVector(10.5f, 3.1f, 10), FVector(1.4f, .4f, 1.4f), Blacked);
+		for (const float X : {7.6f, 13.6f})
+		{
+			Lathe(FVector(X, 0, 10), {{-1, 1.9f}, {-.95f, 2.25f}, {-.7f, 2.4f}, {.7f, 2.4f}, {.95f, 2.25f}, {1, 1.9f}}, Steel);
+			M.Box(FVector(X, 0, 6.6f), FVector(1, 1.15f, 1.9f), Steel);
+		}
 	}
 	else if (N == TEXT("Dart"))
 	{

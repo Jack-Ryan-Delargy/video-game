@@ -40,8 +40,14 @@ def finish(m):
 
 m = material("M_LowPoly")
 mel.connect_material_property(vertex_colour(m), "", P.MP_BASE_COLOR)
-constant(m, .95, P.MP_ROUGHNESS)
-constant(m, .15, P.MP_SPECULAR)
+# The alpha of the colour is how matte it is, so metal and glass can shine.
+alpha = mel.create_material_expression(m, unreal.MaterialExpressionVertexColor, -700, 300)
+for shiny, matte, prop, y in ((.22, .95, P.MP_ROUGHNESS, 250), (.6, .15, P.MP_SPECULAR, 400)):
+    mix = mel.create_material_expression(m, unreal.MaterialExpressionLinearInterpolate, -300, y)
+    mix.set_editor_property("const_a", shiny)
+    mix.set_editor_property("const_b", matte)
+    mel.connect_material_expressions(alpha, "A", mix, "Alpha")
+    mel.connect_material_property(mix, "", prop)
 finish(m)
 
 # The same, with soft brush strokes and small blades of colour painted over the ground.

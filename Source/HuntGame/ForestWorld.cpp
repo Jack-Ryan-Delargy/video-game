@@ -471,6 +471,12 @@ void AForestWorld::NextPhoto()
 		const FVector Cam = Ground(Open.X + Look.X * 330, Open.Y + Look.Y * 330, 165);
 		Overview->SetWorldLocationAndRotation(Cam, (Ground(Open.X, Open.Y, 105) - Cam).Rotation());
 		Overview->SetFieldOfView(65.f);
+		if (Model2 && N % 2)   // and a closer look at the rifle
+		{
+			const FVector Gun = Model2->GetActorLocation() + FRotator(0, 60, 0).RotateVector(FVector(42, 8, 46));
+			const FVector From = FRotator(0, 60 + (N % 4 == 1 ? 75 : -70), 0).Vector();
+			Overview->SetWorldLocationAndRotation(Gun + From * 95 + FVector(0, 0, 22), (-From * 95 - FVector(0, 0, 22)).Rotation());
+		}
 		return;
 	}
 	const FVector Eye = Ground(Spot.X + Side.X * Away, Spot.Y + Side.Y * Away, 165);
