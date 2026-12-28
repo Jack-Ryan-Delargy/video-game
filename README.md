@@ -28,3 +28,11 @@ Add these to `UnrealEditor-Cmd.exe HuntGame.uproject /Game/Maps/Forest -game`:
 - `-HuntCaged`: start the hunt with one computer deer caged
 - `-HuntDrive`: moves the player automatically
 - `-HuntShots=6`: a screenshot every 6 seconds, saved in `Saved/Shots`
+- `-HuntShotTest`: fires thousands of test shots and counts those stopped by something that isn't drawn there
+- `-HuntPhotos -HuntShots=2`: photographs deer hiding in bushes and trees (add `-HuntPoster` for loading screen pictures)
+- `-HuntHelp`: opens the main menu with the how-to-play page showing
+
+## Remaking the pictures
+
+1. `python Tools/make_leaves.py <folder>` and `python Tools/make_ui.py <folder> <Roboto-Black.ttf> [forest picture]`
+2. Run `Tools/create_assets.py` in the Unreal editor with `HUNT_PICTURES` set to that folder and `HUNT_SOUNDS` to the folder from `make_sounds.py`.

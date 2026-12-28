@@ -34,6 +34,7 @@ public:
 
 	// ---- Headbutt
 	void Headbutt();
+	float ButtFraction() const { return FMath::Clamp(1.f - (NextButt - GetWorld()->GetTimeSeconds()) / 1.6f, 0.f, 1.f); }
 	bool CanHeadbutt() const { return !IsFrozen() && !bDecoy && GetWorld()->GetTimeSeconds() > NextButt; }
 
 	// ---- Trees

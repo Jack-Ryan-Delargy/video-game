@@ -265,6 +265,20 @@ const FSlateBrush* UHuntArt::Brush(FName Name, float Border, FLinearColor Tint)
 	return B.Get();
 }
 
+const FSlateBrush* UHuntArt::Icon(EIcon Which, float Size, FLinearColor Tint)
+{
+	const int32 N = int32(Which);
+	TSharedPtr<FSlateBrush>& B = Brushes.FindOrAdd(FString::Printf(TEXT("Icon%d %.0f %s"), N, Size, *Tint.ToString()));
+	if (!B)
+	{
+		B = MakeShared<FSlateBrush>(*Brush("T_Icons"));
+		B->SetUVRegion(FBox2f(FVector2f(N % 4, N / 4) * .25f, FVector2f(N % 4 + 1, N / 4 + 1) * .25f));
+		B->ImageSize = FVector2D(Size);
+		B->TintColor = Tint;
+	}
+	return B.Get();
+}
+
 USoundBase* UHuntArt::Sound(FName Name)
 {
 	if (TObjectPtr<USoundBase>* Found = Sounds.Find(Name)) return *Found;
@@ -340,7 +354,7 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 		SolidTube(FVector(0, 0, 316), FVector(0, 0, 1130), 25, 4, 7, BarkDark);
 		for (int32 Ring = 0; Ring < 12; ++Ring)
 		{
-			const float T = Ring / 11.f, Z = 210 + 860 * T, Long = FMath::Lerp(285.f, 60.f, FMath::Pow(T, .85f)) * R.FRandRange(.93f, 1.05f);
+			const float T = Ring / 11.f, Z = 330 + 745 * T, Long = FMath::Lerp(285.f, 60.f, FMath::Pow(T, .85f)) * R.FRandRange(.93f, 1.05f);
 			const int32 Count = Ring < 7 ? 8 : 6;
 			for (int32 i = 0; i < Count; ++i)
 			{

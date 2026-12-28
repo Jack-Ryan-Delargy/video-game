@@ -9,6 +9,9 @@ class UMaterialInterface;
 /** The parts of the leaf picture (T_Leaves, drawn by Tools/make_leaves.py). */
 enum class ELeaf : uint8 { Maple, Oval, Pine, Grass, Fern, Litter, Reeds };
 
+/** The small pictures in T_Icons, in the order Tools/make_ui.py draws them. */
+enum class EIcon : uint8 { Deer, Hunter, Clock, Dart, Net, Bush, Bounce, Decoy, Lock, Tree, Star, Bolt, Paw, Eye, Aim, Friends };
+
 /** Builds flat-shaded, vertex-coloured meshes from simple solids. All of the game's art is made with this. */
 struct FLowPoly
 {
@@ -57,6 +60,7 @@ public:
 	class UTexture2D* Picture(FName Name);
 	/** For the menus: a picture whose border keeps its size when stretched. Border is a fraction of the picture. */
 	const struct FSlateBrush* Brush(FName Name, float Border = 0.f, FLinearColor Tint = FLinearColor::White);
+	const struct FSlateBrush* Icon(EIcon Which, float Size, FLinearColor Tint = FLinearColor::White);
 	void PlayAt(const UObject* Context, FName Sound, const FVector& Where, float Volume, float Radius, float Pitch = 1.f);
 	void Play2D(const UObject* Context, FName Sound, float Volume = 1.f);
 

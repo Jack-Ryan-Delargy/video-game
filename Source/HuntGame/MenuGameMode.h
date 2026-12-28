@@ -24,6 +24,8 @@ public:
 private:
 	void Open(const FString& Url);
 	TSharedPtr<class SWidget> Menu;
+	TSharedPtr<class SWidget> JoinBoard;
+	TSharedPtr<class SWidget> HelpBoard;
 	TSharedPtr<class SEditableTextBox> Address;
 	TSharedPtr<class STextBlock> Status;
 };

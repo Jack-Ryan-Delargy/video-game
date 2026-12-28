@@ -63,6 +63,7 @@ private:
 	void ShotTest();
 	bool bNextPhoto = false;
 	UPROPERTY() TObjectPtr<AActor> Model;
+	UPROPERTY() TObjectPtr<AActor> Model2;
 
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> GroundMesh;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Water;

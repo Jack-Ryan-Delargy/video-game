@@ -95,7 +95,20 @@ colour = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -2
 mel.connect_material_expressions(tex, "RGB", colour, "A")
 mel.connect_material_expressions(vertex_colour(m), "", colour, "B")
 mel.connect_material_property(colour, "", P.MP_BASE_COLOR)
-mel.connect_material_property(tex, "A", P.MP_OPACITY_MASK)
+# Leaves right in front of the camera dissolve, so they never block the view.
+near = mel.create_material_expression(m, unreal.MaterialExpressionCustom, -500, -350)
+inputs = []
+for name in ("A", "D"):
+    i = unreal.CustomInput()
+    i.set_editor_property("input_name", name)
+    inputs.append(i)
+near.set_editor_property("inputs", inputs)
+near.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+near.set_editor_property("code", """float n = frac(52.9829189 * frac(dot(Parameters.SvPosition.xy, float2(.06711056, .00583715))));
+return A * step(n, saturate((D - 70) / 170));""")
+mel.connect_material_expressions(tex, "A", near, "A")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionPixelDepth, -800, -400), "", near, "D")
+mel.connect_material_property(near, "", P.MP_OPACITY_MASK)
 through = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -100, 150)
 through.set_editor_property("const_b", .55)
 mel.connect_material_expressions(colour, "", through, "A")

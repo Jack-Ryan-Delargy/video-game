@@ -36,6 +36,7 @@ public:
 	TMap<TWeakObjectPtr<AActor>, float> RecentHits;
 
 	bool IsZoomed() const { return bZoom; }
+	void SetZoom(bool bOn) { bZoom = bOn; }
 	/** 1 just after a dart of ours hit an animal, fading to 0. */
 	float HitMarker() const { return FMath::Clamp(1.f - (GetWorld()->GetTimeSeconds() - LastHit) / .45f, 0.f, 1.f); }
 	UFUNCTION(Client, Unreliable) void ClientHit();

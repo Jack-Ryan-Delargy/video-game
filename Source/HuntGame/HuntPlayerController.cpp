@@ -92,7 +92,7 @@ void AHuntPlayerController::TestDrive(float Dt)
 	Me->SetSprint(true);
 	const ADeerCharacter* Hiding = Cast<ADeerCharacter>(Me);
 	if (FMath::Fmod(Now, Hiding && Hiding->bInTree ? 9.f : 3.f) < Dt) Me->Jump(); else if (FMath::Fmod(Now, 3.f) > .5f) Me->StopJumping();
-	if (AHunterCharacter* H = Cast<AHunterCharacter>(Me)) { H->Fire(); if (FMath::Fmod(Now, 9.f) < Dt) H->PlaceTrap(); }
+	if (AHunterCharacter* H = Cast<AHunterCharacter>(Me)) { H->Fire(); H->SetZoom(FMath::Fmod(Now, 8.f) > 5.f); if (FMath::Fmod(Now, 9.f) < Dt) H->PlaceTrap(); }
 	if (ADeerCharacter* D = Cast<ADeerCharacter>(Me))
 	{
 		ADeerCharacter* Caged = nullptr;

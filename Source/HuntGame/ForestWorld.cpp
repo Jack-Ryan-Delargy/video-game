@@ -1,6 +1,7 @@
 #include "ForestWorld.h"
 #include "HuntGame.h"
 #include "DeerCharacter.h"
+#include "HunterCharacter.h"
 #include "LowPoly.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -434,11 +435,13 @@ void AForestWorld::ShotTest()
 void AForestWorld::NextPhoto()
 {
 	const int32 N = Photo++;
-	const int32 Kind = N % 4;   // standing in a bush, lying in a bush, up a tree, open view
+	static const bool bPoster = FParse::Param(FCommandLine::Get(), TEXT("HuntPoster"));   // pictures for the loading screen
+	const int32 Kind = bPoster ? 4 : N % 4;   // standing in a bush, lying in a bush, up a tree, open view
 	const float Far[] = {450.f, 900.f, 1800.f};
 	const float Away = Far[(N / 4) % 3];
 	FRandomStream R(N + 5);
 	if (Model) Model->Destroy();
+	if (Model2) Model2->Destroy();
 	FVector Spot = Ground(R.FRandRange(-6000, 6000), R.FRandRange(2500, 7000)), Trunk, Perch;
 	if (Kind < 2) FindBush(Spot, 9000.f, Spot);
 	if (Kind == 2 && FindTree(Spot, 9000.f, Trunk, Perch)) Spot = Perch;
@@ -450,6 +453,15 @@ void AForestWorld::NextPhoto()
 		D->GetCharacterMovement()->DisableMovement();
 		if (Kind == 1) { D->bIsCrouched = true; D->SetActorLocation(Spot + FVector(0, 0, 70)); }
 		Model = D;
+	}
+	if (bPoster)
+	{
+		const FVector Right = Side ^ FVector::UpVector, Cam = Ground(Spot.X + Side.X * 520, Spot.Y + Side.Y * 520, 105), At = Spot - Side * 1500 + Right * 420;
+		if (Model) Model->SetActorLocation(Spot - Right * 190 + FVector(0, 0, 70));
+		if (AHunterCharacter* Hunter = GetWorld()->SpawnActor<AHunterCharacter>(Ground(At.X, At.Y, 94), (Spot - At).Rotation(), P)) { Hunter->GetCharacterMovement()->DisableMovement(); Model2 = Hunter; }
+		Overview->SetWorldLocationAndRotation(Cam, (Spot + FVector(0, 0, 190) - Cam).Rotation());
+		Overview->SetFieldOfView(75.f);
+		return;
 	}
 	const FVector Eye = Ground(Spot.X + Side.X * Away, Spot.Y + Side.Y * Away, 165);
 	Overview->SetWorldLocationAndRotation(Eye, (Spot + FVector(0, 0, Kind == 2 ? 0 : 60) - Eye).Rotation());

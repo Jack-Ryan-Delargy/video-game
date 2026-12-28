@@ -229,6 +229,7 @@ void ADart::Tick(float Dt)
 	Age += Dt;
 	// Drawn leaving the barrel, then easing onto the true path.
 	Visual->SetRelativeLocation(FVector(0, 11, -11) * FMath::Max(0.f, 1.f - Age / .12f));
+	Visual->SetVisibility(Age > .05f || bLanded);   // or it would fill the scope
 	if (bLanded) return;
 	const FVector From = GetActorLocation();
 	FVector To = From + GetActorForwardVector() * AHunterCharacter::DartSpeed * Dt;

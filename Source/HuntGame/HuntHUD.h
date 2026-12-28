@@ -3,6 +3,8 @@
 #include "GameFramework/HUD.h"
 #include "HuntHUD.generated.h"
 
+enum class EIcon : uint8;
+
 UCLASS()
 class AHuntHUD : public AHUD
 {
@@ -12,9 +14,21 @@ public:
 	virtual void DrawHUD() override;
 
 private:
-	void Text(const FString& S, float X, float Y, float Size, FLinearColor Color, bool bCenter = false, bool bBold = true);
-	void Panel(float X, float Y, float W, float H, float Alpha = .55f);
-	void Bar(float X, float Y, float W, float H, float Fraction, FLinearColor Color);
+	float Wide(const FString& Str, float Size, bool bBold) const;
+	void Text(const FString& Str, float X, float Y, float Size, FLinearColor Color, bool bCenter = false, bool bBold = true, bool bOutline = true);
+	void Shade(float X, float Y, float W1, float H1, FLinearColor Color);
+	void Picture(FName Name, float X, float Y, float W1, float H1, FLinearColor Color = FLinearColor::White, FVector2D UV0 = FVector2D(0, 0), FVector2D UV1 = FVector2D(1, 1));
+	/** A picture stretched without spoiling its corners. Corner is their size on screen, Border their share of the picture. */
+	void Box(FName Name, float X, float Y, float W1, float H1, float Corner, float Border, FLinearColor Color = FLinearColor::White);
+	void Board(float X, float Y, float W1, float H1);
+	void Pill(float X, float Y, float W1, float H1, float Alpha);
+	void Icon(EIcon Which, float X, float Y, float Size, FLinearColor Color);
+	void Bar(float X, float Y, float W1, float H1, float Fraction, FLinearColor Color);
+	float Key(const FString& Label, float X, float Y, float Size);
+	void Prompt(const FString& KeyName, const FString& Str, float Y, FLinearColor Color = FLinearColor(1.f, .87f, .66f));
+	void Banner(const FString& Str, float Y, float Size, FLinearColor Color, EIcon Which);
+	void Slot(float X, float Y, EIcon Which, const FString& KeyName, const FString& Label, float Ready, FLinearColor Color, int32 Count = -1);
+	void DrawAim(const class AHunterCharacter* Hunter);
 	void DrawLobby();
 	void DrawRound();
 	void DrawScores(float Y);
