@@ -478,7 +478,7 @@ const FSlateBrush* UHuntArt::Icon(EIcon Which, float Size, FLinearColor Tint)
 	if (!B)
 	{
 		B = MakeShared<FSlateBrush>(*Brush("T_Icons"));
-		B->SetUVRegion(FBox2f(FVector2f(N % 4, N / 4) * .25f, FVector2f(N % 4 + 1, N / 4 + 1) * .25f));
+		B->SetUVRegion(FBox2f(FVector2f(N % 4 * .25f, float(N / 4) / IconRows), FVector2f((N % 4 + 1) * .25f, float(N / 4 + 1) / IconRows)));
 		B->ImageSize = FVector2D(Size);
 		B->TintColor = Tint;
 	}
@@ -526,7 +526,8 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 	// ---- Trees and plants
 	// Trunks and boughs are solid, leaves never are: darts and players pass through them.
 	auto SolidTube = [&](const FVector& A, const FVector& B, float RA, float RB, int32 Sides, FColor C) { const int32 First = M.Verts.Num(); M.Tube(A, B, RA, RB, Sides, C); M.Solid(First); };
-	if (N.StartsWith(TEXT("Maple")))
+	if (BuildWildMesh(N, M, Mat)) {}
+	else if (N.StartsWith(TEXT("Maple")))
 	{
 		const int32 V = FCString::Atoi(*N.Mid(5));
 		const FColor Leaves[4] = {FColor(236, 122, 40), FColor(208, 66, 40), FColor(244, 184, 60), FColor(220, 98, 38)};
@@ -544,10 +545,11 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 		M.Crown(ELeaf::Maple, FVector(0, 0, 790), FVector(225, 215, 165), 44, 170, FLowPoly::Shade(L, .06f), V * 7 + 5);
 		M.Crown(ELeaf::Maple, FVector(-20, 30, 915), FVector(130, 130, 95), 26, 150, FLowPoly::Shade(L, .14f), V * 7 + 6);
 	}
-	else if (N.StartsWith(TEXT("Pine")))
+	else if (N.StartsWith(TEXT("Pine")) || N.StartsWith(TEXT("SnowPine")))
 	{
-		const int32 V = FCString::Atoi(*N.Mid(4));
-		const FColor G = V ? FColor(98, 132, 66) : FColor(124, 146, 62);
+		const bool bSnow = N.StartsWith(TEXT("Snow"));
+		const int32 V = FCString::Atoi(*N.Mid(bSnow ? 8 : 4));
+		const FColor G = bSnow ? (V ? FColor(74, 112, 92) : FColor(88, 122, 96)) : V ? FColor(98, 132, 66) : FColor(124, 146, 62);
 		FRandomStream R(V + 70);
 		M.Trunk({FVector4(0, 0, -60, 33), FVector4(0, 0, 240, 27), FVector4(3, 0, 540, 19), FVector4(0, 2, 840, 11), FVector4(0, 0, 1130, 3)}, .6f, BarkDark, V + 2);
 		for (int32 Ring = 0; Ring < 12; ++Ring)
@@ -562,15 +564,19 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 				FColor C = FLowPoly::Shade(G, T * .3f - .14f + R.FRandRange(-.08f, .08f));
 				C.A = 90;
 				M.Card(ELeaf::Pine, FVector(0, 0, Z) + Down * Long * .5f, Side * Long * .44f, Down * Long * .5f, C, FVector(0, 0, Z - 170));
+				if (!bSnow) continue;
+				FColor Cap(236, 242, 250, 90);   // snow lying on the branch
+				M.Card(ELeaf::Pine, FVector(0, 0, Z + 9) + Down * Long * .46f, Side * Long * .36f, Down * Long * .44f, FLowPoly::Shade(Cap, R.FRandRange(-.08f, 0.f)), FVector(0, 0, Z - 170));
 			}
 		}
 		for (int32 i = 0; i < 3; ++i) { FColor C = FLowPoly::Shade(G, .2f); C.A = 90; M.Card(ELeaf::Pine, FVector(0, 0, 1110), FRotator(0, i * 60, 0).Vector() * 42, FVector(0, 0, 80), C, FVector(0, 0, 900)); }
 	}
 	else if (N.StartsWith(TEXT("Bush")))
 	{
-		const int32 V = FCString::Atoi(*N.Mid(4));
+		const FString Sort = N.Mid(4);   // a number in the forest, a word on the other maps
+		const int32 V = FCString::Atoi(*Sort);
 		const FColor B[3] = {FColor(164, 160, 66), FColor(214, 122, 54), FColor(132, 148, 66)};
-		const FColor L = B[V % 3];
+		const FColor L = Sort == TEXT("Dry") ? FColor(168, 146, 78) : Sort == TEXT("Snow") ? FColor(222, 230, 240) : Sort == TEXT("Marsh") ? FColor(96, 116, 56) : Sort == TEXT("Leafy") ? FColor(74, 132, 52) : B[V % 3];
 		FRandomStream R(V + 40);
 		for (int32 i = 0; i < 7; ++i)
 		{
@@ -581,11 +587,11 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 		M.Crown(ELeaf::Oval, FVector(78, 34, 44), FVector(74, 70, 60), 11, 76, FLowPoly::Shade(L, -.08f), V + 30);
 		M.Crown(ELeaf::Oval, FVector(-70, -44, 46), FVector(78, 72, 62), 11, 76, FLowPoly::Shade(L, .08f), V + 40);
 	}
-	else if (N == TEXT("Grass") || N == TEXT("Reeds") || N.StartsWith(TEXT("Fern")))
+	else if (N.StartsWith(TEXT("Grass")) || N == TEXT("Reeds") || N.StartsWith(TEXT("Fern")))
 	{
 		const bool bFern = N.StartsWith(TEXT("Fern")), bReeds = N == TEXT("Reeds");
 		const float Wide = bFern ? 62 : bReeds ? 60 : 46, High = bFern ? 38 : bReeds ? 88 : 33;
-		const FColor Base = bFern ? (N.EndsWith(TEXT("1")) ? FColor(196, 128, 58) : FColor(112, 142, 62)) : bReeds ? FColor(160, 160, 88) : FColor(204, 176, 84);
+		const FColor Base = bFern ? (N.EndsWith(TEXT("1")) ? FColor(196, 128, 58) : N.EndsWith(TEXT("Jungle")) ? FColor(74, 146, 58) : N.EndsWith(TEXT("Marsh")) ? FColor(94, 124, 54) : FColor(112, 142, 62)) : bReeds ? FColor(160, 160, 88) : N == TEXT("GrassFrost") ? FColor(214, 220, 214) : N == TEXT("GrassMarsh") ? FColor(120, 134, 62) : N == TEXT("GrassLush") ? FColor(98, 158, 56) : FColor(204, 176, 84);
 		for (int32 i = 0; i < 3; ++i)
 		{
 			FColor C = FLowPoly::Shade(Base, i * .07f - .07f);
@@ -615,26 +621,29 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 		M.Tube(FVector(18, 8, -4), FVector(18, 8, 8), 3, 2, 5, Cream);
 		M.Blob(FVector(18, 8, 9), FVector(9, 9, 6), FColor(206, 70, 44));
 	}
-	else if (N.StartsWith(TEXT("Rock")))
+	else if (N.StartsWith(TEXT("Rock")) || N.StartsWith(TEXT("SnowRock")))
 	{
-		const int32 V = FCString::Atoi(*N.Mid(4));
-		M.Blob(FVector(0, 0, 40), FVector(120, 95, 80), FColor(132, 128, 122), .22f, V + 60);
+		const bool bSnow = N.StartsWith(TEXT("Snow")), bRed = N.StartsWith(TEXT("RockRed"));
+		const int32 V = N.EndsWith(TEXT("1"));
+		M.Blob(FVector(0, 0, 40), FVector(120, 95, 80), bRed ? FColor(178, 112, 74) : FColor(132, 128, 122), .22f, V + 60);
 		M.Solid(0, 20.f);
 		const int32 First = M.Verts.Num();
-		if (V) { M.Blob(FVector(95, 30, 20), FVector(62, 60, 46), FColor(118, 116, 112), .22f, V + 70); M.Solid(First, 14.f); }
-		for (int32 i = 0; i < M.Verts.Num(); ++i)   // moss settles on top
+		if (V) { M.Blob(FVector(95, 30, 20), FVector(62, 60, 46), bRed ? FColor(162, 98, 66) : FColor(118, 116, 112), .22f, V + 70); M.Solid(First, 14.f); }
+		if (!bRed) for (int32 i = 0; i < M.Verts.Num(); ++i)   // moss or snow settles on top
 		{
 			const float Top = M.Norms[i].Z + .5f * FMath::PerlinNoise3D(M.Verts[i] / 45.f + 5.f);
-			M.Colors[i] = Mix(M.Colors[i], FLowPoly::Shade(FColor(122, 142, 66), M.Norms[i].Z * .15f), FMath::SmoothStep(.72f, .86f, Top));
+			if (bSnow) M.Colors[i] = Mix(M.Colors[i], FColor(236, 241, 248), FMath::SmoothStep(.42f, .56f, Top));
+			else M.Colors[i] = Mix(M.Colors[i], FLowPoly::Shade(FColor(122, 142, 66), M.Norms[i].Z * .15f), FMath::SmoothStep(.72f, .86f, Top));
 		}
 	}
-	else if (N == TEXT("Log"))
+	else if (N == TEXT("Log") || N == TEXT("LogSnow"))
 	{
 		SolidTube(FVector(0, -230, 32), FVector(0, 230, 36), 36, 30, 8, Bark);
 		M.Tube(FVector(0, 229, 36), FVector(0, 233, 36), 25, 25, 8, Wood);
 		M.Tube(FVector(0, -233, 32), FVector(0, -229, 32), 30, 30, 8, Wood);
 		M.Tube(FVector(10, 60, 50), FVector(50, 90, 110), 10, 5, 5, BarkDark);
-		M.Blob(FVector(0, -90, 62), FVector(26, 70, 9), FColor(98, 118, 58), .1f, 3);
+		M.Blob(FVector(0, -90, 62), FVector(26, 70, 9), N == TEXT("Log") ? FColor(98, 118, 58) : FColor(236, 241, 248), .1f, 3);
+		if (N == TEXT("LogSnow")) M.Blob(FVector(0, 110, 66), FVector(25, 96, 9), FColor(230, 236, 246), .1f, 4);
 	}
 	// ---- Hunters' camp
 	else if (N == TEXT("Tent"))

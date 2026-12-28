@@ -20,6 +20,22 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Visual;
 };
 
+/** What monkeys throw. It flies in an arc, blocks the view of the hunter it hits, and leaves a mess on anything else. */
+UCLASS()
+class APoop : public AActor
+{
+	GENERATED_BODY()
+public:
+	APoop();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	static constexpr float ThrowSpeed = 2300.f, Drop = 900.f;
+private:
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Visual;
+	FVector Velocity;
+	bool bLanded = false;
+};
+
 /** A net on the ground. The first deer to step on it gets tangled. */
 UCLASS()
 class ANetTrap : public AActor

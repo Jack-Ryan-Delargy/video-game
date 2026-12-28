@@ -4,7 +4,7 @@
 #include "HuntBot.generated.h"
 
 class AHunterCharacter;
-class ADeerCharacter;
+class AAnimalCharacter;
 
 /** A simple computer player that can take either side. Runs only on the host's PC. */
 UCLASS()
@@ -17,9 +17,11 @@ public:
 
 private:
 	void PlayHunter(AHunterCharacter* Me, float Dt);
-	void PlayDeer(ADeerCharacter* Me, float Dt);
+	void PlayDeer(AAnimalCharacter* Me, float Dt);
 	/** Walks towards a point, stepping around trees and rocks. */
 	void Steer(ACharacter* Me, const FVector& Goal, float Dt);
+	bool Trick(AAnimalCharacter* Me, const AHunterCharacter* Target, float Away);
+	float DiveUntil = 0.f, NextDive = 0.f;
 	bool CanSee(const APawn* Me, const APawn* Them) const;
 	FVector RandomSpot(const FVector& Near, float Radius) const;
 
@@ -39,5 +41,5 @@ private:
 	float SideBias = 1.f;
 	FVector LastSeen = FVector::ZeroVector;
 	float LastSeenTime = -100.f;
-	TWeakObjectPtr<ADeerCharacter> Prey;
+	TWeakObjectPtr<AAnimalCharacter> Prey;
 };

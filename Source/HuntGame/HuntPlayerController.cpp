@@ -1,6 +1,6 @@
 #include "HuntPlayerController.h"
-#include "DeerCharacter.h"
-#include "ForestWorld.h"
+#include "AnimalCharacter.h"
+#include "WildWorld.h"
 #include "HunterCharacter.h"
 #include "HuntGameMode.h"
 #include "Components/InputComponent.h"
@@ -23,6 +23,7 @@ void AHuntPlayerController::SetupInputComponent()
 	InputComponent->BindAction("Start", IE_Pressed, this, &AHuntPlayerController::Start);
 	InputComponent->BindAction("SwitchTeam", IE_Pressed, this, &AHuntPlayerController::SwitchTeam);
 	InputComponent->BindAction("ToggleBots", IE_Pressed, this, &AHuntPlayerController::ToggleBots);
+	InputComponent->BindAction("NextMap", IE_Pressed, this, &AHuntPlayerController::NextMap);
 	InputComponent->BindAction("Leave", IE_Pressed, this, &AHuntPlayerController::Leave);
 	InputComponent->BindAction("ConfirmLeave", IE_Pressed, this, &AHuntPlayerController::ConfirmLeave);
 	InputComponent->BindAction("Scores", IE_Pressed, this, &AHuntPlayerController::ScoresOn);
@@ -37,6 +38,7 @@ void AHuntPlayerController::Start()
 }
 
 void AHuntPlayerController::ToggleBots() { if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->ToggleBots(); }
+void AHuntPlayerController::NextMap() { AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>(); if (GM && IsLocalController()) GM->NextMap(); }
 void AHuntPlayerController::SwitchTeam() { ServerSwitchTeam(); }
 
 void AHuntPlayerController::ServerSwitchTeam_Implementation()
@@ -66,12 +68,24 @@ void AHuntPlayerController::PlayerTick(float Dt)
 	if (GS && GS->Phase != EHuntPhase::Lobby)
 	{
 		TArray<AActor*> Choices;
-		for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It) if (It->State != EAnimalState::Caged && !It->bDecoy) Choices.Add(*It);
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State != EAnimalState::Caged && !It->bDecoy) Choices.Add(*It);
 		if (Choices.Num()) Target = Watching && Choices.Contains(Watching) && WatchIndex == 0 ? Watching.Get() : Choices[(Choices.IndexOfByKey(Watching) + 1) % Choices.Num()];
 		WatchIndex = 0;
 	}
 	Watching = Target;
-	if (!Target) Target = AForestWorld::Get(this);
+	static const bool bWatch = FParse::Param(FCommandLine::Get(), TEXT("HuntWatch"));
+	if (bWatch && GetWorld()->GetTimeSeconds() > NextDriveLog)   // for unattended tests: what is everybody up to?
+	{
+		NextDriveLog = GetWorld()->GetTimeSeconds() + 2.f;
+		FString Line;
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
+			Line += FString::Printf(TEXT(" | %s %d,%d,%d v%.0f%s%s%s%s%s%s"), *It->PlayerLabel().Left(4), int32(It->GetActorLocation().X / 100), int32(It->GetActorLocation().Y / 100), int32(It->GetActorLocation().Z / 100), It->GetVelocity().Size(),
+				It->State == EAnimalState::Free ? TEXT("") : It->State == EAnimalState::Caged ? TEXT(" caged") : TEXT(" down"), It->bInTree ? TEXT(" tree") : TEXT(""), It->bSwinging ? TEXT(" swing") : TEXT(""), It->IsDiving() ? TEXT(" dive") : It->IsSwimming() ? TEXT(" swim") : TEXT(""),
+				It->bIsCrouched ? TEXT(" low") : TEXT(""), It->GetCharacterMovement()->IsFalling() ? TEXT(" air") : TEXT(""));
+		for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) Line += FString::Printf(TEXT(" # %d,%d,%d v%.0f"), int32(It->GetActorLocation().X / 100), int32(It->GetActorLocation().Y / 100), int32(It->GetActorLocation().Z / 100), It->GetVelocity().Size());
+		UE_LOG(LogTemp, Log, TEXT("HuntWatch%s"), *Line);
+	}
+	if (!Target) Target = AWildWorld::Get(this);
 	if (Target && GetViewTarget() != Target) SetViewTarget(Target);
 }
 
@@ -80,7 +94,7 @@ void AHuntPlayerController::TestDrive(float Dt)
 	AHuntCharacter* Me = Cast<AHuntCharacter>(GetPawn());
 	if (!Me) return;
 	const float Now = GetWorld()->GetTimeSeconds();
-	if (ADeerCharacter* Picker = Cast<ADeerCharacter>(Me))
+	if (AAnimalCharacter* Picker = Cast<AAnimalCharacter>(Me))
 		if (Picker->bPicking)
 		{
 			if (Now > NextDriveLog) { NextDriveLog = Now + .5f; UE_LOG(LogTemp, Log, TEXT("HuntDrive picking, pin %d"), Picker->Pin); }
@@ -90,13 +104,23 @@ void AHuntPlayerController::TestDrive(float Dt)
 	AddYawInput(FMath::Sin(Now * .8f) * Dt * 20.f);
 	Me->AddMovementInput(FRotator(0, GetControlRotation().Yaw, 0).Vector());
 	Me->SetSprint(true);
-	const ADeerCharacter* Hiding = Cast<ADeerCharacter>(Me);
+	if (Cast<AHunterCharacter>(Me))   // hunt the nearest animal
+	{
+		const AAnimalCharacter* Prey = nullptr;
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
+			if (It->State != EAnimalState::Caged && (!Prey || FVector::Dist(It->GetActorLocation(), Me->GetActorLocation()) < FVector::Dist(Prey->GetActorLocation(), Me->GetActorLocation()))) Prey = *It;
+		if (Prey) SetControlRotation((Prey->GetActorLocation() + Prey->GetVelocity() * .03f - Me->GetPawnViewLocation()).Rotation());
+		const AAnimalCharacter* Found = Prey && Prey->State == EAnimalState::Asleep && FVector::Dist2D(Prey->GetActorLocation(), Me->GetActorLocation()) < 170.f ? Prey : nullptr;
+		if (Found) { Me->SetSprint(false); Me->SetInteracting(true); return; }
+		Me->SetInteracting(false);
+	}
+	const AAnimalCharacter* Hiding = Cast<AAnimalCharacter>(Me);
 	if (FMath::Fmod(Now, Hiding && Hiding->bInTree ? 9.f : 3.f) < Dt) Me->Jump(); else if (FMath::Fmod(Now, 3.f) > .5f) Me->StopJumping();
 	if (AHunterCharacter* H = Cast<AHunterCharacter>(Me)) { H->Fire(); H->SetZoom(FMath::Fmod(Now, 8.f) > 5.f); if (FMath::Fmod(Now, 9.f) < Dt) H->PlaceTrap(); }
-	if (ADeerCharacter* D = Cast<ADeerCharacter>(Me))
+	if (AAnimalCharacter* D = Cast<AAnimalCharacter>(Me))
 	{
-		ADeerCharacter* Caged = nullptr;
-		for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It) if (It->State == EAnimalState::Caged) Caged = *It;
+		AAnimalCharacter* Caged = nullptr;
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State == EAnimalState::Caged) Caged = *It;
 		if (Caged && Caged != D && D->State == EAnimalState::Free)
 		{
 			const FVector To = Caged->GetActorLocation() + FVector(0, 230, 0) - D->GetActorLocation();
@@ -112,6 +136,6 @@ void AHuntPlayerController::TestDrive(float Dt)
 	{
 		NextDriveLog = Now + 3.f;
 		UE_LOG(LogTemp, Log, TEXT("HuntDrive %s at %s speed %.0f stamina %.2f tree %d bush %d pin %d"), *Me->GetClass()->GetName(), *Me->GetActorLocation().ToCompactString(), Me->GetVelocity().Size2D(), Me->Stamina,
-			Cast<ADeerCharacter>(Me) ? Cast<ADeerCharacter>(Me)->bInTree : 0, Cast<ADeerCharacter>(Me) ? Cast<ADeerCharacter>(Me)->bBush : 0, Cast<ADeerCharacter>(Me) ? Cast<ADeerCharacter>(Me)->Pin : 0);
+			Cast<AAnimalCharacter>(Me) ? Cast<AAnimalCharacter>(Me)->bInTree : 0, Cast<AAnimalCharacter>(Me) ? Cast<AAnimalCharacter>(Me)->bBush : 0, Cast<AAnimalCharacter>(Me) ? Cast<AAnimalCharacter>(Me)->Pin : 0);
 	}
 }

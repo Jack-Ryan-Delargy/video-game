@@ -1,8 +1,10 @@
-#include "ForestWorld.h"
+#include "WildWorld.h"
 #include "HuntGame.h"
-#include "DeerCharacter.h"
+#include "AnimalCharacter.h"
 #include "HunterCharacter.h"
 #include "LowPoly.h"
+#include "Herd.h"
+#include "HuntState.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -13,6 +15,7 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -20,28 +23,41 @@
 #include "UnrealClient.h"
 #include "ProceduralMeshComponent.h"
 
-const FVector2D AForestWorld::Camp(0.f, -6500.f);
-static constexpr int32 MaxTracks = 350;
-static constexpr float TrackLife = 40.f;
+const FVector2D AWildWorld::Camp(0.f, -6500.f);
+static constexpr int32 MaxTracks = 700;
 
-static float CreekDistance(float X, float Y) { return FMath::Abs(Y - (900.f + 750.f * FMath::Sin(X / 2600.f))); }
+EWild AWildWorld::Kind = EWild::Forest;
 
-float AForestWorld::Height(float X, float Y)
+EWild AWildWorld::KindOf(const FString& MapName)
 {
-	float H = FMath::PerlinNoise2D(FVector2D(X, Y) / 3100.f + 7.3f) * 330.f + FMath::PerlinNoise2D(FVector2D(X, Y) / 900.f + 41.7f) * 55.f;
-	const float Creek = CreekDistance(X, Y);
-	H *= FMath::SmoothStep(300.f, 1900.f, Creek);
-	H = FMath::Lerp(H, -135.f, 1.f - FMath::SmoothStep(130.f, 520.f, Creek));
-	H *= FMath::SmoothStep(1300.f, 2600.f, float(FVector2D::Distance(FVector2D(X, Y), Camp)));
-	return H + FMath::SmoothStep(PlayHalfSize - 200.f, PlayHalfSize + 2600.f, FMath::Max(FMath::Abs(X), FMath::Abs(Y))) * 1500.f;
+	for (int32 i = 0; i < WildCount; ++i) if (MapName.EndsWith(WildRig::Species(EWild(i)).Map)) return EWild(i);
+	return EWild::Forest;
 }
 
-FVector AForestWorld::GroundNormal(float X, float Y)
+void AWildWorld::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+	if (GetWorld()->IsGameWorld()) Kind = KindOf(GetWorld()->GetMapName());
+}
+
+FVector AWildWorld::GroundNormal(float X, float Y)
 {
 	return FVector(Height(X - 60, Y) - Height(X + 60, Y), Height(X, Y - 60) - Height(X, Y + 60), 120.f).GetSafeNormal();
 }
 
-AForestWorld::AForestWorld()
+UPrimitiveComponent* AWildWorld::GroundBody() const { return GroundMesh; }
+
+float AWildWorld::Blizzard() const
+{
+	const AGameStateBase* GS = GetWorld()->GetGameState();
+	if (Kind != EWild::Mountain || !GS) return 0.f;
+	const float T = FMath::Fmod(float(GS->GetServerWorldTimeSeconds()), 90.f);
+	return FMath::SmoothStep(58.f, 64.f, T) * (1.f - FMath::SmoothStep(80.f, 86.f, T));
+}
+
+float AWildWorld::Clearness() const { return Kind == EWild::Swamp ? .7f : 1.f - .62f * Blizzard(); }
+
+AWildWorld::AWildWorld()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
@@ -115,18 +131,19 @@ AForestWorld::AForestWorld()
 	}
 }
 
-AForestWorld* AForestWorld::Get(const UObject* Context)
+AWildWorld* AWildWorld::Get(const UObject* Context)
 {
 	if (UWorld* W = Context ? Context->GetWorld() : nullptr)
-		for (TActorIterator<AForestWorld> It(W); It; ++It) return *It;
+		for (TActorIterator<AWildWorld> It(W); It; ++It) return *It;
 	return nullptr;
 }
 
-void AForestWorld::BeginPlay()
+void AWildWorld::BeginPlay()
 {
 	Super::BeginPlay();
+	SetMood();
 	FParse::Value(FCommandLine::Get(), TEXT("HuntShots="), ShotEvery);
-	if (FParse::Param(FCommandLine::Get(), TEXT("HuntPhotos"))) Photo = 0;
+	if (FParse::Param(FCommandLine::Get(), TEXT("HuntPhotos")) || FParse::Param(FCommandLine::Get(), TEXT("HuntPoses"))) Photo = 0;
 	const bool bShotTest = FParse::Param(FCommandLine::Get(), TEXT("HuntShotTest"));
 	if (bShotTest) UHuntArt::Get(this)->bKeepShapes = true;
 	const double Start = FPlatformTime::Seconds();
@@ -137,32 +154,45 @@ void AForestWorld::BeginPlay()
 	{
 		TArray<FTransform> Hidden;
 		Hidden.Init(FTransform(FQuat::Identity, FVector(0, 0, -5000), FVector(.01f)), MaxTracks);
-		TrackMeshes[i] = AddInstances(i ? "DartDrop" : "Hoofprint", Hidden, false, false, 0.f);
+		TrackMeshes[i] = AddInstances(i ? FName("DartDrop") : FName(WildRig::Species(Kind).Track), Hidden, false, false, 0.f);
 	}
 	Tracks.SetNum(MaxTracks * 2);
 	ClearTracks();
-	UE_LOG(LogHunt, Log, TEXT("Forest built in %.2f s"), FPlatformTime::Seconds() - Start);
+	UE_LOG(LogHunt, Log, TEXT("Map built in %.2f s"), FPlatformTime::Seconds() - Start);
+	if (Kind == EWild::Savanna)
+	{
+		Herd = GetWorld()->SpawnActor<AHerd>();
+		Herd->Join(this);
+	}
+	if (Kind == EWild::Mountain)
+		for (int32 i = 0; i < 2; ++i)   // light snow all the time, and the blizzard
+		{
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetStaticMesh(UHuntArt::Get(this)->Mesh("SnowFlakes"));
+			UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(0);
+			M->SetVectorParameterValue("Wind", i ? FLinearColor(1500, 700, -520) : FLinearColor(60, 35, -120));
+			M->SetScalarParameterValue("Size", i ? 0.f : .8f);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(false);
+			C->SetupAttachment(RootComponent);
+			C->RegisterComponent();
+			Snow[i] = C;
+			if (i) Storm = M;
+		}
 	if (bShotTest) ShotTest();
 }
 
-void AForestWorld::BuildGround()
+void AWildWorld::BuildGround()
 {
-	const float Half = PlayHalfSize + 3000.f, Cell = 120.f;
-	const int32 N = FMath::RoundToInt(2 * Half / Cell), Row = N + 1;
+	const float Half = PlayHalfSize + 3000.f;
+	const int32 N = FMath::RoundToInt(2 * Half / (Kind == EWild::Mountain ? 90.f : 120.f)), Row = N + 1;
+	const float Cell = 2 * Half / N;
 	TArray<FVector> V, Nrm; TArray<int32> T; TArray<FVector2D> UV; TArray<FColor> C; TArray<FProcMeshTangent> Tan;
 	for (int32 X = 0; X <= N; ++X) for (int32 Y = 0; Y <= N; ++Y)
 	{
 		const FVector P = Ground(-Half + X * Cell, -Half + Y * Cell);
-		const FVector2D Flat(P);
-		const float Creek = CreekDistance(P.X, P.Y);
-		const float Patch = FMath::PerlinNoise2D(Flat / 700.f + 3.f), Fine = FMath::PerlinNoise2D(Flat / 330.f + 9.f);
-		FLinearColor Col = FMath::Lerp(FLinearColor(134, 92, 48), FLinearColor(110, 106, 52), FMath::SmoothStep(-.22f, .22f, Patch));
-		Col = FMath::Lerp(Col, FLinearColor(180, 106, 46), .6f * FMath::SmoothStep(.1f, .35f, Fine));
-		if (Creek < 420.f) Col = FMath::Lerp(FLinearColor(146, 126, 92), Col, FMath::SmoothStep(250.f, 420.f, Creek));
-		const float ToCamp = FVector2D::Distance(Flat, Camp);
-		if (ToCamp < 1300.f) Col = FMath::Lerp(FLinearColor(128, 98, 66), Col, FMath::SmoothStep(700.f, 1300.f, ToCamp));
-		Col *= 1.f + Fine * .14f;
-		V.Add(P); Nrm.Add(GroundNormal(P.X, P.Y)); UV.Add(Flat / 100.f); Tan.Add(FProcMeshTangent(1, 0, 0));
+		const FLinearColor Col = GroundColour(P);
+		V.Add(P); Nrm.Add(GroundNormal(P.X, P.Y)); UV.Add(FVector2D(P) / 100.f); Tan.Add(FProcMeshTangent(1, 0, 0));
 		C.Add(FColor(FMath::Clamp(Col.R, 0.f, 255.f), FMath::Clamp(Col.G, 0.f, 255.f), FMath::Clamp(Col.B, 0.f, 255.f)));
 	}
 	auto Add = [&](int32 A, int32 B, int32 D) { if (FLowPoly::Normal(V[A], V[B], V[D]).Z < 0) Swap(B, D); T.Append({A, B, D}); };
@@ -174,14 +204,19 @@ void AForestWorld::BuildGround()
 	GroundMesh->CreateMeshSection(0, V, T, Nrm, UV, C, Tan, true);
 	GroundMesh->SetMaterial(0, UHuntArt::Get(this)->Material("M_Ground"));
 
-	const float S = PlayHalfSize + 500.f;
-	Water->CreateMeshSection(0, {FVector(-S, -400, -80), FVector(S, -400, -80), FVector(S, 2200, -80), FVector(-S, 2200, -80)}, {0, 2, 1, 0, 3, 2},
+	if (Kind == EWild::Mountain) return;
+	const float S = PlayHalfSize + 500.f, Z = WaterZ();
+	const FBox2D Area = Kind == EWild::Savanna ? FBox2D(FVector2D(700, 300), FVector2D(3700, 3300)) : Kind == EWild::Swamp ? FBox2D(FVector2D(-S, -S), FVector2D(S, S)) : FBox2D(FVector2D(-S, -400), FVector2D(S, 2200));
+	Water->CreateMeshSection(0, {FVector(Area.Min, Z), FVector(Area.Max.X, Area.Min.Y, Z), FVector(Area.Max, Z), FVector(Area.Min.X, Area.Max.Y, Z)}, {0, 2, 1, 0, 3, 2},
 		{FVector::UpVector, FVector::UpVector, FVector::UpVector, FVector::UpVector}, {FVector2D(0, 0), FVector2D(1, 0), FVector2D(1, 1), FVector2D(0, 1)},
 		TArray<FColor>(), TArray<FProcMeshTangent>(), false);
-	Water->SetMaterial(0, UHuntArt::Get(this)->Material("M_Water"));
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(UHuntArt::Get(this)->Material("M_Water"), this);
+	M->SetVectorParameterValue("Colour", Kind == EWild::Savanna ? FLinearColor(.07f, .19f, .2f) : Kind == EWild::Swamp ? FLinearColor(.045f, .075f, .035f) : Kind == EWild::Jungle ? FLinearColor(.03f, .2f, .17f) : FLinearColor(.05f, .16f, .19f));
+	M->SetScalarParameterValue("Shine", Kind == EWild::Swamp ? .09f : Kind == EWild::Savanna ? .3f : .5f);   // murky water mirrors little of the sky
+	Water->SetMaterial(0, M);
 }
 
-UInstancedStaticMeshComponent* AForestWorld::AddInstances(FName Mesh, const TArray<FTransform>& Where, bool bCollide, bool bShadow, float CullDistance)
+UInstancedStaticMeshComponent* AWildWorld::AddInstances(FName Mesh, const TArray<FTransform>& Where, bool bCollide, bool bShadow, float CullDistance)
 {
 	// Named components so that players standing on a rock or log agree on it across the network.
 	UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this, *FString::Printf(TEXT("Inst_%s"), *Mesh.ToString()));
@@ -197,107 +232,12 @@ UInstancedStaticMeshComponent* AForestWorld::AddInstances(FName Mesh, const TArr
 	return C;
 }
 
-void AForestWorld::BuildPlants()
-{
-	FRandomStream R(Seed);
-	TMap<FName, TArray<FTransform>> Spots;
-	TArray<FVector> Solid;   // X, Y, radius of things that must not overlap
-	auto Free = [&](const FVector2D& P, float Radius, float CampGap, float CreekGap)
-	{
-		if (FVector2D::Distance(P, Camp) < CampGap || CreekDistance(P.X, P.Y) < CreekGap) return false;
-		for (const FVector& S : Solid) if (FVector2D::DistSquared(P, FVector2D(S.X, S.Y)) < FMath::Square(Radius + S.Z)) return false;
-		return true;
-	};
-	auto Random = [&](float Half) { const float X = R.FRandRange(-Half, Half); return FVector2D(X, R.FRandRange(-Half, Half)); };
-	auto Put = [&](FName Mesh, const FVector2D& P, float Scale, float Sink, bool bTilt)
-	{
-		FQuat Q(FVector::UpVector, R.FRandRange(0, 2 * PI));
-		if (bTilt) Q = FQuat::FindBetweenNormals(FVector::UpVector, GroundNormal(P.X, P.Y)) * Q;
-		Spots.FindOrAdd(Mesh).Add(FTransform(Q, Ground(P.X, P.Y, -Sink), FVector(Scale)));
-	};
-
-	for (int32 i = 0; i < 1500 && Solid.Num() < 640; ++i)
-	{
-		const FVector2D P = Random(PlayHalfSize + 1800.f);
-		if (FMath::PerlinNoise2D(P / 1500.f + 21.f) < -.28f) continue;   // clearings
-		if (!Free(P, 185.f, 1500.f, 420.f)) continue;
-		const int32 Kind = R.RandRange(0, 9);
-		const float Scale = R.FRandRange(.8f, 1.35f);
-		if (Kind < 7 && FMath::Max(FMath::Abs(P.X), FMath::Abs(P.Y)) < PlayHalfSize) Trees.Add(FVector(P.X, P.Y, Scale));
-		Put(*(Kind < 7 ? FString::Printf(TEXT("Maple%d"), Kind % 4) : FString::Printf(TEXT("Pine%d"), Kind % 2)), P, Scale, 0.f, false);
-		Solid.Add(FVector(P.X, P.Y, 170.f));
-	}
-	for (int32 i = 0; i < 75; ++i)
-	{
-		const FVector2D P = Random(PlayHalfSize);
-		if (!Free(P, 120.f, 1500.f, 0.f)) continue;
-		Put(*FString::Printf(TEXT("Rock%d"), R.RandRange(0, 1)), P, R.FRandRange(.6f, 1.7f), 12.f, true);
-		Solid.Add(FVector(P.X, P.Y, 130.f));
-	}
-	for (int32 i = 0; i < 60; ++i)
-	{
-		const FVector2D P = Random(PlayHalfSize - 300.f);
-		if (!Free(P, 190.f, 1600.f, 420.f)) continue;
-		Put("Log", P, R.FRandRange(.85f, 1.2f), 6.f, true);
-		Solid.Add(FVector(P.X, P.Y, 160.f));
-	}
-	for (int32 i = 0; i < 130; ++i)   // clumps of bushes make the hiding places
-	{
-		const FVector2D Middle = Random(PlayHalfSize - 200.f);
-		const int32 Count = R.RandRange(1, 5);
-		for (int32 j = 0; j < Count; ++j)
-		{
-			const FVector2D P = Middle + Random(260.f);
-			if (FVector2D::Distance(P, Camp) < 1600.f || CreekDistance(P.X, P.Y) < 480.f) continue;
-			const float Scale = R.FRandRange(1.05f, 1.6f);
-			Put(*FString::Printf(TEXT("Bush%d"), R.RandRange(0, 2)), P, Scale, 8.f, false);
-			Bushes.Add(FVector(P.X, P.Y, Scale));
-		}
-	}
-	for (int32 i = 0; i < 6500; ++i)
-	{
-		const FVector2D P = Random(PlayHalfSize + 300.f);
-		if (FVector2D::Distance(P, Camp) < 900.f || CreekDistance(P.X, P.Y) < 330.f || FMath::PerlinNoise2D(P / 700.f + 3.f) < -.15f) continue;
-		Put("Grass", P, R.FRandRange(.8f, 1.7f), 0.f, false);
-	}
-	for (int32 i = 0; i < 160; ++i)
-	{
-		const FVector2D P = Random(PlayHalfSize);
-		if (CreekDistance(P.X, P.Y) > 400.f) Put("Mushroom", P, R.FRandRange(.8f, 1.6f), 0.f, false);
-	}
-	for (int32 i = 0; i < 900; ++i)
-	{
-		const FVector2D P = Random(PlayHalfSize + 300.f);
-		if (FVector2D::Distance(P, Camp) < 1100.f || CreekDistance(P.X, P.Y) < 430.f || FMath::PerlinNoise2D(P / 1100.f + 13.f) < -.05f) continue;
-		Put(*FString::Printf(TEXT("Fern%d"), R.RandRange(0, 1)), P, R.FRandRange(.8f, 1.5f), 0.f, false);
-	}
-	for (int32 i = 0; i < 520; ++i)
-	{
-		const FVector2D P = Random(PlayHalfSize + 300.f);
-		const float Creek = CreekDistance(P.X, P.Y);
-		if (Creek > 190.f && Creek < 420.f) Put("Reeds", P, R.FRandRange(.8f, 1.3f), 0.f, false);
-	}
-	for (const FVector& T : Trees)   // fallen leaves under the maples
-		for (int32 i = 0; i < 2; ++i)
-			Put(*FString::Printf(TEXT("Litter%d"), R.RandRange(0, 3)), FVector2D(T) + Random(230.f), R.FRandRange(.9f, 1.3f), 0.f, true);
-	int32 Total = 0;
-	for (const auto& S : Spots)
-	{
-		const FString Name = S.Key.ToString();
-		const bool bTree = Name.StartsWith(TEXT("Maple")) || Name.StartsWith(TEXT("Pine"));
-		const bool bSmall = Name == TEXT("Grass") || Name == TEXT("Mushroom") || Name == TEXT("Reeds") || Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Litter"));
-		AddInstances(S.Key, S.Value, bTree || Name.StartsWith(TEXT("Rock")) || Name == TEXT("Log"), !bSmall, bSmall ? 6000.f : 0.f);
-		Total += S.Value.Num();
-	}
-	UE_LOG(LogHunt, Log, TEXT("Forest has %d plants and rocks"), Total);
-}
-
-FVector AForestWorld::CageSpot(int32 Index) const
+FVector AWildWorld::CageSpot(int32 Index) const
 {
 	return Ground(Camp.X - 990.f + 330.f * (Index % 7), Camp.Y - 850.f);
 }
 
-void AForestWorld::BuildCamp()
+void AWildWorld::BuildCamp()
 {
 	const float Cx = Camp.X, Cy = Camp.Y;
 	auto At = [&](float X, float Y, float Yaw, float Scale = 1.f) { return FTransform(FRotator(0, Yaw, 0), Ground(Cx + X, Cy + Y), FVector(Scale)); };
@@ -314,17 +254,18 @@ void AForestWorld::BuildCamp()
 	Overview->SetWorldLocationAndRotation(Eye, (Ground(Cx - 100, Cy - 250, 160) - Eye).Rotation());
 }
 
-void AForestWorld::AddTrack(const FVector& Where, float Yaw, bool bDartTrail)
+void AWildWorld::AddTrack(const FVector& Where, float Yaw, bool bDartTrail)
 {
-	const int32 Kind = bDartTrail ? 1 : 0, Slot = NextTrack[Kind];
-	NextTrack[Kind] = (Slot + 1) % MaxTracks;
+	if (Depth(Where.X, Where.Y) > 8.f) return;   // water hides tracks
+	const int32 Which = bDartTrail ? 1 : 0, Slot = NextTrack[Which];
+	NextTrack[Which] = (Slot + 1) % MaxTracks;
 	const FVector P = Ground(Where.X, Where.Y, 1.f);
-	Tracks[Kind * MaxTracks + Slot] = {P, float(GetWorld()->GetTimeSeconds()), bDartTrail};
+	Tracks[Which * MaxTracks + Slot] = {P, float(GetWorld()->GetTimeSeconds()), bDartTrail};
 	const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, GroundNormal(P.X, P.Y)) * FQuat(FRotator(0, Yaw, 0));
-	TrackMeshes[Kind]->UpdateInstanceTransform(Slot, FTransform(Q, P, FVector(1.35f, 1.35f, .4f)), true, true, true);
+	TrackMeshes[Which]->UpdateInstanceTransform(Slot, FTransform(Q, P, FVector(1.35f, 1.35f, .4f)), true, true, true);
 }
 
-bool AForestWorld::FindTree(const FVector& From, float Radius, FVector& Trunk, FVector& Perch) const
+bool AWildWorld::FindTree(const FVector& From, float Radius, FVector& Trunk, FVector& Perch) const
 {
 	float Best = FMath::Square(Radius);
 	const FVector* Found = nullptr;
@@ -335,12 +276,39 @@ bool AForestWorld::FindTree(const FVector& From, float Radius, FVector& Trunk, F
 	}
 	if (!Found) return false;
 	Trunk = Ground(Found->X, Found->Y);
-	const FVector Side = (From - Trunk).GetSafeNormal2D();
-	Perch = Trunk + Side * 135.f * Found->Z + FVector(0, 0, 640.f * Found->Z);
+	Perch = PerchOn(*Found, From);
 	return true;
 }
 
-bool AForestWorld::FindBush(const FVector& From, float Radius, FVector& Middle) const
+FVector AWildWorld::PerchOn(const FVector& Tree, const FVector& From) const
+{
+	const FVector Trunk = Ground(Tree.X, Tree.Y);
+	const bool bJungle = Kind == EWild::Jungle;
+	return Trunk + (From - Trunk).GetSafeNormal2D() * (bJungle ? 190.f : 135.f) * Tree.Z + FVector(0, 0, (bJungle ? 610.f : 640.f) * Tree.Z);
+}
+
+bool AWildWorld::FindNextTree(const FVector& From, float Yaw, float Range, FVector& Perch) const
+{
+	const FVector Look = FRotator(0, Yaw, 0).Vector();
+	float Best = 1e9f;
+	for (const FVector& T : Trees)
+	{
+		const FVector To = FVector(T.X, T.Y, From.Z) - From;
+		const float D = To.Size2D(), Off = FMath::Acos(FMath::Clamp(float(Look | To.GetSafeNormal2D()), -1.f, 1.f));
+		if (D < 420.f || D > Range || Off > .75f) continue;
+		const float Score = Off * 2200.f + FMath::Abs(D - 1100.f) * .5f;   // straight ahead and a good swing away
+		if (Score < Best) { Best = Score; Perch = PerchOn(T, From); }
+	}
+	return Best < 1e9f;
+}
+
+bool AWildWorld::IsCovered(const FVector& Where) const
+{
+	FVector Middle;
+	return FindBush(Where, 150.f, Middle);
+}
+
+bool AWildWorld::FindBush(const FVector& From, float Radius, FVector& Middle) const
 {
 	float Best = FMath::Square(Radius);
 	bool bFound = false;
@@ -352,7 +320,7 @@ bool AForestWorld::FindBush(const FVector& From, float Radius, FVector& Middle) 
 	return bFound;
 }
 
-bool AForestWorld::FindFreshTrack(const FVector& Near, float Radius, FVector& Out) const
+bool AWildWorld::FindFreshTrack(const FVector& Near, float Radius, FVector& Out) const
 {
 	float Best = GetWorld()->GetTimeSeconds() - 15.f;
 	bool bFound = false;
@@ -361,7 +329,7 @@ bool AForestWorld::FindFreshTrack(const FVector& Near, float Radius, FVector& Ou
 	return bFound;
 }
 
-void AForestWorld::ClearTracks()
+void AWildWorld::ClearTracks()
 {
 	for (int32 i = 0; i < Tracks.Num(); ++i)
 	{
@@ -371,7 +339,7 @@ void AForestWorld::ClearTracks()
 	for (auto& C : TrackMeshes) C->MarkRenderStateDirty();
 }
 
-void AForestWorld::ShotTest()
+void AWildWorld::ShotTest()
 {
 	TArray<UInstancedStaticMeshComponent*> All;
 	GetComponents(All);
@@ -428,32 +396,43 @@ void AForestWorld::ShotTest()
 	for (const auto& C : Culprits) UE_LOG(LogHunt, Log, TEXT("  %s: %d"), *C.Key, C.Value);
 }
 
-void AForestWorld::NextPhoto()
+void AWildWorld::NextPhoto()
 {
 	const int32 N = Photo++;
+	static const bool bPoses = FParse::Param(FCommandLine::Get(), TEXT("HuntPoses"));
+	if (bPoses) { PosePhoto(N); return; }
 	static const bool bPoster = FParse::Param(FCommandLine::Get(), TEXT("HuntPoster"));   // pictures for the loading screen
-	const int32 Kind = bPoster ? 4 : N % 4;   // standing in a bush, lying in a bush, up a tree, open view
+	const int32 View = bPoster ? 4 : N % 4;   // standing in a bush, lying in a bush, up a tree, open view
 	const float Far[] = {450.f, 900.f, 1800.f};
 	const float Away = Far[(N / 4) % 3];
 	FRandomStream R(N + 5);
 	if (Model) Model->Destroy();
 	if (Model2) Model2->Destroy();
 	FVector Spot = Ground(R.FRandRange(-6000, 6000), R.FRandRange(2500, 7000)), Trunk, Perch;
-	if (Kind < 2) FindBush(Spot, 9000.f, Spot);
-	if (Kind == 2 && FindTree(Spot, 9000.f, Trunk, Perch)) Spot = Perch;
+	if (View < 2) FindBush(Spot, 9000.f, Spot);
+	if (View == 2 && FindTree(Spot, 9000.f, Trunk, Perch)) Spot = Perch;
 	const FVector Side = FRotator(0, R.FRandRange(0, 360), 0).Vector();
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	if (ADeerCharacter* D = Kind == 3 ? nullptr : GetWorld()->SpawnActor<ADeerCharacter>(Spot + FVector(0, 0, Kind == 2 ? 0 : 70), Side.Rotation() + FRotator(0, 90, 0), P))
+	if (AAnimalCharacter* D = View == 3 ? nullptr : GetWorld()->SpawnActor<AAnimalCharacter>(AAnimalCharacter::ClassFor(Kind), Spot + FVector(0, 0, View == 2 ? 0 : 70), Side.Rotation() + FRotator(0, 90, 0), P))
 	{
 		D->GetCharacterMovement()->DisableMovement();
-		if (Kind == 1) { D->bIsCrouched = true; D->SetActorLocation(Spot + FVector(0, 0, 70)); }
+		if (View == 1) { D->bIsCrouched = true; D->SetActorLocation(Spot + FVector(0, 0, 70)); }
 		Model = D;
 	}
 	if (bPoster)
 	{
 		const FVector Right = Side ^ FVector::UpVector, Cam = Ground(Spot.X + Side.X * 520, Spot.Y + Side.Y * 520, 105), At = Spot - Side * 1500 + Right * 420;
-		if (Model) Model->SetActorLocation(Spot - Right * 190 + FVector(0, 0, 70));
+		const FVector Stand = Spot - Right * 190;
+		if (AAnimalCharacter* A = Cast<AAnimalCharacter>(Model))
+		{
+			A->SetActorLocationAndRotation(Ground(Stand.X, Stand.Y, A->Species().Half + Depth(Stand.X, Stand.Y)), FRotator(0, Side.Rotation().Yaw + 55, 0));
+			FGait G;
+			G.Walk = G.Run = Kind == EWild::Swamp || Kind == EWild::Mountain ? 0.f : 1.f;
+			G.Stride = Kind == EWild::Savanna ? 1.2f : 1.6f;
+			G.bHolding = true;
+			A->HoldPose(G);
+		}
 		if (AHunterCharacter* Hunter = GetWorld()->SpawnActor<AHunterCharacter>(Ground(At.X, At.Y, 94), (Spot - At).Rotation(), P)) { Hunter->GetCharacterMovement()->DisableMovement(); Model2 = Hunter; }
 		Overview->SetWorldLocationAndRotation(Cam, (Spot + FVector(0, 0, 190) - Cam).Rotation());
 		Overview->SetFieldOfView(75.f);
@@ -466,7 +445,7 @@ void AForestWorld::NextPhoto()
 		const FVector Look = FRotator(0, N * 45.f, 0).Vector(), Right = Look ^ FVector::UpVector;
 		if (Model) Model->Destroy();
 		const FVector A = Ground(Open.X + Right.X * 85, Open.Y + Right.Y * 85, 70), B = Ground(Open.X - Right.X * 85, Open.Y - Right.Y * 85, 94);
-		if (ADeerCharacter* D = GetWorld()->SpawnActor<ADeerCharacter>(A, FRotator(0, 60, 0), P)) { D->GetCharacterMovement()->DisableMovement(); Model = D; }
+		if (AAnimalCharacter* D = GetWorld()->SpawnActor<AAnimalCharacter>(AAnimalCharacter::ClassFor(Kind), A, FRotator(0, 60, 0), P)) { D->GetCharacterMovement()->DisableMovement(); Model = D; }
 		if (AHunterCharacter* H = GetWorld()->SpawnActor<AHunterCharacter>(B, FRotator(0, 60, 0), P)) { H->GetCharacterMovement()->DisableMovement(); Model2 = H; }
 		const FVector Cam = Ground(Open.X + Look.X * 330, Open.Y + Look.Y * 330, 165);
 		Overview->SetWorldLocationAndRotation(Cam, (Ground(Open.X, Open.Y, 105) - Cam).Rotation());
@@ -480,11 +459,40 @@ void AForestWorld::NextPhoto()
 		return;
 	}
 	const FVector Eye = Ground(Spot.X + Side.X * Away, Spot.Y + Side.Y * Away, 165);
-	Overview->SetWorldLocationAndRotation(Eye, (Spot + FVector(0, 0, Kind == 2 ? 0 : 60) - Eye).Rotation());
+	Overview->SetWorldLocationAndRotation(Eye, (Spot + FVector(0, 0, View == 2 ? 0 : 60) - Eye).Rotation());
 	Overview->SetFieldOfView(Away > 800 ? 45.f : 70.f);
 }
 
-void AForestWorld::Tick(float DeltaSeconds)
+void AWildWorld::PosePhoto(int32 N)
+{
+	if (Model) Model->Destroy();
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	const FSpecies& Sp = WildRig::Species(Kind);
+	AAnimalCharacter* A = GetWorld()->SpawnActor<AAnimalCharacter>(AAnimalCharacter::ClassFor(Kind), Ground(Camp.X, Camp.Y + 700, Sp.Half), FRotator(0, 60, 0), P);
+	if (!A) return;
+	A->GetCharacterMovement()->DisableMovement();
+	FGait G;
+	G.bHolding = true;
+	switch (N % 12)
+	{
+	case 2: case 3: G.Walk = 1; G.Stride = N % 2 ? .6f : 2.6f; break;
+	case 4: case 5: case 6: G.Walk = G.Run = 1; G.Stride = (N % 12 - 4) * 1.6f; break;
+	case 7: G.Low = 1; break;
+	case 8: G.Trick = .6f; break;
+	case 9: G.Shove = .7f; break;
+	case 10: if (Kind == EWild::Swamp) { G.Swim = G.Walk = 1; } else if (Kind == EWild::Jungle) { G.Tree = G.Swing = 1; } else G.Air = 1; break;
+	case 11: if (Kind == EWild::Jungle) G.Tree = 1; else G.Sleep = 1; break;
+	}
+	A->HoldPose(G);
+	Model = A;
+	const FVector Look = FRotator(0, 60 + (N % 12 == 0 ? 25 : N % 12 == 1 ? 160 : 70), 0).Vector();
+	const FVector Mid = Ground(Camp.X, Camp.Y + 700, Sp.Half * .95f), Cam = Mid + Look * (Sp.Half * 2.6f + 170.f) + FVector(0, 0, 45);
+	Overview->SetWorldLocationAndRotation(Cam, (Mid - Cam).Rotation());
+	Overview->SetFieldOfView(60.f);
+}
+
+void AWildWorld::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const float Now = GetWorld()->GetTimeSeconds();
@@ -497,10 +505,22 @@ void AForestWorld::Tick(float DeltaSeconds)
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/shot%02d.png"), ShotNumber++), true, false);
 		if (Photo > 0) bNextPhoto = true;
 	}
+	if (Kind == EWild::Mountain && Snow[0])
+	{
+		const float Force = Blizzard();
+		if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
+			if (PC->PlayerCameraManager) for (UStaticMeshComponent* C : Snow) C->SetWorldLocation(PC->PlayerCameraManager->GetCameraLocation());
+		Storm->SetScalarParameterValue("Size", Force * 1.6f);
+		Snow[1]->SetVisibility(Force > .01f);
+		Fog->SetFogDensity(FMath::Lerp(FogThickness, .16f, Force));
+		Fog->SetFogMaxOpacity(FMath::Lerp(.75f, .97f, Force));
+		if (Force > .7f && !bSwept) { bSwept = true; ClearTracks(); }
+		if (Force < .1f) bSwept = false;
+	}
 	if (Now < NextTrackSweep) return;
 	NextTrackSweep = Now + 1.f;
 	for (int32 i = 0; i < Tracks.Num(); ++i)
-		if (Tracks[i].Time > 0.f && Now - Tracks[i].Time > TrackLife)
+		if (Tracks[i].Time > 0.f && Now - Tracks[i].Time > (Kind == EWild::Mountain ? 110.f : 40.f))
 		{
 			Tracks[i].Time = -1000.f;
 			TrackMeshes[i / MaxTracks]->UpdateInstanceTransform(i % MaxTracks, FTransform(FQuat::Identity, FVector(0, 0, -5000), FVector(.01f)), true, true, true);

@@ -20,6 +20,7 @@ private:
 	void Start();
 	void SwitchTeam();
 	void ToggleBots();
+	void NextMap();
 	void Leave() { bAskLeave = !bAskLeave; }
 	void ConfirmLeave();
 	void NextWatched() { ++WatchIndex; }

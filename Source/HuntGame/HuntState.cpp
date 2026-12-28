@@ -1,5 +1,6 @@
 #include "HuntState.h"
-#include "ForestWorld.h"
+#include "WildWorld.h"
+#include "Herd.h"
 #include "HuntGame.h"
 #include "LowPoly.h"
 #include "Engine/World.h"
@@ -41,5 +42,10 @@ void AHuntGameState::Announce_Implementation(const FString& Text, FName Sound)
 
 void AHuntGameState::NewRound_Implementation()
 {
-	if (AForestWorld* F = AForestWorld::Get(this)) F->ClearTracks();
+	if (AWildWorld* F = AWildWorld::Get(this)) F->ClearTracks();
+}
+
+void AHuntGameState::WildDown_Implementation(int32 Index, float Until)
+{
+	if (AWildWorld* W = AWildWorld::Get(this)) if (W->Herd) W->Herd->Down(Index, Until);
 }

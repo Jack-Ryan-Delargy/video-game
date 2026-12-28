@@ -13,7 +13,10 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
-	virtual float SpeedFor(bool bSprint, bool bSneak) const override { return bSneak ? 190.f : bSprint ? 690.f : 440.f; }
+	virtual float SpeedFor(bool bSprint, bool bSneak) const override { return (bSneak ? 190.f : bSprint ? 690.f : 440.f) * Wading(); }
+	/** Deep water slows people down a lot. */
+	float Wading() const;
+	virtual void Landed(const FHitResult& Hit) override;
 	virtual bool IsFrozen() const override;
 	virtual AHuntCharacter* FindInteractTarget() const override;
 	virtual float InteractSeconds() const override { return 1.2f; }
@@ -31,8 +34,14 @@ public:
 	UPROPERTY(Replicated) bool bArmed = true;
 	UPROPERTY(Replicated) int32 Traps = 2;
 	UPROPERTY(Replicated) float DazedUntil = 0.f;
+	/** Dizzy from a slap with a fish. */
+	UPROPERTY(Replicated) float SpinUntil = 0.f;
+	/** Cannot see well until this time, for reasons best left alone. */
+	UPROPERTY(Replicated) float SplatUntil = 0.f;
+	static constexpr float SplatSeconds = 7.f;
 	// Server only
-	float SafeUntil = 0.f;
+	float SafeUntil = 0.f, ShovedAt = -100.f, Highest = -1e9f;
+	TWeakObjectPtr<class AAnimalCharacter> ShovedBy;
 	TMap<TWeakObjectPtr<AActor>, float> RecentHits;
 
 	bool IsZoomed() const { return bZoom; }
@@ -61,6 +70,7 @@ protected:
 	float FallBlend = 0.f;
 	UPROPERTY() TObjectPtr<USceneComponent> Rig;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Stars;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Mess;
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Torso;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Head;

@@ -1,6 +1,7 @@
 """Draws every picture in the menus and the in-game display.
 
 Usage: python make_ui.py <output folder> <Roboto-Black.ttf> [picture of the forest for the loading screen]
+Pictures of the maps, if there are any, are read from <output folder>/maps/<map>.png
 Everything is drawn large and shrunk, so edges are smooth. Icons are white and get their colour in the game.
 """
 import math, random, sys
@@ -174,14 +175,73 @@ icons["aim"] = i
 i = Icon()
 for s in (-1, 1): i.dot(50 + s * 20, 34, 13).box(50 + s * 20 - 19, 52, 50 + s * 20 + 19, 90, 14)
 icons["friends"] = i
-ORDER = ["deer", "hunter", "clock", "dart", "net", "bush", "bounce", "decoy", "lock", "tree", "star", "bolt", "paw", "eye", "aim", "friends"]
-sheet = Image.new("RGBA", (1024, 1024))
+# The other animals, and what they do
+i = Icon()
+for s in (-1, 1):
+    X = lambda v: 50 + s * v
+    i.poly((X(5), 40), (X(8), 6), (X(16), 0), (X(23), 10), (X(20), 44)).dot(X(16), 9, 7)
+i.dot(50, 48, 24, 20).poly((30, 54), (70, 54), (62, 84), (38, 84)).dot(50, 82, 13, 12)
+for s in (-1, 1): i.dot(50 + s * 12, 48, 4, on=0)
+i.dot(50, 82, 6, 4, on=0); icons["kangaroo"] = i
+i = Icon()
+for s in (-1, 1):
+    X = lambda v: 50 + s * v
+    i.line((X(9), 36), (X(20), 12), (X(38), 10), (X(46), 28), (X(40), 42), w=9)
+    i.poly((X(14), 44), (X(36), 46), (X(34), 56), (X(15), 56))
+i.poly((32, 38), (68, 38), (64, 64), (58, 78), (42, 78), (36, 64)).dot(50, 38, 18, 10).poly((42, 76), (58, 76), (50, 99))
+for s in (-1, 1): i.dot(50 + s * 10, 52, 3.6, on=0)
+i.dot(50, 72, 5, 3, on=0); icons["goat"] = i
+i = Icon()
+for s in (-1, 1): i.dot(50 + s * 32, 26, 10)
+i.dot(50, 50, 40, 36).dot(50, 66, 25, 20)
+for s in (-1, 1):
+    i.dot(50 + s * 17, 44, 4.6, on=0)
+    for k in range(3): i.line((50 + s * 17, 66 + k * 5), (50 + s * 34, 62 + k * 9), w=2.4, on=0)
+i.dot(50, 57, 9, 6, on=0).line((50, 60), (50, 70), w=2.6, on=0); icons["otter"] = i
+i = Icon()
+for s in (-1, 1): i.dot(50 + s * 38, 46, 13, 15)
+i.dot(50, 46, 34, 36).dot(50, 70, 27, 20)
+for s in (-1, 1): i.dot(50 + s * 12, 42, 5, 6.5, on=0).dot(50 + s * 4, 60, 2.2, on=0).dot(50 + s * 38, 46, 5, 7, on=0)
+i.d.arc(i.s([(32, 54), (68, 82)]), 20, 160, fill=0, width=int(3.6 * N / 100)); icons["monkey"] = i
+i = Icon(); i.poly((6, 32), (30, 14), (50, 40), (84, 44), (95, 56), (90, 68), (52, 68), (30, 58))
+for k in range(3): i.line((60 + k * 12, 80 + k * 3), (82 + k * 5, 92 - k * 2), w=5) if k < 2 else None
+i.line((78, 26), (92, 14), w=6).line((84, 36), (98, 32), w=6).line((68, 26), (72, 8), w=6); icons["kick"] = i
+i = Icon()
+i.line((56, 74), (30, 70), (16, 48), (26, 24), (50, 18), (66, 34), (58, 50), (44, 46), w=14)
+i.line((74, 26), (96, 26), w=6).line((78, 46), (98, 46), w=6).line((74, 66), (96, 66), w=6); icons["ram"] = i
+i = Icon(); i.dot(42, 50, 36, 22).poly((68, 50), (96, 24), (90, 50), (96, 76)).poly((34, 32), (52, 12), (62, 34)).dot(22, 44, 4.6, on=0)
+i.d.arc(i.s([(16, 30), (48, 70)]), -60, 60, fill=0, width=int(3 * N / 100)); icons["fish"] = i
+i = Icon(); i.dot(50, 80, 42, 15).dot(48, 60, 32, 14).dot(51, 42, 22, 12).poly((34, 40), (44, 24), (58, 6), (60, 22), (70, 38))
+i.dot(38, 60, 4.4, 5.6, on=0).dot(60, 60, 4.4, 5.6, on=0); i.d.arc(i.s([(38, 66), (60, 86)]), 15, 165, fill=0, width=int(3.4 * N / 100)); icons["poop"] = i
+i = Icon(); i.poly((8, 22), (34, 12), (34, 78), (8, 88)).poly((38, 12), (62, 22), (62, 88), (38, 78)).poly((66, 22), (92, 12), (92, 78), (66, 88)); icons["map"] = i
+i = Icon(); i.line((10, 30), (36, 30), (62, 70), (80, 70), w=9).line((10, 70), (36, 70), (62, 30), (80, 30), w=9).poly((76, 14), (98, 30), (76, 46)).poly((76, 54), (98, 70), (76, 86)); icons["shuffle"] = i
+i = Icon(); i.arc(50, 4, 60, 30, 150, 8).poly((92, 14), (98, 44), (74, 36)); icons["swing"] = i
+i = Icon(); i.line((50, 8), (50, 60), w=12).poly((24, 54), (76, 54), (50, 94)); icons["drop"] = i
+ORDER = ["deer", "hunter", "clock", "dart", "net", "bush", "bounce", "decoy", "lock", "tree", "star", "bolt", "paw", "eye", "aim", "friends",
+         "kangaroo", "goat", "otter", "monkey", "kick", "ram", "fish", "poop", "map", "shuffle", "swing", "drop"]
+sheet = Image.new("RGBA", (1024, 256 * math.ceil(len(ORDER) / 4)))   # IconRows in LowPoly.h is the number of rows
 for n, name in enumerate(ORDER):
     shape = grow(icons[name].m.resize((400, 400), Image.Resampling.LANCZOS), 5)
     big = Image.new("L", (512, 512), 0); big.paste(shape, (56, 56))
     im = layer(grow(big, 24), INK); im.alpha_composite(layer(big, (255, 255, 255)))
     sheet.paste(im.resize((256, 256), Image.Resampling.LANCZOS), (n % 4 * 256, n // 4 * 256))
 save(sheet, "T_Icons")
+
+# ---- A cartoon splat, for a hunter who was hit in the face
+big = Image.new("L", (1024, 1024), 0); d = ImageDraw.Draw(big)
+d.ellipse((250, 250, 774, 774), fill=255)
+for k in range(17):
+    a = k / 17 * 2 * math.pi + rnd.uniform(-.12, .12); far = rnd.uniform(270, 420); fat = rnd.uniform(26, 62)
+    x, y = 512 + math.cos(a) * far, 512 + math.sin(a) * far
+    d.line([(512, 512), (x, y)], fill=255, width=int(fat * 1.1)); d.ellipse((x - fat, y - fat, x + fat, y + fat), fill=255)
+    if k % 3 == 0:
+        x, y, r = 512 + math.cos(a + .1) * 465, 512 + math.sin(a + .1) * 465, rnd.uniform(14, 28); d.ellipse((x - r, y - r, x + r, y + r), fill=255)
+big = Image.fromarray(((gaussian_filter(np.asarray(big).astype(float), 13) > 120) * 255).astype(np.uint8))
+im = layer(grow(big, 9), (52, 28, 14)); im.alpha_composite(layer(grow(big, -9), (112, 68, 36)))
+inner = np.asarray(grow(big, -34)).astype(float); shine = inner * (1 - np.roll(np.asarray(grow(big, -40)).astype(float) / 255, 20, (0, 1)))
+im.alpha_composite(layer(Image.fromarray((gaussian_filter(shine, 3) * .75).astype(np.uint8)), (176, 118, 70)))
+for x, y, r in ((400, 420, 34), (585, 610, 26), (610, 400, 18)): ImageDraw.Draw(im).ellipse((x - r, y - r, x + r, y + r), fill=(92, 54, 28, 255))
+save(im, "T_Splat", (512, 512))
 
 # ---- Rifle scope: black outside a round window, thin cross with range marks
 w = 2048
@@ -280,6 +340,11 @@ def title():
 logo = title()
 save(logo, "T_Logo", (1024, int(logo.height * 1024 / logo.width)))
 print("logo", 1024, int(logo.height * 1024 / logo.width))
+
+# ---- A picture of each map, photographed in the game: T_Map<name>.png from <folder>/<name>.png
+import glob, os
+for path in glob.glob(f"{OUT}/maps/*.png"):
+    save(Image.open(path).convert("RGBA").resize((1920, 1080), Image.Resampling.LANCZOS), "T_Map" + os.path.splitext(os.path.basename(path))[0])
 
 # ---- Loading picture and the small window shown while Windows starts the game
 if len(sys.argv) > 3:

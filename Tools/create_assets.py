@@ -1,4 +1,4 @@
-"""Creates the binary assets the game needs: materials, pictures, sounds and two maps. Run by the Unreal editor.
+"""Creates the binary assets the game needs: materials, pictures, sounds and the maps. Run by the Unreal editor.
 
 HUNT_SOUNDS and HUNT_PICTURES are the folders that make_sounds.py, make_leaves.py and make_ui.py wrote to.
 """
@@ -30,6 +30,19 @@ def vertex_colour(m):
     power.set_editor_property("const_exponent", 2.2)
     mel.connect_material_expressions(vc, "", power, "Base")
     return power
+
+
+def custom(m, names, floats, x, y, code):
+    e = mel.create_material_expression(m, unreal.MaterialExpressionCustom, x, y)
+    inputs = []
+    for name in names:
+        i = unreal.CustomInput()
+        i.set_editor_property("input_name", name)
+        inputs.append(i)
+    e.set_editor_property("inputs", inputs)
+    e.set_editor_property("output_type", {1: unreal.CustomMaterialOutputType.CMOT_FLOAT1, 3: unreal.CustomMaterialOutputType.CMOT_FLOAT3}[floats])
+    e.set_editor_property("code", code)
+    return e
 
 
 def finish(m):
@@ -180,11 +193,58 @@ unreal.HuntArt.connect_wind(m, wind)
 finish(m)
 
 m = material("M_Water")
-c = mel.create_material_expression(m, unreal.MaterialExpressionConstant3Vector, -300, 0)
-c.set_editor_property("constant", unreal.LinearColor(.05, .16, .19, 1))
-mel.connect_material_property(c, "", P.MP_BASE_COLOR)
+c = mel.create_material_expression(m, unreal.MaterialExpressionVectorParameter, -700, 0)
+c.set_editor_property("parameter_name", "Colour")
+c.set_editor_property("default_value", unreal.LinearColor(.05, .16, .19, 1))
+# Slow painted ripples.
+ripple = custom(m, ("C", "W", "T", "D"), 3, -300, 0, """struct F {
+  float h(float2 p) { p = frac(p * float2(.1031, .1030)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.x); }
+  float n(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+    return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + 1), f.x), f.y); }
+} f;
+float2 p = W.xy + 20000;
+float a = f.n(p / 90 + T * .11) + f.n(p / 63 - float2(T * .13, T * .07));
+float lines = smoothstep(.055, .02, abs(a - 1)) * saturate(1 - D / 5200);
+return C.rgb * (1 + .35 * (f.n(p / 340) - .5)) + lines * (C.rgb * .8 + .02);""")
+mel.connect_material_expressions(c, "", ripple, "C")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -700, 200), "", ripple, "W")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionTime, -700, 300), "", ripple, "T")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionPixelDepth, -700, 400), "", ripple, "D")
+mel.connect_material_property(ripple, "", P.MP_BASE_COLOR)
 constant(m, .18, P.MP_ROUGHNESS)
+shine = mel.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -300, 400)
+shine.set_editor_property("parameter_name", "Shine")
+shine.set_editor_property("default_value", .5)
+mel.connect_material_property(shine, "", P.MP_SPECULAR)
 finish(m)
+
+# Snowflakes: each is moved whole by the wind, and comes back on the other side of a box around the camera.
+m = material("M_Snow")
+m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+m.set_editor_property("two_sided", True)
+white = mel.create_material_expression(m, unreal.MaterialExpressionConstant3Vector, -300, 0)
+white.set_editor_property("constant", unreal.LinearColor(.86, .9, 1, 1))
+mel.connect_material_property(white, "", P.MP_EMISSIVE_COLOR)
+blow = custom(m, ("T", "C", "O", "X", "Wind", "Size"), 3, -300, 400, """float S = 1800;
+float3 rel = X - O - (C * S - S / 2);
+float3 sway = float3(sin(T * 1.7 + C.x * 40), cos(T * 1.3 + C.y * 40), 0) * 14;
+float3 w = frac(C + (Wind * T + sway - O) / S) * S - S / 2;
+return w + rel * Size - (X - O);""")
+wind = mel.create_material_expression(m, unreal.MaterialExpressionVectorParameter, -700, 800)
+wind.set_editor_property("parameter_name", "Wind")
+size = mel.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -700, 950)
+size.set_editor_property("parameter_name", "Size")
+place = mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -700, 700)
+place.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionTime, -700, 400), "", blow, "T")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionVertexColor, -700, 500), "", blow, "C")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionObjectPositionWS, -700, 600), "", blow, "O")
+mel.connect_material_expressions(place, "", blow, "X")
+mel.connect_material_expressions(wind, "", blow, "Wind")
+mel.connect_material_expressions(size, "", blow, "Size")
+unreal.HuntArt.connect_wind(m, blow)
+mel.recompile_material(m)
+lib.save_loaded_asset(m)
 
 for wav in glob.glob(os.path.join(os.environ["HUNT_SOUNDS"], "*.wav")):
     t = unreal.AssetImportTask()
@@ -194,16 +254,16 @@ for wav in glob.glob(os.path.join(os.environ["HUNT_SOUNDS"], "*.wav")):
     tools.import_asset_tasks([t])
 
 levels = unreal.EditorLevelLibrary
-for name, mode in (("Forest", "HuntGameMode"), ("MainMenu", "MenuGameMode")):
+for name, mode in [(n, "HuntGameMode") for n in ("Forest", "Savanna", "Mountain", "Swamp", "Jungle")] + [("MainMenu", "MenuGameMode")]:
     path = "/Game/Maps/" + name
     if lib.does_asset_exist(path):
         levels.load_level(path)
         for a in levels.get_all_level_actors():
-            if a.get_class().get_name() == "ForestWorld":
+            if a.get_class().get_name() == "WildWorld":
                 levels.destroy_actor(a)
     else:
         levels.new_level(path)
-    levels.spawn_actor_from_class(unreal.load_class(None, "/Script/HuntGame.ForestWorld"), unreal.Vector(0, 0, 0))
+    levels.spawn_actor_from_class(unreal.load_class(None, "/Script/HuntGame.WildWorld"), unreal.Vector(0, 0, 0))
     world = levels.get_editor_world()
     world.get_world_settings().set_editor_property("default_game_mode", unreal.load_class(None, "/Script/HuntGame." + mode))
     levels.save_current_level()

@@ -42,6 +42,8 @@ public:
 	/** Shows a line of text on every player's screen, with a sound. */
 	UFUNCTION(NetMulticast, Reliable) void Announce(const FString& Text, FName Sound);
 	UFUNCTION(NetMulticast, Reliable) void NewRound();
+	/** Someone shot a wild kangaroo. */
+	UFUNCTION(NetMulticast, Reliable) void WildDown(int32 Index, float Until);
 
 	UPROPERTY(Replicated) EHuntPhase Phase = EHuntPhase::Lobby;
 	UPROPERTY(Replicated) float PhaseEnds = 0.f;

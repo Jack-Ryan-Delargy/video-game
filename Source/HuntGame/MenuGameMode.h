@@ -22,10 +22,23 @@ public:
 	virtual void PlayerTick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
+	void Join(const FString& Typed);
 	void Open(const FString& Url);
+	void PickMap(bool bHost, TFunction<void(TSharedPtr<class SWidget>&)> Toggle);
 	TSharedPtr<class SWidget> Menu;
 	TSharedPtr<class SWidget> JoinBoard;
 	TSharedPtr<class SWidget> HelpBoard;
+	TSharedPtr<class SWidget> MapBoard;
+	/** Chosen "Host a game": the map opens for friends. */
+	bool bHosting = false;
+	TSharedPtr<class STextBlock> MapTitle;
 	TSharedPtr<class SEditableTextBox> Address;
 	TSharedPtr<class STextBlock> Status;
+	/** Steam friends who are hosting, each with a button to join them. */
+	TSharedPtr<class SVerticalBox> Hosts;
+	void ListHosts();
+	FString ShownHosts = TEXT("?");
+	float NextList = 0.f;
+	/** Host for the same Wi-Fi only, without Steam. */
+	bool bLan = false;
 };

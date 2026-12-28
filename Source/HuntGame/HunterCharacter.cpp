@@ -1,7 +1,8 @@
 #include "HunterCharacter.h"
 #include "HuntGame.h"
-#include "DeerCharacter.h"
-#include "ForestWorld.h"
+#include "Herd.h"
+#include "AnimalCharacter.h"
+#include "WildWorld.h"
 #include "HuntGameMode.h"
 #include "HuntItems.h"
 #include "HuntState.h"
@@ -35,6 +36,11 @@ AHunterCharacter::AHunterCharacter(const FObjectInitializer& Init) : Super(Init)
 	Stars->SetVisibility(false);
 	Torso = AddPart("HunterTorso", Rig, FVector(0, 0, 90));
 	Head = AddPart("HunterHead", Torso, FVector(0, 0, 68));
+	Mess = AddPart("Splat", Head, FVector(17, 0, 14));
+	Mess->SetRelativeRotation(FRotator(-90, 0, 0));
+	Mess->SetRelativeScale3D(FVector(.5f));
+	Mess->SetVisibility(false);
+	Mess->SetOwnerNoSee(true);
 	Arms = AddPart("HunterArms", Torso, FVector(0, 0, 52));
 	HeldRifle = AddPart("Rifle", Arms, FVector(38, 12, -4));
 	for (int32 i = 0; i < 2; ++i)
@@ -59,6 +65,19 @@ void AHunterCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAction("Trick", IE_Pressed, this, &AHunterCharacter::PlaceTrap);
 	Input->BindAction("Zoom", IE_Pressed, this, &AHunterCharacter::ZoomOn);
 	Input->BindAction("Zoom", IE_Released, this, &AHunterCharacter::ZoomOff);
+}
+
+float AHunterCharacter::Wading() const
+{
+	const FVector P = GetActorLocation();
+	return AWildWorld::Kind == EWild::Swamp || AWildWorld::Kind == EWild::Savanna ? FMath::GetMappedRangeValueClamped(FVector2D(25, 95), FVector2D(1.f, .5f), AWildWorld::Depth(P.X, P.Y)) : 1.f;
+}
+
+void AHunterCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
+	if (GM && Highest - GetActorLocation().Z > 430.f) GM->Fell(this);
 }
 
 bool AHunterCharacter::IsFrozen() const
@@ -109,6 +128,8 @@ void AHunterCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AHunterCharacter, bArmed);
 	DOREPLIFETIME(AHunterCharacter, Traps);
 	DOREPLIFETIME(AHunterCharacter, DazedUntil);
+	DOREPLIFETIME(AHunterCharacter, SpinUntil);
+	DOREPLIFETIME(AHunterCharacter, SplatUntil);
 }
 
 void AHunterCharacter::MulticastShoved_Implementation()
@@ -137,29 +158,34 @@ void AHunterCharacter::PlaceTrap() { if (!IsFrozen() && Traps > 0) ServerPlaceTr
 void AHunterCharacter::ServerPlaceTrap_Implementation()
 {
 	const FVector P = GetActorLocation() + GetActorForwardVector() * 130.f;
-	if (IsFrozen() || Traps <= 0 || GetCharacterMovement()->IsFalling() || FVector2D::Distance(FVector2D(P), AForestWorld::Camp) < 1500.f) return;
+	if (IsFrozen() || Traps <= 0 || GetCharacterMovement()->IsFalling() || FVector2D::Distance(FVector2D(P), AWildWorld::Camp) < 1500.f || AWildWorld::Depth(P.X, P.Y) > 10.f) return;
 	--Traps;
-	const FVector N = AForestWorld::GroundNormal(P.X, P.Y);
-	GetWorld()->SpawnActor<ANetTrap>(AForestWorld::Ground(P.X, P.Y, 4.f), FQuat::FindBetweenNormals(FVector::UpVector, N).Rotator());
+	const FVector N = AWildWorld::GroundNormal(P.X, P.Y);
+	GetWorld()->SpawnActor<ANetTrap>(AWildWorld::Ground(P.X, P.Y, 4.f), FQuat::FindBetweenNormals(FVector::UpVector, N).Rotator());
 	MulticastPickedUp();
 }
 
 AHuntCharacter* AHunterCharacter::FindInteractTarget() const
 {
-	for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It)
+	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 		if ((It->State == EAnimalState::Asleep || (It->State == EAnimalState::Free && It->IsTangled())) && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 260.f) return *It;
 	return nullptr;
 }
 
 void AHunterCharacter::FinishInteract(AHuntCharacter* Target)
 {
-	if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->Catch(this, CastChecked<ADeerCharacter>(Target));
+	if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->Catch(this, CastChecked<AAnimalCharacter>(Target));
 }
 
 void AHunterCharacter::OnFootstep(float Speed)
 {
 	if (Speed < 250.f) return;   // sneaking is silent
 	const bool bRun = Speed > 520.f;
+	if (AWildWorld::Depth(GetActorLocation().X, GetActorLocation().Y) > 15.f)
+	{
+		if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Splash", GetActorLocation(), IsLocallyControlled() ? .3f : .8f, 3000.f, FMath::FRandRange(.7f, .9f));
+		return;
+	}
 	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Step", GetActorLocation(), IsLocallyControlled() ? .25f : bRun ? .9f : .5f, bRun ? 3000.f : 1500.f, FMath::FRandRange(.85f, 1.1f));
 }
 
@@ -167,6 +193,9 @@ void AHunterCharacter::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	const float Speed = GetVelocity().Size2D();
+	Highest = GetCharacterMovement()->IsFalling() ? FMath::Max(Highest, float(GetActorLocation().Z)) : float(GetActorLocation().Z);
+	Mess->SetVisibility(ServerNow() < SplatUntil);
+	if (IsLocallyControlled() && Controller && ServerNow() < SpinUntil) Controller->SetControlRotation(Controller->GetControlRotation() + FRotator(0, 900.f * Dt * (SpinUntil - ServerNow()), 0));
 	Stride += Speed * Dt / 46.f;
 	const float Swing = FMath::Clamp(Speed / 440.f, 0.f, 1.3f) * 30.f, Bend = bIsCrouched ? 1.f : 0.f;
 	Kick = FMath::FInterpTo(Kick, 0.f, Dt, 7.f);
@@ -237,12 +266,27 @@ void ADart::Tick(float Dt)
 	const bool bWall = GetWorld()->LineTraceSingleByObjectType(Wall, From, To, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(NAME_None, false, this));
 	if (bWall) To = Wall.ImpactPoint;
 
-	ADeerCharacter* Struck = nullptr;
+	AAnimalCharacter* Struck = nullptr;
 	float First = 2.f;
-	for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It)
+	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 	{
 		float Along;
 		if (It->State != EAnimalState::Caged && It->DartTouches(From, To, Along) && Along < First) { First = Along; Struck = *It; }
+	}
+	AWildWorld* World = AWildWorld::Get(this);
+	float Wild = 2.f;
+	const int32 Beast = World && World->Herd ? World->Herd->DartTouches(From, To, Wild) : -1;
+	if (Beast >= 0 && Wild < First)
+	{
+		bLanded = true;
+		SetActorLocation(FMath::Lerp(From, To, Wild));
+		if (!HasAuthority()) return;
+		SetLifeSpan(.05f);
+		AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+		const AHunterCharacter* Oops = Cast<AHunterCharacter>(GetInstigator());
+		GS->WildDown(Beast, GS->GetServerWorldTimeSeconds() + 18.f);
+		if (Oops) GS->Announce(Oops->PlayerLabel() + TEXT(" shot a wild kangaroo!"), "S_Boing");
+		return;
 	}
 	bLanded = Struck || bWall;
 	SetActorLocation(Struck ? FMath::Lerp(From, To, First) : To);

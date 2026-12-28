@@ -1,8 +1,9 @@
 #include "HuntBot.h"
-#include "DeerCharacter.h"
-#include "ForestWorld.h"
+#include "AnimalCharacter.h"
+#include "WildWorld.h"
 #include "HunterCharacter.h"
 #include "HuntGame.h"
+#include "Herd.h"
 #include "HuntItems.h"
 #include "HuntState.h"
 #include "CollisionQueryParams.h"
@@ -26,9 +27,9 @@ bool AHuntBot::CanSee(const APawn* Me, const APawn* Them) const
 
 FVector AHuntBot::RandomSpot(const FVector& Near, float Radius) const
 {
-	const float Limit = AForestWorld::PlayHalfSize - 900.f;
+	const float Limit = AWildWorld::PlayHalfSize - 900.f;
 	const FVector2D P = FVector2D(Near) + FMath::RandPointInCircle(Radius);
-	return AForestWorld::Ground(FMath::Clamp(P.X, -Limit, Limit), FMath::Clamp(P.Y, -Limit, Limit));
+	return AWildWorld::Ground(FMath::Clamp(P.X, -Limit, Limit), FMath::Clamp(P.Y, -Limit, Limit));
 }
 
 void AHuntBot::Tick(float Dt)
@@ -37,12 +38,42 @@ void AHuntBot::Tick(float Dt)
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
 	AHuntCharacter* Me = Cast<AHuntCharacter>(GetPawn());
 	if (!Me || !GS || !GS->IsRoundRunning()) return;
-	if (ADeerCharacter* D = Cast<ADeerCharacter>(Me))
+	if (AAnimalCharacter* D = Cast<AAnimalCharacter>(Me))
 	{
 		if (D->State != EAnimalState::Free) return;
 		if (D->IsTangled()) { if (FMath::FRand() < Dt * 3.f) D->Jump(); return; }
 		if (D->bInTree)
 		{
+			if (D->Kind == EWild::Jungle)
+			{
+				// Throw things from up here, and swing away from anyone who gets close.
+				const float Now = GetWorld()->GetTimeSeconds();
+				const AHunterCharacter* Near = nullptr;
+				float Closest = 2600.f;
+				for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It)
+				{
+					const float Away = FVector::Dist2D(It->GetActorLocation(), D->GetActorLocation());
+					if (Away < Closest && !It->IsFrozen()) { Closest = Away; Near = *It; }
+				}
+				if (Near && Now > NextTrick && D->TrickFraction() >= 1.f && CanSee(D, Near))
+				{
+					NextTrick = Now + FMath::FRandRange(2.5f, 6.f);
+					// Aim above and ahead, because it drops on the way.
+					const float T = Closest / APoop::ThrowSpeed;
+					const FVector At = Near->GetActorLocation() + Near->GetVelocity() * T + FVector(0, 0, 40.f + .5f * APoop::Drop * T * T - 160.f * T) + FMath::VRand() * Closest * .05f;
+					SetControlRotation((At - D->GetActorLocation() - FVector(0, 0, 45)).Rotation());
+					D->DoTrick();
+					return;
+				}
+				if (D->ServerNow() - D->ClimbStart > D->ClimbSeconds + (Near && Closest < 1300.f ? .8f : 9.f + 9.f * FMath::Abs(SideBias)))
+				{
+					const float Yaw = Near ? (D->GetActorLocation() - Near->GetActorLocation()).Rotation().Yaw + FMath::FRandRange(-50.f, 50.f) : FMath::FRandRange(0.f, 360.f);
+					SetControlRotation(FRotator(0, Yaw, 0));
+					FVector Next;
+					if (D->FindSwing(Yaw, Next) && FMath::Max(FMath::Abs(Next.X), FMath::Abs(Next.Y)) < AWildWorld::PlayHalfSize - 300.f) D->Jump();
+				}
+				return;
+			}
 			// Sit still, then drop on a hunter who walks underneath, or climb down when bored.
 			for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It)
 			{
@@ -55,7 +86,7 @@ void AHuntBot::Tick(float Dt)
 	}
 	if (Me->IsFrozen()) return;
 	if (AHunterCharacter* H = Cast<AHunterCharacter>(Me)) PlayHunter(H, Dt);
-	else if (ADeerCharacter* D = Cast<ADeerCharacter>(Me)) PlayDeer(D, Dt);
+	else if (AAnimalCharacter* D = Cast<AAnimalCharacter>(Me)) PlayDeer(D, Dt);
 }
 
 void AHuntBot::Steer(ACharacter* Me, const FVector& To, float Dt)
@@ -66,12 +97,15 @@ void AHuntBot::Steer(ACharacter* Me, const FVector& To, float Dt)
 	if (Now < DodgeUntil) Want = FRotator(0, DodgeYaw, 0).Vector();
 	const float Ahead = 160.f + Me->GetVelocity().Size2D() * .45f;
 	FCollisionQueryParams Q(NAME_None, false, Me);
+	const AAnimalCharacter* Animal = Cast<AAnimalCharacter>(Me);
+	if (AWildWorld::Kind == EWild::Mountain && Animal && AWildWorld::Get(this)) Q.AddIgnoredComponent(AWildWorld::Get(this)->GroundBody());   // cliffs do not stop goats
 	const FCollisionShape Shape = FCollisionShape::MakeSphere(50.f);
 	auto Clear = [&](const FVector& Dir)
 	{
 		// Look from chest height and follow the slope, so hills are not mistaken for walls.
 		const FVector A = From + FVector(0, 0, 40), P = From + Dir * Ahead;
-		return !GetWorld()->SweepTestByChannel(A, AForestWorld::Ground(P.X, P.Y, 125.f), FQuat::Identity, ECC_WorldStatic, Shape, Q);
+		if (!Animal && AWildWorld::Kind == EWild::Mountain && From.Z - 92.f - AWildWorld::Height(P.X, P.Y) > 420.f) return false;   // people do not walk off cliffs
+		return !GetWorld()->SweepTestByChannel(A, AWildWorld::Ground(P.X, P.Y, 125.f), FQuat::Identity, ECC_WorldStatic, Shape, Q);
 	};
 	FVector Best = Want;
 	for (const float Angle : {0.f, 25.f, -25.f, 50.f, -50.f, 80.f, -80.f, 120.f, -120.f})
@@ -92,7 +126,7 @@ void AHuntBot::Steer(ACharacter* Me, const FVector& To, float Dt)
 	else if (Me->GetCharacterMovement()->IsMovingOnGround()) Me->StopJumping();
 }
 
-void AHuntBot::PlayDeer(ADeerCharacter* Me, float Dt)
+void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 {
 	const float Now = GetWorld()->GetTimeSeconds();
 	const FVector Here = Me->GetActorLocation();
@@ -106,19 +140,22 @@ void AHuntBot::PlayDeer(ADeerCharacter* Me, float Dt)
 	if (Now > NextMood)
 	{
 		NextMood = Now + 8.f;
-		if (FMath::FRand() < .5f) BraveUntil = Now + 7.f;
+		static const bool bAlways = FParse::Param(FCommandLine::Get(), TEXT("HuntBrave"));   // to test fights
+		if (bAlways || FMath::FRand() < .5f) BraveUntil = Now + 8.f;
 	}
 	// Two brave deer near the same lone hunter make a pack.
 	int32 Friends = 0;
-	if (Danger) for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It)
+	if (Danger) for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 		if (*It != Me && !It->bDecoy && It->State == EAnimalState::Free && FVector::Dist2D(It->GetActorLocation(), Danger->GetActorLocation()) < 4000.f) ++Friends;
-	if (Danger && Friends > 0 && Now < BraveUntil && Closest < 3500.f && !Me->IsSlowed()
-		&& FVector2D::Distance(FVector2D(Danger->GetActorLocation()), AForestWorld::Camp) > 2300.f)
+	const bool bFighter = Me->TrickFraction() >= 1.f && (Me->Trick == ETrick::DropKick || Me->Trick == ETrick::Ram || Me->Trick == ETrick::Fish);   // dares to go alone
+	if (Danger && (Friends > 0 || bFighter) && Now < BraveUntil && Closest < 3500.f && !Me->IsSlowed()
+		&& FVector2D::Distance(FVector2D(Danger->GetActorLocation()), AWildWorld::Camp) > 2300.f)
 	{
 		if (Me->bIsCrouched) Me->UnCrouch();
 		Me->SetInteracting(false);
 		Me->SetSprint(true);
 		Steer(Me, Danger->GetActorLocation(), Dt);
+		if (Trick(Me, Danger, Closest)) return;
 		if (Closest < 330.f && Me->CanHeadbutt())
 		{
 			SetControlRotation((Danger->GetActorLocation() - Here).Rotation());
@@ -132,7 +169,7 @@ void AHuntBot::PlayDeer(ADeerCharacter* Me, float Dt)
 
 	if (Danger && Now < AlertUntil)
 	{
-		if (Me->bIsCrouched) Me->UnCrouch();
+		if (Me->bIsCrouched && Now > DiveUntil) Me->UnCrouch();
 		Me->SetInteracting(false);
 		if (Now > GoalUntil || FVector::Dist2D(Goal, Here) < 400.f)
 		{
@@ -142,17 +179,23 @@ void AHuntBot::PlayDeer(ADeerCharacter* Me, float Dt)
 			{
 				const FVector Try = RandomSpot(Here, 3500.f);
 				const FVector Away = (Here - Danger->GetActorLocation()).GetSafeNormal2D(), Dir = (Try - Here).GetSafeNormal2D();
-				const float Score = (Away | Dir) * 2000.f + FVector::Dist2D(Try, Danger->GetActorLocation()) * .6f;
+				float Score = (Away | Dir) * 2000.f + FVector::Dist2D(Try, Danger->GetActorLocation()) * .6f;
+				if (Me->Kind == EWild::Swamp) Score += FMath::Min(90.f, AWildWorld::Depth(Try.X, Try.Y)) * 16.f;
+				if (Me->Kind == EWild::Mountain) Score += (Try.Z - Here.Z) * 1.3f;
 				if (Score > BestScore) { BestScore = Score; Goal = Try; }
 			}
 			GoalUntil = Now + FMath::FRandRange(1.5f, 3.f);
 		}
 		Me->SetSprint(true);
-		if (FMath::FRand() < Dt * .35f) Me->Jump();
-		if (Now > NextTrick && Closest < 2000.f)
+		if (Closest < 700.f && Trick(Me, Danger, Closest)) return;
+		if (Me->Kind == EWild::Jungle && Me->CanClimb()) { Me->Climb(); return; }
+		if (Me->IsSwimming() && Closest < 1500.f && Now > NextDive) { NextDive = Now + 6.f; DiveUntil = Now + 3.2f; }
+		if (Now < DiveUntil && Me->IsSwimming()) Me->Crouch();
+		if (FMath::FRand() < Dt * .35f && Now > DiveUntil) Me->Jump();
+		if (Me->Kind == EWild::Forest && Now > NextTrick && Closest < 2000.f)
 		{
 			NextTrick = Now + 6.f;
-			if (Me->bBush != (Me->Trick != EDeerTrick::Bush)) { SetControlRotation((Goal - Here).Rotation()); Me->DoTrick(); }
+			if (Me->bBush != (Me->Trick != ETrick::Bush)) { SetControlRotation((Goal - Here).Rotation()); Me->DoTrick(); }
 		}
 		Steer(Me, Goal, Dt);
 		return;
@@ -162,9 +205,9 @@ void AHuntBot::PlayDeer(ADeerCharacter* Me, float Dt)
 	// Free a caged friend when the hunters are far from camp.
 	bool bCampClear = GetWorld()->GetGameState<AHuntGameState>()->Phase == EHuntPhase::Hunt;
 	for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It)
-		bCampClear &= FVector::Dist2D(It->GetActorLocation(), FVector(AForestWorld::Camp, 0)) > 4200.f;
+		bCampClear &= FVector::Dist2D(It->GetActorLocation(), FVector(AWildWorld::Camp, 0)) > 4200.f;
 	if (bCampClear)
-		for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It)
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 			if (It->State == EAnimalState::Caged)
 			{
 				if (Me->bIsCrouched) Me->UnCrouch();
@@ -176,13 +219,13 @@ void AHuntBot::PlayDeer(ADeerCharacter* Me, float Dt)
 	Me->SetInteracting(false);
 
 	// Never rest beside the cages: run out of camp on the side of the cage row we are already on.
-	if (FVector2D::Distance(FVector2D(Here), AForestWorld::Camp) < 2500.f)
+	if (FVector2D::Distance(FVector2D(Here), AWildWorld::Camp) < 2500.f)
 	{
-		if (Now > GoalUntil || FVector2D::Distance(FVector2D(Goal), AForestWorld::Camp) < 3000.f || FVector::Dist2D(Goal, Here) < 200.f)
+		if (Now > GoalUntil || FVector2D::Distance(FVector2D(Goal), AWildWorld::Camp) < 3000.f || FVector::Dist2D(Goal, Here) < 200.f)
 		{
-			const float Side = Here.Y > AForestWorld::Camp.Y - 850.f ? 90.f : -90.f;
+			const float Side = Here.Y > AWildWorld::Camp.Y - 850.f ? 90.f : -90.f;
 			const FVector Out = FRotator(0, Side + FMath::FRandRange(-70.f, 70.f), 0).Vector();
-			Goal = RandomSpot(FVector(AForestWorld::Camp, 0) + Out * 4200.f, 600.f);
+			Goal = RandomSpot(FVector(AWildWorld::Camp, 0) + Out * 4200.f, 600.f);
 			GoalUntil = Now + 10.f;
 		}
 		bWantsTree = false;
@@ -201,15 +244,33 @@ void AHuntBot::PlayDeer(ADeerCharacter* Me, float Dt)
 		Goal = RandomSpot(Here, 2200.f);
 		GoalUntil = Now + 12.f;
 		FVector Trunk, Perch;
-		bWantsTree = FMath::FRand() < .4f && AForestWorld::Get(this) && AForestWorld::Get(this)->FindTree(Goal, 1500.f, Trunk, Perch);
-		if (!bWantsTree && AForestWorld::Get(this)) AForestWorld::Get(this)->FindBush(Goal, 1200.f, Goal);   // otherwise rest inside a bush
+		const bool bJungle = Me->Kind == EWild::Jungle;
+		bWantsTree = (Me->Kind == EWild::Forest || bJungle) && FMath::FRand() < (bJungle ? .9f : .4f) && AWildWorld::Get(this) && AWildWorld::Get(this)->FindTree(Goal, 1500.f, Trunk, Perch);
+		AWildWorld* W = AWildWorld::Get(this);
+		if (W && W->Herd && FMath::FRand() < .7f) Goal = RandomSpot(W->Herd->Nearest(Here), 450.f);   // graze with the wild ones
+		else if (!bWantsTree && W) W->FindBush(Goal, 1200.f, Goal);   // otherwise rest inside a bush
 		if (bWantsTree) Goal = Trunk + (Here - Trunk).GetSafeNormal2D() * 110.f;
 		PauseUntil = Now + FMath::FRandRange(3.f, 9.f);
-		if (Me->Trick == EDeerTrick::Bush && !Me->bBush) Me->DoTrick(); else Me->Crouch();
+		if (W && W->Herd && W->Herd->IsAmong(Here)) PauseUntil = Now + FMath::FRandRange(8.f, 16.f);
+		if (Me->Trick == ETrick::Bush && !Me->bBush) Me->DoTrick(); else Me->Crouch();
 		return;
 	}
 	if (Me->bIsCrouched) Me->UnCrouch();
 	Steer(Me, Goal, Dt);
+}
+
+/** Uses this animal's own trick on a hunter if it is close enough. */
+bool AHuntBot::Trick(AAnimalCharacter* Me, const AHunterCharacter* Target, float Away)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	const float Reach = Me->Trick == ETrick::DropKick ? 560.f : Me->Trick == ETrick::Ram ? 620.f : Me->Trick == ETrick::Fish ? 260.f : Me->Trick == ETrick::Poop ? 1500.f : 0.f;
+	if (Away > Reach || Now < NextTrick || Me->TrickFraction() < 1.f || Me->IsDiving() || Me->GetCharacterMovement()->IsFalling() || !CanSee(Me, Target)) return false;
+	NextTrick = Now + FMath::FRandRange(1.f, 5.f);
+	FVector At = Target->GetActorLocation() + Target->GetVelocity() * (Away / 1600.f);
+	if (Me->Trick == ETrick::Poop) At.Z += 60.f + Away * .06f;
+	SetControlRotation((At - Me->GetActorLocation()).Rotation());
+	Me->DoTrick();
+	return true;
 }
 
 void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
@@ -230,9 +291,9 @@ void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
 				return;
 			}
 	}
-	ADeerCharacter* Seen = nullptr;
+	AAnimalCharacter* Seen = nullptr;
 	float Best = 1e9f;
-	for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It)
+	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 	{
 		if (It->State == EAnimalState::Caged) continue;
 		const FVector To = It->GetActorLocation() - Here;
@@ -241,9 +302,12 @@ void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
 		if (bEasy) D *= .1f;   // finish the catch first
 		else
 		{
-			FVector Leafy;
-			const bool bCovered = !It->bInTree && !It->bBush && AForestWorld::Get(this) && AForestWorld::Get(this)->FindBush(It->GetActorLocation(), 150.f, Leafy);
-			const float Range = bCovered ? (It->GetVelocity().Size2D() > 60.f ? 1500.f : 550.f) : It->bInTree ? 750.f : It->bBush ? (It->GetVelocity().Size2D() > 60.f ? 1000.f : 350.f) : It->bIsCrouched ? 1100.f : 3800.f;
+			const AWildWorld* W = AWildWorld::Get(this);
+			if (It->IsDiving()) continue;
+			const bool bCovered = !It->bInTree && !It->bBush && W && W->IsCovered(It->GetActorLocation());
+			const bool bBlended = W && W->Herd && It->GetVelocity().Size2D() < 520.f && W->Herd->IsAmong(It->GetActorLocation());
+			const float Eyes = (W ? W->Clearness() : 1.f) * (Now < Me->SplatUntil ? .15f : 1.f);
+			const float Range = Eyes * (bBlended ? 450.f : bCovered ? (It->GetVelocity().Size2D() > 60.f ? 1500.f : 550.f) : It->bInTree ? 750.f : It->bBush ? (It->GetVelocity().Size2D() > 60.f ? 1000.f : 350.f) : It->bIsCrouched ? 1100.f : 3800.f);
 			if (D > Range || (D > 500.f && (To.GetSafeNormal2D() | Facing.GetSafeNormal2D()) < .35f) || !CanSee(Me, *It)) continue;
 		}
 		if (D < Best) { Best = D; Seen = *It; }
@@ -284,7 +348,7 @@ void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
 	{
 		FVector Track;
 		if (Now - LastSeenTime < 4.f) { Goal = LastSeen; GoalUntil = Now + 1.f; }
-		else if (AForestWorld* F = AForestWorld::Get(this)) if (F->FindFreshTrack(Here, 2500.f, Track)) { Goal = Track; GoalUntil = Now + 2.f; }
+		else if (AWildWorld* F = AWildWorld::Get(this)) if (F->FindFreshTrack(Here, 2500.f, Track)) { Goal = Track; GoalUntil = Now + 2.f; }
 		if (Now > GoalUntil || FVector::Dist2D(Goal, Here) < 250.f) { if (FMath::FRand() < .3f) Me->PlaceTrap(); Goal = RandomSpot(FVector(0, -1500, 0), 7000.f); GoalUntil = Now + 14.f; }
 		Me->SetSprint(false);
 		Me->SetInteracting(false);

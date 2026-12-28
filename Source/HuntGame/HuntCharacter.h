@@ -66,7 +66,7 @@ protected:
 	void Look(float V);
 	void SprintOn() { bSprintHeld = true; }
 	void SprintOff() { bSprintHeld = false; }
-	void SneakOn() { Crouch(); }
+	virtual void SneakOn() { Crouch(); }
 	void SneakOff() { UnCrouch(); }
 	virtual void InteractOn() { SetInteracting(true); }
 	virtual void InteractOff() { SetInteracting(false); }

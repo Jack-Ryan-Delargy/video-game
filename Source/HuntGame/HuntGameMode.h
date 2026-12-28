@@ -5,7 +5,8 @@
 #include "HuntGameMode.generated.h"
 
 class AHunterCharacter;
-class ADeerCharacter;
+class AAnimalCharacter;
+enum class EHit : uint8;
 
 /** Runs the rounds. Exists only on the host's PC. */
 UCLASS(Config = Game)
@@ -22,13 +23,21 @@ public:
 
 	void StartRound();
 	void ToggleBots();
-	void DartHit(AHunterCharacter* Hunter, ADeerCharacter* Deer);
-	void Catch(AHunterCharacter* Hunter, ADeerCharacter* Deer);
-	/** A headbutt, or a jump from above (bHeavy). Can knock down a hunter who is alone. */
-	void HitHunter(ADeerCharacter* Deer, AHunterCharacter* Hunter, bool bHeavy);
-	void Tangle(ADeerCharacter* Deer);
+	void DartHit(AHunterCharacter* Hunter, AAnimalCharacter* Deer);
+	void Catch(AHunterCharacter* Hunter, AAnimalCharacter* Deer);
+	/** An animal ran into, kicked, slapped or landed on a hunter. Can knock down a hunter who is alone. */
+	void HitHunter(AAnimalCharacter* Animal, AHunterCharacter* Hunter, EHit Hit);
+	/** Flat on the ground, and everything they carry flies off. */
+	void KnockDown(AAnimalCharacter* Animal, AHunterCharacter* Hunter, const FString& News);
+	/** A hunter who was just shoved hit the ground far below. */
+	void Fell(AHunterCharacter* Hunter);
+	/** Mud in the eyes, more or less. */
+	void Splat(AAnimalCharacter* Animal, AHunterCharacter* Hunter);
+	/** Opens the next map for everyone, between rounds. */
+	void NextMap();
+	void Tangle(AAnimalCharacter* Deer);
 	bool IsAlone(const AHunterCharacter* Hunter) const;
-	void Rescue(ADeerCharacter* Rescuer, ADeerCharacter* Deer);
+	void Rescue(AAnimalCharacter* Rescuer, AAnimalCharacter* Deer);
 
 	UPROPERTY(Config) float RoundSeconds = 480.f;
 	UPROPERTY(Config) float HideSeconds = 60.f;
@@ -48,6 +57,7 @@ private:
 	bool bWatchOnly = false;
 	bool bAutoStart = false;
 	float NextSecond = 0.f;
+	bool bStorm = false;
 	int32 PlayersJoined = 0;
 	UPROPERTY() TArray<TObjectPtr<class AHuntBot>> Bots;
 };

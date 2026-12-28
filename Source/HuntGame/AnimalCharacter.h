@@ -1,38 +1,54 @@
 #pragma once
 #include "HuntCharacter.h"
-#include "DeerCharacter.generated.h"
+#include "WildRig.h"
+#include "AnimalCharacter.generated.h"
 
 UENUM()
 enum class EAnimalState : uint8 { Free, Asleep, Caged };
 
-/** Each deer gets one of these at random every round. */
+/** What Q does. A deer gets one of the first three at random every round, every other animal has its own. */
 UENUM()
-enum class EDeerTrick : uint8 { Bush, Bounce, Decoy };
+enum class ETrick : uint8 { Bush, Bounce, Decoy, DropKick, Ram, Fish, Poop };
+
+/** The ways an animal can hit a hunter. */
+enum class EHit : uint8 { Shove, Above, DropKick, Ram, Fish };
+
+/** Any playable animal. This class on its own is the deer; the other animals are at the end of this file. */
 
 UCLASS()
-class ADeerCharacter : public AHuntCharacter
+class AAnimalCharacter : public AHuntCharacter
 {
 	GENERATED_BODY()
 public:
-	ADeerCharacter(const FObjectInitializer& Init);
+	AAnimalCharacter(const FObjectInitializer& Init) : AAnimalCharacter(Init, EWild::Forest) {}
+	AAnimalCharacter(const FObjectInitializer& Init, EWild InKind);
+	EWild Kind = EWild::Forest;
+	const FSpecies& Species() const { return WildRig::Species(Kind); }
+	/** The animal that lives on a map. */
+	static UClass* ClassFor(EWild Kind);
+	virtual FVector GetPawnViewLocation() const override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual float SpeedFor(bool bSprint, bool bSneak) const override;
-	virtual float LeapBoost() const override { return IsSlowed() || bBush ? 0.f : 260.f; }
+	virtual float LeapBoost() const override { return IsSlowed() || bBush ? 0.f : Species().Leap; }
 	virtual bool IsFrozen() const override { return State != EAnimalState::Free || bInTree || IsTangled() || Super::IsFrozen(); }
 	virtual void Jump() override;
+	/** Awake, not tangled, and the round is on. Also true up in a tree. */
+	bool CanAct() const { return State == EAnimalState::Free && !IsTangled() && !AHuntCharacter::IsFrozen(); }
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 	virtual AHuntCharacter* FindInteractTarget() const override;
 	virtual float InteractSeconds() const override { return 9.f; }   // computer players only; people pick the lock
 	virtual void FinishInteract(AHuntCharacter* Target) override;
+	/** For test pictures: stays in this pose. */
+	void HoldPose(const FGait& G) { Gait = G; bHeld = true; }
 	bool IsSlowed() const { return ServerNow() < SlowUntil; }
 
 	virtual void InteractOn() override;
 	/** Does this stretch of a dart's flight touch the body as drawn? Along is how far down the stretch, 0 to 1. */
 	bool DartTouches(const FVector& From, const FVector& To, float& Along) const;
 
-	// ---- Headbutt
+	// ---- Quick shove (the deer's headbutt)
 	void Headbutt();
 	float ButtFraction() const { return FMath::Clamp(1.f - (NextButt - GetWorld()->GetTimeSeconds()) / 1.6f, 0.f, 1.f); }
 	bool CanHeadbutt() const { return !IsFrozen() && !bDecoy && GetWorld()->GetTimeSeconds() > NextButt; }
@@ -49,11 +65,23 @@ public:
 	/** Server: jumped out of a tree and has not landed yet. */
 	bool bPouncing = false;
 
+	/** A monkey in a tree: the next tree to swing to, near where the player looks. */
+	bool FindSwing(float Yaw, FVector& Next) const;
+	bool CanSwing() const;
+	UPROPERTY(Replicated) bool bSwinging = false;
+	UPROPERTY(Replicated) float ClimbSeconds = .9f;
+
+	// ---- Water (otters)
+	float WaterDepth() const;
+	bool IsSwimming() const { return Kind == EWild::Swamp && WaterDepth() > 45.f; }
+	/** Under water: nobody can see it or hit it. */
+	bool IsDiving() const { return bIsCrouched && State == EAnimalState::Free && !IsTangled() && IsSwimming(); }
+
 	// ---- Silly tricks
 	void DoTrick();
-	float TrickFraction() const { return FMath::Clamp(1.f - (TrickReady - ServerNow()) / TrickSeconds, 0.f, 1.f); }
-	static constexpr float TrickSeconds = 16.f;
-	UPROPERTY(Replicated) EDeerTrick Trick = EDeerTrick::Bush;
+	float TrickFraction() const { return FMath::Clamp(1.f - (TrickReady - ServerNow()) / TrickSeconds(), 0.f, 1.f); }
+	float TrickSeconds() const { static const float All[] = {16, 16, 16, 11, 9, 8, 5}; return All[int32(Trick)]; }
+	UPROPERTY(Replicated) ETrick Trick = ETrick::Bush;
 	UPROPERTY(Replicated) bool bBush = false;
 	UPROPERTY(Replicated) bool bDecoy = false;
 	UPROPERTY(Replicated) float TrickReady = 0.f;
@@ -88,31 +116,43 @@ protected:
 	UFUNCTION() void OnRep_InTree();
 	UFUNCTION(Server, Reliable) void ServerHeadbutt(float Yaw);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastSound(FName Sound, float Radius);
-	UFUNCTION(NetMulticast, Unreliable) void MulticastButt();
+	UFUNCTION(NetMulticast, Unreliable) void MulticastAct(bool bTrick);
+	UFUNCTION(Server, Reliable) void ServerSwing(float Yaw);
+	virtual void SneakOn() override;
 	UFUNCTION(Server, Reliable) void ServerClimb();
 	UFUNCTION(Server, Reliable) void ServerLeaveTree(float Yaw);
-	UFUNCTION(Server, Reliable) void ServerTrick(float Yaw);
+	UFUNCTION(Server, Reliable) void ServerTrick(FVector_NetQuantizeNormal Aim);
+	void Spring(const FVector& Forward);
 	UFUNCTION(Server, Reliable) void ServerStruggle();
 	UFUNCTION(Server, Reliable) void ServerPickDone();
 	void LeapFrom(float Yaw);
 	void ServerRules(float Dt);
+	void MoveInTree();
+	void Animate(float Dt);
 
-	float NextButt = 0.f, ButtUntil = 0.f, ButtBlend = 0.f, PickStart = 0.f, NextRustle = 0.f;
+	float NextButt = 0.f, HitUntil = 0.f, ButtBlend = 0.f, TrickBlend = 0.f, PickStart = 0.f, NextRustle = 0.f;
+	EHit HitKind = EHit::Shove;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> BushCostume;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Bubbles;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> NetWrap;
 	virtual void OnFootstep(float Speed) override;
 	virtual void OnJumped_Implementation() override;
-	virtual float StrideLength() const override { return 125.f; }
-	virtual float SprintSeconds() const override { return 5.f; }
+	virtual float StrideLength() const override { return Species().Step; }
+	virtual float SprintSeconds() const override { return Species().SprintSeconds; }
 
-	float CrouchBlend = 0.f, SleepBlend = 0.f, SpeedBlend = 0.f, AirBlend = 0.f, EarTimer = 0.f;
+	FGait Gait;
+	bool bHeld = false;
+	float SpeedBlend = 0.f, FloatUp = 0.f;
 	UPROPERTY() TObjectPtr<class USpringArmComponent> Arm;
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY() TObjectPtr<USceneComponent> Rig;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Body;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Neck;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Head;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Tail;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Thigh[4];
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Shin[4];
+	/** The body, in the order of WildRig::Bones. */
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Limbs;
+	TArray<FTransform> Placed;
 };
+
+// Each is a class of its own because Unreal reads body sizes from the class.
+UCLASS() class AKangaroo : public AAnimalCharacter { GENERATED_BODY() public: AKangaroo(const FObjectInitializer& I) : Super(I, EWild::Savanna) {} };
+UCLASS() class AMountainGoat : public AAnimalCharacter { GENERATED_BODY() public: AMountainGoat(const FObjectInitializer& I) : Super(I, EWild::Mountain) {} };
+UCLASS() class AOtter : public AAnimalCharacter { GENERATED_BODY() public: AOtter(const FObjectInitializer& I) : Super(I, EWild::Swamp) {} };
+UCLASS() class AMonkey : public AAnimalCharacter { GENERATED_BODY() public: AMonkey(const FObjectInitializer& I) : Super(I, EWild::Jungle) {} };

@@ -1,6 +1,8 @@
 #include "MenuGameMode.h"
-#include "ForestWorld.h"
+#include "WildWorld.h"
 #include "LowPoly.h"
+#include "HuntSteam.h"
+#include "HuntGame.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Kismet/GameplayStatics.h"
@@ -16,6 +18,7 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Text/STextBlock.h"
 
 static const FLinearColor Ink(.02f, .01f, .006f), Cream(1.f, .87f, .66f), Tan(.72f, .52f, .34f), Orange(1.f, .3f, .05f), Green(.36f, .72f, .14f);
@@ -35,13 +38,17 @@ AMenuGameMode::AMenuGameMode()
 	HUDClass = nullptr;
 }
 
+static FButtonStyle Style;   // widgets keep a pointer to it
+
 void AMenuPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 	UHuntArt* Art = UHuntArt::Get(this);
 	if (!IsLocalController() || !Art || !GEngine || !GEngine->GameViewport) return;
 
-	static FButtonStyle Style;   // widgets keep a pointer to it
+	HuntSteam::WatchForProblems();
+	HuntSteam::SetHosting(TEXT(""));
+	const bool bSteam = HuntSteam::Ready();
 	Style = FButtonStyle().SetNormal(*Art->Brush("T_Button", .34f)).SetHovered(*Art->Brush("T_ButtonHover", .34f)).SetPressed(*Art->Brush("T_ButtonDown", .34f))
 		.SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0, 3, 0, 0));
 	auto Text = [](const TCHAR* S, int32 Size, FLinearColor Color) { return SNew(STextBlock).Text(FText::FromString(S)).Font(Fat(Size)).ColorAndOpacity(Color); };
@@ -83,7 +90,7 @@ void AMenuPlayerController::BeginPlay()
 	auto Toggle = [this](TSharedPtr<SWidget>& Show)
 	{
 		const bool bOpen = Show->GetVisibility() == EVisibility::Visible;
-		for (TSharedPtr<SWidget>* P : {&JoinBoard, &HelpBoard}) (*P)->SetVisibility(EVisibility::Collapsed);
+		for (TSharedPtr<SWidget>* P : {&JoinBoard, &HelpBoard, &MapBoard}) (*P)->SetVisibility(EVisibility::Collapsed);
 		if (!bOpen) Show->SetVisibility(EVisibility::Visible);
 	};
 
@@ -92,23 +99,49 @@ void AMenuPlayerController::BeginPlay()
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Join a friend"), 26, Cream)]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 16)[SNew(STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("Your friend picks \"Host a game\". Type the address that shows in their lobby."))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(Tan)]
-			+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Address, SEditableTextBox).Font(FCoreStyle::GetDefaultFontStyle("Bold", 20)).HintText(FText::FromString(TEXT("192.168.1.20"))).Padding(FMargin(16, 12))]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 6)[Button(TEXT("Join"), EIcon::Friends, [this] {
-				const FString To = Address->GetText().ToString().TrimStartAndEnd();
-				if (To.IsEmpty()) { Status->SetText(FText::FromString(TEXT("Type an address first."))); return; }
-				Status->SetText(FText::FromString(TEXT("Connecting...")));
-				ClientTravel(To, TRAVEL_Absolute);
-			})]
-			+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Status, STextBlock).Font(Fat(15)).ColorAndOpacity(Orange)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 16)[SNew(STextBlock).AutoWrapText(true).Text(FText::FromString(bSteam ? TEXT("Steam friends who are hosting show up here by themselves. You can also type the code from the host's lobby.") : TEXT("Steam is not open. Start Steam, sign in, and then open this game again."))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(Tan)]
+			+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Hosts, SVerticalBox)]
+			+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Address, SEditableTextBox).Font(FCoreStyle::GetDefaultFontStyle("Bold", 20)).HintText(FText::FromString(TEXT("ABCD-2345"))).Padding(FMargin(16, 12))]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 6)[Button(TEXT("Join"), EIcon::Friends, [this] { Join(Address->GetText().ToString()); })]
+			+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Status, STextBlock).AutoWrapText(true).Font(Fat(15)).ColorAndOpacity(Orange)]
 		]);
 	HelpBoard = Board(
 		SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 50, 0)[Controls(TEXT("Hunters"), EIcon::Hunter, Orange, TEXT("Put deer to sleep with two darts, then carry them off to the cages. Stay near your team."), {
-			{TEXT("Click"), TEXT("Fire a dart")}, {TEXT("R. click"), TEXT("Look through the scope")}, {TEXT("Q"), TEXT("Lay a net trap")}, {TEXT("E"), TEXT("Hold to catch a sleeping deer")}, {TEXT("Shift"), TEXT("Run")}, {TEXT("Ctrl"), TEXT("Sneak")}})]
-		+ SHorizontalBox::Slot().AutoWidth()[Controls(TEXT("Animals"), EIcon::Deer, Green, TEXT("Keep at least half the herd free until time runs out. Gang up on hunters who wander off alone."), {
-			{TEXT("Click"), TEXT("Headbutt")}, {TEXT("Space"), TEXT("Leap, or jump out of a tree")}, {TEXT("Q"), TEXT("Your silly trick this round")}, {TEXT("E"), TEXT("Climb a tree, or pick a cage lock")}, {TEXT("Shift"), TEXT("Run")}, {TEXT("Ctrl"), TEXT("Lie low")}})]);
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 50, 0)[Controls(TEXT("Hunters"), EIcon::Hunter, Orange, TEXT("Put animals to sleep with two darts, then carry them off to the cages. Stay near your team."), {
+			{TEXT("Click"), TEXT("Fire a dart")}, {TEXT("R. click"), TEXT("Look through the scope")}, {TEXT("Q"), TEXT("Lay a net trap")}, {TEXT("E"), TEXT("Hold to catch a sleeping animal")}, {TEXT("Shift"), TEXT("Run")}, {TEXT("Ctrl"), TEXT("Sneak")}})]
+		+ SHorizontalBox::Slot().AutoWidth()[Controls(TEXT("Animals"), EIcon::Deer, Green, TEXT("Keep at least half your team free until time runs out. Gang up on hunters who wander off alone."), {
+			{TEXT("Click"), TEXT("Shove a hunter")}, {TEXT("Space"), TEXT("Leap, or swing to the next tree")}, {TEXT("Q"), TEXT("Your animal's silly trick")}, {TEXT("E"), TEXT("Climb a tree, or pick a cage lock")}, {TEXT("Shift"), TEXT("Run")}, {TEXT("Ctrl"), TEXT("Lie low, graze or dive")}})]);
 	JoinBoard->SetVisibility(EVisibility::Collapsed);
+
+	// One card for each map: its picture, its name and its animal.
+	TSharedRef<SVerticalBox> Cards = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[SAssignNew(MapTitle, STextBlock).Font(Fat(26)).ColorAndOpacity(Cream)];
+	for (int32 i = 0; i < WildCount; ++i)
+	{
+		const FSpecies& Sp = WildRig::Species(EWild(i));
+		const FString Map = Sp.Map;
+		Cards->AddSlot().AutoHeight().Padding(0, 5)
+		[
+			SNew(SBox).HeightOverride(144).WidthOverride(720)
+			[
+				SNew(SButton).ButtonStyle(&Style).ContentPadding(FMargin(44, 14, 20, 14)).VAlign(VAlign_Center).OnClicked_Lambda([this, Map] { Open(TEXT("/Game/Maps/") + Map + (!bHosting ? TEXT("") : bLan ? TEXT("?listen?bIsLanMatch=1") : TEXT("?listen"))); return FReply::Handled(); })
+				.OnHovered_Lambda([this] { if (UHuntArt* A = UHuntArt::Get(this)) A->Play2D(this, "S_Tick", .25f); })
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(200).HeightOverride(112)[SNew(SImage).Image(Art->Brush(*(TEXT("T_Map") + Map)))]]
+					+ SHorizontalBox::Slot().VAlign(VAlign_Center).Padding(20, 0, 8, 6)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()[Text(Sp.MapTitle, 20, FLinearColor(1.f, .95f, .84f))]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)[SNew(STextBlock).AutoWrapText(true).Text(FText::FromString(Sp.Blurb)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 13)).ColorAndOpacity(FLinearColor(1.f, .86f, .66f))]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SImage).Image(Art->Icon(Sp.Icon, 82.f))]
+				]
+			]
+		];
+	}
+	MapBoard = Board(Cards);
+	MapBoard->SetVisibility(EVisibility::Collapsed);
+	if (FParse::Param(FCommandLine::Get(), TEXT("HuntMaps"))) PickMap(false, Toggle);
 	HelpBoard->SetVisibility(FParse::Param(FCommandLine::Get(), TEXT("HuntHelp")) ? EVisibility::Visible : EVisibility::Collapsed);
 
 	Menu = SNew(SOverlay)
@@ -116,18 +149,73 @@ void AMenuPlayerController::BeginPlay()
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 0, 0, 26)[SNew(SBox).WidthOverride(640).HeightOverride(329)[SNew(SImage).Image(Art->Brush("T_Logo"))]]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Play with computers"), EIcon::Paw, [this] { Open(TEXT("/Game/Maps/Forest")); })]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Host a game for friends"), EIcon::Star, [this] { Open(TEXT("/Game/Maps/Forest?listen")); })]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Play with computers"), EIcon::Paw, [this, Toggle] { PickMap(false, Toggle); })]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Host a game for friends"), EIcon::Star, [this, Toggle] { PickMap(true, Toggle); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Join a friend"), EIcon::Friends, [this, Toggle] { Toggle(JoinBoard); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("How to play"), EIcon::Eye, [this, Toggle] { Toggle(HelpBoard); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Quit"), EIcon::Bounce, [this] { UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false); })]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[JoinBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[HelpBoard.ToSharedRef()]
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 5"), 12, Tan)];
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 60, 0)[MapBoard.ToSharedRef()]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 6"), 12, Tan)];
 	GEngine->GameViewport->AddViewportWidgetContent(Menu.ToSharedRef(), 10);
+	const FString Problem = HuntSteam::TakeProblem();
+	static FString Straight;   // -HuntJoin=CODE joins a friend at once
+	if (Straight.IsEmpty() && FParse::Value(FCommandLine::Get(), TEXT("HuntJoin="), Straight)) { Toggle(JoinBoard); Join(Straight); }
+	if (!Problem.IsEmpty()) { Toggle(JoinBoard); Status->SetText(FText::FromString(Problem)); }
 	bShowMouseCursor = true;
 	SetInputMode(FInputModeUIOnly());
+}
+
+void AMenuPlayerController::PickMap(bool bHost, TFunction<void(TSharedPtr<SWidget>&)> Toggle)
+{
+	// The two buttons share one board: a second press on the same button closes it.
+	if (MapBoard->GetVisibility() != EVisibility::Visible || bHosting == bHost) Toggle(MapBoard);
+	bHosting = bHost;
+	bLan = !HuntSteam::Ready();
+	MapTitle->SetText(FText::FromString(!bHost ? TEXT("Play on which map?") : bLan ? TEXT("Host on this Wi-Fi (Steam is not open)") : TEXT("Host on which map?")));
+}
+
+void AMenuPlayerController::Join(const FString& Typed)
+{
+	const FString To = HuntSteam::Address(Typed);
+	const bool bNeedsSteam = To.StartsWith(TEXT("steam."));
+	const TCHAR* Say = Typed.TrimStartAndEnd().IsEmpty() ? TEXT("Type the code first.") : To.IsEmpty() ? TEXT("That code is not right. Check it with the host.")
+		: bNeedsSteam && !HuntSteam::Ready() ? TEXT("Start Steam first, then open this game again.") : To == HuntSteam::Address(HuntSteam::MyCode()) && !FParse::Param(FCommandLine::Get(), TEXT("HuntSelf")) ? TEXT("That is your own code. Send it to your friends.") : TEXT("Connecting. This can take half a minute...");
+	Status->SetText(FText::FromString(Say));
+	if (FCString::Strncmp(Say, TEXT("Connecting"), 10) != 0) return;
+	UE_LOG(LogHunt, Log, TEXT("Joining %s"), bNeedsSteam ? TEXT("through Steam") : *To);
+	ClientTravel(To, TRAVEL_Absolute);
+}
+
+void AMenuPlayerController::ListHosts()
+{
+	const TArray<HuntSteam::FHost> Found = HuntSteam::FriendsHosting();
+	FString Now;
+	for (const HuntSteam::FHost& H : Found) Now += H.Name + H.Address + H.Map;
+	UHuntArt* Art = UHuntArt::Get(this);
+	if (Now == ShownHosts || !Art) return;
+	ShownHosts = Now;
+	Hosts->ClearChildren();
+	for (const HuntSteam::FHost& H : Found)
+		Hosts->AddSlot().AutoHeight().Padding(0, 0, 0, 12)
+		[
+			SNew(SBox).HeightOverride(82).WidthOverride(500)
+			[
+				SNew(SButton).ButtonStyle(&Style).ContentPadding(FMargin(26, 0)).VAlign(VAlign_Center).OnClicked_Lambda([this, To = H.Address] { Join(To); return FReply::Handled(); })
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SImage).Image(Art->Icon(EIcon::Star, 46.f))]
+					+ SHorizontalBox::Slot().VAlign(VAlign_Center).Padding(14, 0, 0, 4)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("Join ") + H.Name.Left(18))).Font(Fat(18)).ColorAndOpacity(FLinearColor(1.f, .95f, .84f))]
+						+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(H.Map)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12)).ColorAndOpacity(FLinearColor(1.f, .86f, .66f))]
+					]
+				]
+			]
+		];
 }
 
 void AMenuPlayerController::Open(const FString& Url)
@@ -140,13 +228,14 @@ void AMenuPlayerController::Open(const FString& Url)
 void AMenuPlayerController::PlayerTick(float Dt)
 {
 	Super::PlayerTick(Dt);
-	AActor* View = AForestWorld::Get(this);
+	if (Hosts && GetWorld()->GetRealTimeSeconds() > NextList) { NextList = GetWorld()->GetRealTimeSeconds() + 2.f; ListHosts(); }
+	AActor* View = AWildWorld::Get(this);
 	if (View && GetViewTarget() != View) SetViewTarget(View);
 }
 
 void AMenuPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (Menu && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Menu.ToSharedRef());
-	Menu.Reset(); JoinBoard.Reset(); HelpBoard.Reset();
+	Menu.Reset(); JoinBoard.Reset(); HelpBoard.Reset(); MapBoard.Reset(); MapTitle.Reset(); Hosts.Reset();
 	Super::EndPlay(Reason);
 }

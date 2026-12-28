@@ -1,26 +1,41 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "ForestWorld.generated.h"
+#include "WildRig.h"
+#include "WildWorld.generated.h"
 
 class UInstancedStaticMeshComponent;
 class UProceduralMeshComponent;
 
 /**
- * The whole forest map: ground, creek, trees, hunters' camp, light and animal tracks.
- * Everything is placed from a fixed seed, so every player's PC builds exactly the same forest.
+ * A whole map: ground, water, plants, hunters' camp, light, weather and animal tracks. The name of the level says which one.
+ * Everything is placed from a fixed seed, so every player's PC builds exactly the same place.
+ * What the maps look like is in WildMaps.cpp.
  */
 UCLASS()
-class AForestWorld : public AActor
+class AWildWorld : public AActor
 {
 	GENERATED_BODY()
 public:
-	AForestWorld();
+	AWildWorld();
+	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	static AForestWorld* Get(const UObject* Context);
+	static AWildWorld* Get(const UObject* Context);
+	/** The map being played. */
+	static EWild Kind;
+	static EWild KindOf(const FString& MapName);
 	static float Height(float X, float Y);
+	static float WaterZ();
+	/** How deep the water is here, or 0. */
+	static float Depth(float X, float Y);
+	/** Ground, or the top of the water. */
+	static FVector Surface(float X, float Y, float Up = 0.f) { return FVector(X, Y, Height(X, Y) + Depth(X, Y) + Up); }
+	/** 0 in clear weather, 1 in the middle of a blizzard. The same on every PC. */
+	float Blizzard() const;
+	/** How far animals and hunters can see here and now, compared with a clear day. */
+	float Clearness() const;
 	static FVector Ground(float X, float Y, float Up = 0.f) { return FVector(X, Y, Height(X, Y) + Up); }
 	static FVector GroundNormal(float X, float Y);
 
@@ -36,6 +51,15 @@ public:
 	/** Nearest leafy tree whose trunk is within Radius. Perch is a spot among its leaves, on the side of From. */
 	bool FindTree(const FVector& From, float Radius, FVector& Trunk, FVector& Perch) const;
 
+	/** A leafy tree in the direction of Yaw, to swing to. */
+	bool FindNextTree(const FVector& From, float Yaw, float Range, FVector& Perch) const;
+	/** True inside a bush or in tall grass. */
+	bool IsCovered(const FVector& Where) const;
+	/** X, Y and radius of everything solid. */
+	TArray<FVector> Obstacles;
+	UPROPERTY() TObjectPtr<class AHerd> Herd;
+	UPrimitiveComponent* GroundBody() const;
+
 	/** Nearest bush whose middle is within Radius. */
 	bool FindBush(const FVector& From, float Radius, FVector& Middle) const;
 
@@ -45,6 +69,15 @@ private:
 	UInstancedStaticMeshComponent* AddInstances(FName Mesh, const TArray<FTransform>& Where, bool bCollide, bool bShadow, float CullDistance);
 	void BuildGround();
 	void BuildPlants();
+	void PlantForest(struct FPlanter& Plant);
+	void PlantSavanna(struct FPlanter& Plant);
+	void PlantMountain(struct FPlanter& Plant);
+	void PlantSwamp(struct FPlanter& Plant);
+	void PlantJungle(struct FPlanter& Plant);
+	/** Light, sky and fog. */
+	void SetMood();
+	static FLinearColor GroundColour(const FVector& P);
+	FVector PerchOn(const FVector& Tree, const FVector& From) const;
 	void BuildCamp();
 
 	TArray<FVector> Trees;   // X, Y, scale
@@ -53,11 +86,17 @@ private:
 	TArray<FTrack> Tracks;
 	int32 NextTrack[2] = {0, 0};
 	float NextTrackSweep = 0.f;
+	float FogThickness = .01f;
+	bool bSwept = false;
+	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Snow[2];
+	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Storm;
 	// Screenshots for unattended tests (-HuntShots=seconds).
 	float ShotEvery = 0.f, NextShot = 0.f;
 	int32 ShotNumber = 0;
 	/** Test pictures of deer hiding in bushes and trees (-HuntPhotos). */
 	void NextPhoto();
+	/** Pictures of this map's animal in every pose (-HuntPoses). */
+	void PosePhoto(int32 N);
 	int32 Photo = -1;
 	/** Fires thousands of test shots and counts those stopped by something that is not drawn there (-HuntShotTest). */
 	void ShotTest();

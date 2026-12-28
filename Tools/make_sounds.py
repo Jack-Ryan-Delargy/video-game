@@ -42,3 +42,8 @@ save("S_Bonk", .35, lambda t: tone(240 - 260 * t, t) * math.exp(-t * 13) + .5 * 
 save("S_Boing", .7, lambda t: math.sin(2 * math.pi * (180 * t + 260 * t * t) + 5 * math.sin(2 * math.pi * 11 * t)) * math.exp(-t * 5))
 save("S_Clang", .9, lambda t: sum(note(t, 0, f, 6) for f in (523, 1307, 2210, 3170)) + .4 * noise() * math.exp(-t * 50))
 e = lowpass(.45); save("S_Rustle", .6, lambda t: e(noise()) * (.4 + .6 * abs(math.sin(23 * t))) * math.sin(math.pi * t / .6))
+f = lowpass(.3); save("S_Splash", .35, lambda t: f(noise()) * math.exp(-t * 11) * (.6 + .4 * abs(math.sin(40 * t))) + .25 * tone(420 + 900 * t, t) * math.exp(-t * 22))
+g = lowpass(.5); save("S_Slap", .45, lambda t: g(noise()) * math.exp(-t * 42) + .5 * tone(300 - 260 * t, t) * math.exp(-t * 24) + (.5 * g(noise()) * math.exp(-(t - .12) * 30) if t > .12 else 0))
+h = lowpass(.16); save("S_Splat", .5, lambda t: h(noise()) * math.exp(-t * 9) * (1 + math.sin(2 * math.pi * 17 * t)) + .7 * tone(150 - 90 * t, t) * math.exp(-t * 12))
+save("S_Bleat", .75, lambda t: sum(tone(k * (330 - 50 * t), t) / k for k in range(1, 9)) * (.55 + .45 * math.sin(2 * math.pi * 13 * t)) * min(1, t * 14) * min(1, (.75 - t) * 5))
+w1, w2 = lowpass(.05), lowpass(.05); save("S_Wind", 6.0, lambda t: w2(w1(noise())) * (.6 + .4 * math.sin(2.1 * t) * math.sin(5.3 * t + 1)) * min(1, t / 1.6) * min(1, (6 - t) / 2))

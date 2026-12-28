@@ -10,7 +10,9 @@ class UMaterialInterface;
 enum class ELeaf : uint8 { Maple, Oval, Pine, Grass, Fern, Litter, Reeds };
 
 /** The small pictures in T_Icons, in the order Tools/make_ui.py draws them. */
-enum class EIcon : uint8 { Deer, Hunter, Clock, Dart, Net, Bush, Bounce, Decoy, Lock, Tree, Star, Bolt, Paw, Eye, Aim, Friends };
+enum class EIcon : uint8 { Deer, Hunter, Clock, Dart, Net, Bush, Bounce, Decoy, Lock, Tree, Star, Bolt, Paw, Eye, Aim, Friends, Kangaroo, Goat, Otter, Monkey, Kick, Ram, Fish, Poop, Map, Shuffle, Swing, Drop };
+/** The icon picture has this many rows of four. */
+static constexpr int32 IconRows = 7;
 
 /** Builds smooth, vertex-coloured meshes from simple solids. All of the game's art is made with this. */
 struct FLowPoly
@@ -59,6 +61,9 @@ struct FLowPoly
 	static FVector Normal(const FVector& A, const FVector& B, const FVector& C) { return ((B - C) ^ (A - C)).GetSafeNormal(); }
 	static FColor Shade(FColor C, float Amount);
 };
+
+/** Makes one of the models in WildMeshes.cpp. False if it is not one of them. */
+bool BuildWildMesh(const FString& Name, FLowPoly& Mesh, FName& Material);
 
 /** Creates each mesh once per game and hands out sounds and materials by name. */
 UCLASS()
