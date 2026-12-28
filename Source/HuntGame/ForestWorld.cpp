@@ -220,7 +220,9 @@ void AForestWorld::BuildPlants()
 		if (FMath::PerlinNoise2D(P / 1500.f + 21.f) < -.28f) continue;   // clearings
 		if (!Free(P, 185.f, 1500.f, 420.f)) continue;
 		const int32 Kind = R.RandRange(0, 9);
-		Put(*(Kind < 7 ? FString::Printf(TEXT("Maple%d"), Kind % 4) : FString::Printf(TEXT("Pine%d"), Kind % 2)), P, R.FRandRange(.8f, 1.35f), 0.f, false);
+		const float Scale = R.FRandRange(.8f, 1.35f);
+		if (Kind < 7 && FMath::Max(FMath::Abs(P.X), FMath::Abs(P.Y)) < PlayHalfSize) Trees.Add(FVector(P.X, P.Y, Scale));
+		Put(*(Kind < 7 ? FString::Printf(TEXT("Maple%d"), Kind % 4) : FString::Printf(TEXT("Pine%d"), Kind % 2)), P, Scale, 0.f, false);
 		Solid.Add(FVector(P.X, P.Y, 170.f));
 	}
 	for (int32 i = 0; i < 75; ++i)
@@ -301,6 +303,22 @@ void AForestWorld::AddTrack(const FVector& Where, float Yaw, bool bDartTrail)
 	Tracks[Kind * MaxTracks + Slot] = {P, float(GetWorld()->GetTimeSeconds()), bDartTrail};
 	const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, GroundNormal(P.X, P.Y)) * FQuat(FRotator(0, Yaw, 0));
 	TrackMeshes[Kind]->UpdateInstanceTransform(Slot, FTransform(Q, P, FVector(1.35f, 1.35f, .4f)), true, true, true);
+}
+
+bool AForestWorld::FindTree(const FVector& From, float Radius, FVector& Trunk, FVector& Perch) const
+{
+	float Best = FMath::Square(Radius);
+	const FVector* Found = nullptr;
+	for (const FVector& T : Trees)
+	{
+		const float D = FVector2D::DistSquared(FVector2D(T.X, T.Y), FVector2D(From.X, From.Y));
+		if (D < Best) { Best = D; Found = &T; }
+	}
+	if (!Found) return false;
+	Trunk = Ground(Found->X, Found->Y);
+	const FVector Side = (From - Trunk).GetSafeNormal2D();
+	Perch = Trunk + Side * 135.f * Found->Z + FVector(0, 0, 640.f * Found->Z);
+	return true;
 }
 
 bool AForestWorld::FindFreshTrack(const FVector& Near, float Radius, FVector& Out) const

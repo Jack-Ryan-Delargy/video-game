@@ -18,6 +18,7 @@ private:
 	void DrawLobby();
 	void DrawRound();
 	void DrawScores(float Y);
+	void DrawLock(const class ADeerCharacter* Deer);
 	UPROPERTY() TObjectPtr<class UFont> BaseFont;
 	float S = 1.f;   // scale compared with a 1080p screen
 	float W = 0.f, H = 0.f;

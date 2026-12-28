@@ -27,6 +27,10 @@ private:
 	float GoalUntil = 0.f;
 	float PauseUntil = 0.f;
 	float AlertUntil = 0.f;
+	float BraveUntil = 0.f;
+	float NextMood = 0.f;
+	float NextTrick = 0.f;
+	bool bWantsTree = false;
 	float AimSince = 0.f;
 	float NextShot = 0.f;
 	float StuckTime = 0.f;

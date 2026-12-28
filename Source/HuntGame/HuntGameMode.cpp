@@ -5,6 +5,7 @@
 #include "HuntBot.h"
 #include "HuntGame.h"
 #include "HuntHUD.h"
+#include "HuntItems.h"
 #include "HuntPlayerController.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameSession.h"
@@ -74,6 +75,8 @@ void AHuntGameMode::ClearPawns()
 		if (AController* Driver = C->GetController()) Driver->UnPossess();
 		C->Destroy();
 	}
+	for (TActorIterator<ADroppedItem> It(GetWorld()); It; ++It) It->Destroy();
+	for (TActorIterator<ANetTrap> It(GetWorld()); It; ++It) It->Destroy();
 }
 
 void AHuntGameMode::MatchBotCount()
@@ -147,6 +150,7 @@ void AHuntGameMode::SpawnFor(AController* C, EHuntTeam Team, int32 Index, int32 
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 	UClass* Class = bHunter ? AHunterCharacter::StaticClass() : ADeerCharacter::StaticClass();
 	APawn* Pawn = GetWorld()->SpawnActor<APawn>(Class, Where, FRotator(0, 90, 0), P);
+	if (ADeerCharacter* Deer = Cast<ADeerCharacter>(Pawn)) Deer->Trick = EDeerTrick(FMath::RandRange(0, 2));
 	C->SetControlRotation(FRotator(-5, 90, 0));
 	C->Possess(Pawn);
 	if (APlayerController* PC = Cast<APlayerController>(C)) PC->ClientSetRotation(FRotator(-5, 90, 0));
@@ -162,7 +166,15 @@ void AHuntGameMode::CountAnimals()
 void AHuntGameMode::DartHit(AHunterCharacter* Hunter, ADeerCharacter* Deer)
 {
 	if (!Hunter || !State()->IsRoundRunning() || Deer->State != EAnimalState::Free) return;
+	if (Deer->bDecoy)
+	{
+		State()->Announce(Hunter->PlayerLabel() + TEXT(" shot a fake deer!"), "S_Boing");
+		Deer->Destroy();
+		return;
+	}
 	const float Now = Deer->ServerNow();
+	Deer->bBush = false;
+	if (Deer->bInTree) Deer->LeaveTree(FVector(0, 0, 80));
 	if (Now < Deer->SecondDartUntil)
 	{
 		Deer->State = EAnimalState::Asleep;
@@ -180,7 +192,9 @@ void AHuntGameMode::DartHit(AHunterCharacter* Hunter, ADeerCharacter* Deer)
 
 void AHuntGameMode::Catch(AHunterCharacter* Hunter, ADeerCharacter* Deer)
 {
-	if (!Deer || Deer->State != EAnimalState::Asleep) return;
+	if (!Deer || Deer->bDecoy || (Deer->State != EAnimalState::Asleep && !Deer->IsTangled())) return;
+	Deer->TangledUntil = Deer->SlowUntil = 0.f;
+	Deer->bBush = false;
 	AHuntPlayerState* H = Hunter->GetPlayerState<AHuntPlayerState>();
 	AHuntPlayerState* D = Deer->GetPlayerState<AHuntPlayerState>();
 	if (H) { ++H->Catches; H->AddPoints(50); }
@@ -202,6 +216,60 @@ void AHuntGameMode::Catch(AHunterCharacter* Hunter, ADeerCharacter* Deer)
 		State()->Announce(Deer->PlayerLabel() + TEXT(" was caught and caged"), "S_Cage");
 	}
 	CountAnimals();
+}
+
+bool AHuntGameMode::IsAlone(const AHunterCharacter* Hunter) const
+{
+	if (FVector2D::Distance(FVector2D(Hunter->GetActorLocation()), AForestWorld::Camp) < 2000.f) return false;   // camp is safe
+	for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It)
+		if (*It != Hunter && !It->IsDazed() && FVector::Dist2D(It->GetActorLocation(), Hunter->GetActorLocation()) < 2500.f) return false;
+	return true;
+}
+
+void AHuntGameMode::HitHunter(ADeerCharacter* Deer, AHunterCharacter* Hunter, bool bHeavy)
+{
+	const float Now = Hunter->ServerNow();
+	if (Now < Hunter->SafeUntil || Hunter->IsDazed()) return;
+	// One deer cannot keep a hunter busy alone: it has to wait, or bring a friend.
+	const float* Last = Hunter->RecentHits.Find(Deer);
+	if (Last && Now - *Last < 6.f && !bHeavy) return;
+	const FVector Away = (Hunter->GetActorLocation() - Deer->GetActorLocation()).GetSafeNormal2D();
+	Hunter->LaunchCharacter(Away * 650.f + FVector(0, 0, 260), true, true);
+	Hunter->MulticastShoved();
+	if (AHuntPlayerState* P = Deer->GetPlayerState<AHuntPlayerState>()) P->AddPoints(5);
+	Hunter->RecentHits.Add(Deer, Now);
+	int32 Pack = 0;
+	for (const auto& H : Hunter->RecentHits) if (H.Key.IsValid() && Now - H.Value < 9.f) ++Pack;
+	if (!IsAlone(Hunter) || (Pack < 2 && !bHeavy))
+	{
+		State()->Announce(Deer->PlayerLabel() + TEXT(" headbutted ") + Hunter->PlayerLabel(), NAME_None);
+		return;
+	}
+
+	// Down they go, and everything they carry flies off.
+	Hunter->RecentHits.Empty();
+	Hunter->DazedUntil = Now + 5.f;
+	Hunter->SafeUntil = Now + 15.f;
+	auto Drop = [&](EHuntItem Item)
+	{
+		const float Limit = AForestWorld::PlayHalfSize - 300.f;
+		const FVector P = Hunter->GetActorLocation() + FRotator(0, FMath::FRandRange(0.f, 360.f), 0).Vector() * FMath::FRandRange(350.f, 600.f);
+		if (ADroppedItem* D = GetWorld()->SpawnActor<ADroppedItem>(AForestWorld::Ground(FMath::Clamp(P.X, -Limit, Limit), FMath::Clamp(P.Y, -Limit, Limit)), FRotator::ZeroRotator)) D->Item = Item;
+	};
+	if (Hunter->bArmed) Drop(EHuntItem::Rifle);
+	for (int32 i = 0; i < Hunter->Traps; ++i) Drop(EHuntItem::Trap);
+	Hunter->bArmed = false;
+	Hunter->Traps = 0;
+	if (AHuntPlayerState* P = Deer->GetPlayerState<AHuntPlayerState>()) P->AddPoints(20);
+	State()->Announce(Hunter->PlayerLabel() + (bHeavy ? TEXT(" was flattened from above by ") + Deer->PlayerLabel() : FString(TEXT(" was knocked down by the pack"))) + TEXT("!"), "S_Bonk");
+}
+
+void AHuntGameMode::Tangle(ADeerCharacter* Deer)
+{
+	if (Deer->bDecoy) { Deer->Destroy(); return; }
+	Deer->TangledUntil = Deer->ServerNow() + 8.f;
+	Deer->bBush = false;
+	State()->Announce(Deer->PlayerLabel() + TEXT(" is tangled in a net!"), "S_Hit");
 }
 
 void AHuntGameMode::Rescue(ADeerCharacter* Rescuer, ADeerCharacter* Deer)
@@ -265,6 +333,15 @@ void AHuntGameMode::Tick(float Dt)
 		{
 			SetPhase(EHuntPhase::Hunt, FMath::Max(1.f, GS->RoundEnds - FinalPushSeconds - Now));
 			GS->Announce(TEXT("The hunt is on!"), "S_Horn");
+			// For testing lock picking (-HuntCaged): start with one computer deer already caged.
+			if (FParse::Param(FCommandLine::Get(), TEXT("HuntCaged")))
+				for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It)
+					if (Bots.Contains(Cast<AHuntBot>(It->GetController())))
+					{
+						It->State = EAnimalState::Asleep;
+						for (TActorIterator<AHunterCharacter> H(GetWorld()); H; ++H) { Catch(*H, *It); break; }
+						break;
+					}
 		}
 		break;
 	case EHuntPhase::Hunt:

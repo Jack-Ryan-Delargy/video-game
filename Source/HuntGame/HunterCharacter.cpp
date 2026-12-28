@@ -1,7 +1,9 @@
 #include "HunterCharacter.h"
 #include "HuntGame.h"
 #include "DeerCharacter.h"
+#include "ForestWorld.h"
 #include "HuntGameMode.h"
+#include "HuntItems.h"
 #include "HuntState.h"
 #include "LowPoly.h"
 #include "Camera/CameraComponent.h"
@@ -11,6 +13,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/ProjectileMovementComponent.h"
+#include "Net/UnrealNetwork.h"
 
 AHunterCharacter::AHunterCharacter(const FObjectInitializer& Init) : Super(Init)
 {
@@ -28,13 +31,17 @@ AHunterCharacter::AHunterCharacter(const FObjectInitializer& Init) : Super(Init)
 	Camera->bUsePawnControlRotation = true;
 	Camera->SetFieldOfView(95.f);
 
-	Torso = AddPart("HunterTorso", GetMesh(), FVector(0, 0, 90));
+	Rig = CreateDefaultSubobject<USceneComponent>("Rig");
+	Rig->SetupAttachment(GetMesh());
+	Stars = AddPart("Stars", GetMesh(), FVector(0, 0, 70));
+	Stars->SetVisibility(false);
+	Torso = AddPart("HunterTorso", Rig, FVector(0, 0, 90));
 	Head = AddPart("HunterHead", Torso, FVector(0, 0, 68));
 	Arms = AddPart("HunterArms", Torso, FVector(0, 0, 52));
 	HeldRifle = AddPart("Rifle", Arms, FVector(38, 12, -4));
 	for (int32 i = 0; i < 2; ++i)
 	{
-		Thigh[i] = AddPart("HunterThigh", GetMesh(), FVector(0, i ? 11 : -11, 88));
+		Thigh[i] = AddPart("HunterThigh", Rig, FVector(0, i ? 11 : -11, 88));
 		Shin[i] = AddPart("HunterShin", Thigh[i], FVector(0, 0, -42));
 	}
 	for (UStaticMeshComponent* C : {Torso.Get(), Head.Get(), Arms.Get(), HeldRifle.Get(), Thigh[0].Get(), Thigh[1].Get(), Shin[0].Get(), Shin[1].Get()})
@@ -51,6 +58,7 @@ void AHunterCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 {
 	Super::SetupPlayerInputComponent(Input);
 	Input->BindAction("Fire", IE_Pressed, this, &AHunterCharacter::Fire);
+	Input->BindAction("Trick", IE_Pressed, this, &AHunterCharacter::PlaceTrap);
 	Input->BindAction("Zoom", IE_Pressed, this, &AHunterCharacter::ZoomOn);
 	Input->BindAction("Zoom", IE_Released, this, &AHunterCharacter::ZoomOff);
 }
@@ -58,14 +66,14 @@ void AHunterCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 bool AHunterCharacter::IsFrozen() const
 {
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
-	return Super::IsFrozen() || (GS && GS->Phase == EHuntPhase::Hide);
+	return Super::IsFrozen() || (GS && GS->Phase == EHuntPhase::Hide) || IsDazed();
 }
 
 float AHunterCharacter::ReloadFraction() const { return FMath::Clamp((GetWorld()->GetTimeSeconds() - LastShot) / ReloadSeconds, 0.f, 1.f); }
 
 void AHunterCharacter::Fire()
 {
-	if (IsFrozen() || ReloadFraction() < 1.f) return;
+	if (IsFrozen() || !bArmed || ReloadFraction() < 1.f) return;
 	ShotEffects();
 	const FVector Direction = GetBaseAimRotation().Vector();
 	ServerFire(GetPawnViewLocation() + Direction * 30.f, Direction);
@@ -75,7 +83,7 @@ void AHunterCharacter::ServerFire_Implementation(FVector_NetQuantize From, FVect
 {
 	// A little slack, because messages do not arrive perfectly evenly.
 	const bool bRemote = !IsLocallyControlled();
-	if (IsFrozen() || (bRemote && ReloadFraction() < .92f) || FVector::Dist(From, GetActorLocation()) > 300.f) return;
+	if (IsFrozen() || !bArmed || (bRemote && ReloadFraction() < .92f) || FVector::Dist(From, GetActorLocation()) > 300.f) return;
 	LastShot = GetWorld()->GetTimeSeconds();
 	UE_LOG(LogHunt, Verbose, TEXT("%s fired from %s"), *PlayerLabel(), *From.ToCompactString());
 	FActorSpawnParameters P;
@@ -95,10 +103,51 @@ void AHunterCharacter::ShotEffects()
 	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Shot", GetActorLocation(), .8f, 6500.f);
 }
 
+void AHunterCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AHunterCharacter, bArmed);
+	DOREPLIFETIME(AHunterCharacter, Traps);
+	DOREPLIFETIME(AHunterCharacter, DazedUntil);
+}
+
+void AHunterCharacter::MulticastShoved_Implementation()
+{
+	LastShot = GetWorld()->GetTimeSeconds();
+	Kick = 1.5f;
+	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Bonk", GetActorLocation(), 1.f, 3500.f);
+}
+
+bool AHunterCharacter::PickUp(EHuntItem Item)
+{
+	if (Item == EHuntItem::Rifle)
+	{
+		if (bArmed) return false;
+		bArmed = true;
+	}
+	else ++Traps;
+	MulticastPickedUp();
+	return true;
+}
+
+void AHunterCharacter::MulticastPickedUp_Implementation() { if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Tick", GetActorLocation(), 1.f, 1500.f); }
+
+void AHunterCharacter::PlaceTrap() { if (!IsFrozen() && Traps > 0) ServerPlaceTrap(); }
+
+void AHunterCharacter::ServerPlaceTrap_Implementation()
+{
+	const FVector P = GetActorLocation() + GetActorForwardVector() * 130.f;
+	if (IsFrozen() || Traps <= 0 || GetCharacterMovement()->IsFalling() || FVector2D::Distance(FVector2D(P), AForestWorld::Camp) < 1500.f) return;
+	--Traps;
+	const FVector N = AForestWorld::GroundNormal(P.X, P.Y);
+	GetWorld()->SpawnActor<ANetTrap>(AForestWorld::Ground(P.X, P.Y, 4.f), FQuat::FindBetweenNormals(FVector::UpVector, N).Rotator());
+	MulticastPickedUp();
+}
+
 AHuntCharacter* AHunterCharacter::FindInteractTarget() const
 {
 	for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It)
-		if (It->State == EAnimalState::Asleep && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 260.f) return *It;
+		if ((It->State == EAnimalState::Asleep || (It->State == EAnimalState::Free && It->IsTangled())) && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 260.f) return *It;
 	return nullptr;
 }
 
@@ -121,6 +170,12 @@ void AHunterCharacter::Tick(float Dt)
 	Stride += Speed * Dt / 46.f;
 	const float Swing = FMath::Clamp(Speed / 440.f, 0.f, 1.3f) * 30.f, Bend = bIsCrouched ? 1.f : 0.f;
 	Kick = FMath::FInterpTo(Kick, 0.f, Dt, 7.f);
+	const bool bDazed = IsDazed();
+	FallBlend = FMath::FInterpTo(FallBlend, bDazed ? 1.f : 0.f, Dt, bDazed ? 9.f : 4.f);
+	Rig->SetRelativeLocationAndRotation(FVector(-60.f, 0, 22.f) * FallBlend, FRotator(86.f * FallBlend, 0, 0));
+	Stars->SetVisibility(bDazed);
+	Stars->SetRelativeRotation(FRotator(0, GetWorld()->GetTimeSeconds() * 220.f, 0));
+	HeldRifle->SetVisibility(bArmed);
 	for (int32 i = 0; i < 2; ++i)
 	{
 		const float S = FMath::Sin(Stride + i * PI);
@@ -139,11 +194,12 @@ void AHunterCharacter::Tick(float Dt)
 		const float Fov = FMath::FInterpTo(Camera->FieldOfView, bZoom ? 28.f : 95.f, Dt, 12.f);
 		Camera->SetFieldOfView(Fov);
 		LookScale = Fov / 95.f;
-		Camera->SetRelativeLocation(FVector(6, 0, FMath::FInterpTo(Camera->GetRelativeLocation().Z, BaseEyeHeight * (bIsCrouched ? .6f : 1.f), Dt, 14.f)));
+		Camera->SetRelativeLocation(FVector(6, 0, FMath::FInterpTo(Camera->GetRelativeLocation().Z, BaseEyeHeight * (bIsCrouched ? .6f : 1.f), Dt, 14.f) - FallBlend * 22.f));
+		if (Controller) Controller->SetControlRotation(FRotator(Controller->GetControlRotation().Pitch, Controller->GetControlRotation().Yaw, FallBlend * 38.f));
 		const float Lower = (1.f - ReloadFraction()) * 9.f;   // the rifle dips while reloading
 		ViewRifle->SetRelativeLocation(FVector(30 - Kick * 9.f, 13 + FMath::Cos(Stride) * Swing * .03f, -15 - Lower + FMath::Abs(FMath::Sin(Stride)) * Swing * .04f));
 		ViewRifle->SetRelativeRotation(FRotator(Kick * 7.f - Lower * 1.5f, 0, 0));
-		ViewRifle->SetVisibility(!bZoom);
+		ViewRifle->SetVisibility(!bZoom && bArmed);
 	}
 }
 

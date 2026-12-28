@@ -124,7 +124,8 @@ UStaticMesh* UHuntArt::Build(const FLowPoly& Data, FName MaterialName, float Cap
 	}
 
 	UStaticMesh* Result = NewObject<UStaticMesh>(this, NAME_None, RF_Transient);
-	Result->GetStaticMaterials().Add(FStaticMaterial(Material(MaterialName), MaterialName, MaterialName));
+	Result->GetStaticMaterials().Add(FStaticMaterial(Material(MaterialName), MaterialName));
+	Result->GetStaticMaterials()[0].UVChannelData = FMeshUVChannelInfo(1.f);
 	UStaticMesh::FBuildMeshDescriptionsParams Params;
 	Params.bFastBuild = true;
 	Params.bMarkPackageDirty = false;
@@ -382,6 +383,20 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 		M.Tube(FVector(8, 0, 0), FVector(20, 0, 0), .8f, 0, 4, White);
 		M.Tube(FVector(-22, 0, 0), FVector(-10, 0, 0), 5, 1.5f, 6, FColor(255, 70, 120));
 	}
+	else if (N == TEXT("NetTrap") || N == TEXT("NetWrap"))
+	{
+		// The same rope grid, flat on the ground or draped over a deer.
+		const bool bWrap = N == TEXT("NetWrap");
+		const FColor Rope(196, 170, 110);
+		auto P = [&](float X, float Y) { return bWrap ? FVector(X * 1.15f, Y * .62f, 150.f - (X * X + Y * Y) * .0085f) : FVector(X, Y, 5.f); };
+		for (int32 i = -3; i <= 3; ++i) for (int32 j = -3; j < 3; ++j)
+		{
+			M.Tube(P(i * 28, j * 28), P(i * 28, j * 28 + 28), 2.2f, 2.2f, 4, Rope);
+			M.Tube(P(j * 28, i * 28), P(j * 28 + 28, i * 28), 2.2f, 2.2f, 4, Rope);
+		}
+		if (!bWrap) for (int32 i = 0; i < 4; ++i) M.Tube(FVector(i & 1 ? 88 : -88, i & 2 ? 88 : -88, -8), FVector(i & 1 ? 94 : -94, i & 2 ? 94 : -94, 22), 4, 3, 5, BarkDark);
+	}
+	else if (N == TEXT("Stars")) { Mat = "M_Glow"; for (int32 i = 0; i < 4; ++i) M.Blob(FVector(FMath::Cos(i * PI / 2) * 26, FMath::Sin(i * PI / 2) * 26, 0), FVector(4.5f), FColor(255, 214, 60)); }
 	// ---- Tracks
 	else if (N == TEXT("Hoofprint")) for (int32 S = -1; S <= 1; S += 2) M.Tube(FVector(-7, S * 4.5f, 1.5f), FVector(9, S * 3.2f, 1.5f), 4.2f, 1.6f, 5, FColor(54, 36, 26));
 	else if (N == TEXT("DartDrop")) { Mat = "M_Glow"; M.Blob(FVector(0, 0, 3), FVector(8, 8, 3), FColor(70, 210, 230), .2f, 1); }

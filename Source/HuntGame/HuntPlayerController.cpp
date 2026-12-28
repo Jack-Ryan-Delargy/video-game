@@ -66,7 +66,7 @@ void AHuntPlayerController::PlayerTick(float Dt)
 	if (GS && GS->Phase != EHuntPhase::Lobby)
 	{
 		TArray<AActor*> Choices;
-		for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It) if (It->State != EAnimalState::Caged) Choices.Add(*It);
+		for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It) if (It->State != EAnimalState::Caged && !It->bDecoy) Choices.Add(*It);
 		if (Choices.Num()) Target = Watching && Choices.Contains(Watching) && WatchIndex == 0 ? Watching.Get() : Choices[(Choices.IndexOfByKey(Watching) + 1) % Choices.Num()];
 		WatchIndex = 0;
 	}
@@ -80,14 +80,38 @@ void AHuntPlayerController::TestDrive(float Dt)
 	AHuntCharacter* Me = Cast<AHuntCharacter>(GetPawn());
 	if (!Me) return;
 	const float Now = GetWorld()->GetTimeSeconds();
+	if (ADeerCharacter* Picker = Cast<ADeerCharacter>(Me))
+		if (Picker->bPicking)
+		{
+			if (Now > NextDriveLog) { NextDriveLog = Now + .5f; UE_LOG(LogTemp, Log, TEXT("HuntDrive picking, pin %d"), Picker->Pin); }
+			if (FMath::Abs(Picker->PickMarker() - Picker->PickZone) < Picker->PickWidth() * .3f || FMath::FRand() < Dt * .1f) Picker->InteractOn();
+			return;
+		}
 	AddYawInput(FMath::Sin(Now * .8f) * Dt * 20.f);
 	Me->AddMovementInput(FRotator(0, GetControlRotation().Yaw, 0).Vector());
 	Me->SetSprint(true);
-	if (FMath::Fmod(Now, 3.f) < Dt) Me->Jump(); else if (FMath::Fmod(Now, 3.f) > .5f) Me->StopJumping();
-	if (AHunterCharacter* H = Cast<AHunterCharacter>(Me)) H->Fire();
+	const ADeerCharacter* Hiding = Cast<ADeerCharacter>(Me);
+	if (FMath::Fmod(Now, Hiding && Hiding->bInTree ? 9.f : 3.f) < Dt) Me->Jump(); else if (FMath::Fmod(Now, 3.f) > .5f) Me->StopJumping();
+	if (AHunterCharacter* H = Cast<AHunterCharacter>(Me)) { H->Fire(); if (FMath::Fmod(Now, 9.f) < Dt) H->PlaceTrap(); }
+	if (ADeerCharacter* D = Cast<ADeerCharacter>(Me))
+	{
+		ADeerCharacter* Caged = nullptr;
+		for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It) if (It->State == EAnimalState::Caged) Caged = *It;
+		if (Caged && Caged != D && D->State == EAnimalState::Free)
+		{
+			const FVector To = Caged->GetActorLocation() + FVector(0, 230, 0) - D->GetActorLocation();
+			SetControlRotation(To.Rotation());
+			if (To.Size2D() < 60.f || D->FindInteractTarget()) { Me->SetSprint(false); if (D->GetVelocity().Size2D() < 100.f) D->InteractOn(); return; }
+		}
+		else if (D->CanClimb()) D->InteractOn();
+		if (FMath::Fmod(Now, 4.f) < Dt) D->DoTrick();
+		if (FMath::Fmod(Now, 2.3f) < Dt) D->Headbutt();
+		if (D->IsTangled()) D->Jump();
+	}
 	if (Now > NextDriveLog)
 	{
 		NextDriveLog = Now + 3.f;
-		UE_LOG(LogTemp, Log, TEXT("HuntDrive %s at %s speed %.0f stamina %.2f"), *Me->GetClass()->GetName(), *Me->GetActorLocation().ToCompactString(), Me->GetVelocity().Size2D(), Me->Stamina);
+		UE_LOG(LogTemp, Log, TEXT("HuntDrive %s at %s speed %.0f stamina %.2f tree %d bush %d pin %d"), *Me->GetClass()->GetName(), *Me->GetActorLocation().ToCompactString(), Me->GetVelocity().Size2D(), Me->Stamina,
+			Cast<ADeerCharacter>(Me) ? Cast<ADeerCharacter>(Me)->bInTree : 0, Cast<ADeerCharacter>(Me) ? Cast<ADeerCharacter>(Me)->bBush : 0, Cast<ADeerCharacter>(Me) ? Cast<ADeerCharacter>(Me)->Pin : 0);
 	}
 }

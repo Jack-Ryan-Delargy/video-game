@@ -1,6 +1,7 @@
 #include "HuntHUD.h"
 #include "DeerCharacter.h"
 #include "HunterCharacter.h"
+#include "HuntItems.h"
 #include "HuntPlayerController.h"
 #include "HuntState.h"
 #include "CanvasItem.h"
@@ -163,7 +164,7 @@ void AHuntHUD::DrawRound()
 	Text(Hunter ? TEXT("You are a hunter") : TEXT("You are a deer"), 40, 940, 24, Hunter ? HuntOrange : DeerGreen);
 	Bar(40, 985, 300, 14, Me->Stamina, Me->bExhausted ? FLinearColor(.8f, .2f, .1f) : FLinearColor(.95f, .8f, .35f));
 	Text(TEXT("Stamina (hold Shift to run)"), 40, 1006, 14, Dim, false, false);
-	Text(Hunter ? TEXT("Left mouse: fire    Right mouse: zoom    Ctrl: sneak    E: catch") : TEXT("Space: leap    Ctrl: lie low    Hold E: open a cage"), 40, 1032, 14, Dim, false, false);
+	Text(Hunter ? TEXT("Left mouse: fire    Right mouse: zoom    Q: place net    Ctrl: sneak    E: catch") : TEXT("Left mouse: headbutt    Space: leap    Q: trick    Ctrl: lie low    E: climb a tree or pick a lock"), 40, 1032, 14, Dim, false, false);
 
 	if (Hunter)
 	{
@@ -175,6 +176,20 @@ void AHuntHUD::DrawRound()
 			Text(TEXT("Two darts put a deer to sleep. Then reach it and hold E."), Mid, 560, 20, Dim, true, false);
 			return;
 		}
+		if (Hunter->IsDazed())
+		{
+			Panel(0, 0, W, H, .45f);
+			Text(TEXT("Knocked down!"), Mid, 420, 44, HuntOrange, true);
+			Text(TEXT("You dropped your things. Find them when you get up."), Mid, 490, 22, Cream, true);
+			return;
+		}
+		Text(FString::Printf(TEXT("Nets: %d"), Hunter->Traps), 40, 905, 20, Cream);
+		for (TActorIterator<ADroppedItem> It(GetWorld()); It; ++It)
+		{
+			const FVector P = Project(It->GetActorLocation() + FVector(0, 0, 90));
+			if (P.Z > 0) Text(FString::Printf(TEXT("%s  %dm"), It->Item == EHuntItem::Rifle ? TEXT("Dart gun") : TEXT("Net"), FMath::RoundToInt(FVector::Dist(It->GetActorLocation(), Hunter->GetActorLocation()) / 100.f)), P.X / S, P.Y / S, 15, Blue, true);
+		}
+		if (!Hunter->bArmed) { Text(TEXT("Your dart gun is on the ground!"), Mid, 760, 26, HuntOrange, true); return; }
 		const float R = Hunter->ReloadFraction(), Gap = Hunter->IsZoomed() ? 5.f : 9.f;
 		const FLinearColor C = R < 1.f ? Dim.CopyWithNewOpacity(.5f) : Cream;
 		for (const FVector2D& D : {FVector2D(1, 0), FVector2D(-1, 0), FVector2D(0, 1), FVector2D(0, -1)})
@@ -191,17 +206,38 @@ void AHuntHUD::DrawRound()
 		const FVector Eye = PlayerOwner->PlayerCameraManager->GetCameraLocation();
 		for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It)
 		{
-			if (*It == Deer) continue;
+			if (*It == Deer || It->bDecoy) continue;
 			const FVector P = Project(It->GetActorLocation() + FVector(0, 0, 130));
 			if (P.Z <= 0) continue;
 			const bool bCaged = It->State == EAnimalState::Caged;
 			Text(FString::Printf(TEXT("%s%s  %dm"), *It->PlayerLabel().Left(12), bCaged ? TEXT(" (caged)") : It->State == EAnimalState::Asleep ? TEXT(" (asleep)") : TEXT(""), FMath::RoundToInt(FVector::Dist(Eye, It->GetActorLocation()) / 100.f)), P.X / S, P.Y / S, 13, bCaged ? HuntOrange : DeerGreen, true);
 		}
+		static const TCHAR* Tricks[] = {TEXT("bush costume"), TEXT("mega bounce"), TEXT("fake deer")};
+		Text(FString::Printf(TEXT("Q: %s"), Deer->bBush ? TEXT("drop the costume") : Tricks[int32(Deer->Trick)]), 40, 880, 20, Cream);
+		Bar(40, 915, 180, 10, Deer->bBush ? 1.f : Deer->TrickFraction(), Blue);
+		if (Deer->bPicking) DrawLock(Deer);
+		if (Deer->State == EAnimalState::Free && Deer->IsTangled()) Text(TEXT("Tangled in a net! Tap Space fast to get out"), Mid, 700, 30, HuntOrange, true);
+		if (Deer->bInTree) Text(TEXT("Hiding in a tree. Space: jump out, onto a hunter if you can"), Mid, 860, 20, Cream, true);
+		else if (!Deer->bPicking && !Deer->FindInteractTarget() && Deer->CanClimb()) Text(TEXT("E: climb this tree"), Mid, 860, 20, Cream, true);
 		if (Deer->State == EAnimalState::Asleep) { Panel(0, 0, W, H, .6f); Text(FString::Printf(TEXT("Asleep. Waking up in %d"), FMath::Max(0, FMath::CeilToInt(Deer->WakeAt - Deer->ServerNow()))), Mid, 480, 34, Blue, true); }
 		else if (Deer->State == EAnimalState::Caged) Text(bFinal ? TEXT("Caged until the end of the round") : TEXT("You are caged. A free friend can let you out."), Mid, 760, 26, HuntOrange, true);
 		else if (Deer->IsSlowed()) Text(TEXT("Hit by a dart! One more and you fall asleep."), Mid, 760, 26, Blue, true);
 	}
 	if (Me->InteractProgress > 0.f) Bar(Mid - 130, 660, 260, 16, Me->InteractProgress, Hunter ? HuntOrange : DeerGreen);
-	if (const AHuntCharacter* T = Me->FindInteractTarget())
-		Text(Hunter ? FString::Printf(TEXT("Hold E to catch %s"), *T->PlayerLabel()) : FString::Printf(TEXT("Hold E to free %s"), *T->PlayerLabel()), Mid, 620, 24, Cream, true);
+	const AHuntCharacter* T = Deer && Deer->bPicking ? nullptr : Me->FindInteractTarget();
+	if (T)
+		Text(Hunter ? FString::Printf(TEXT("Hold E to catch %s"), *T->PlayerLabel()) : FString::Printf(TEXT("E: pick the lock to free %s"), *T->PlayerLabel()), Mid, 620, 24, Cream, true);
+}
+
+void AHuntHUD::DrawLock(const ADeerCharacter* Deer)
+{
+	const float Mid = W * .5f, Wide = 520.f, X = Mid - Wide * .5f, Y = 640.f;
+	const float SinceMiss = GetWorld()->GetTimeSeconds() - Deer->PickFlash;
+	Panel(X - 30, Y - 80, Wide + 60, 190, .75f);
+	Text(SinceMiss < .7f ? TEXT("Clang! The hunters heard that") : TEXT("Press E when the marker is in the green"), Mid, Y - 66, 20, SinceMiss < .7f ? HuntOrange : Cream, true);
+	Bar(X, Y, Wide, 30, 1.f, FLinearColor(.1f, .09f, .08f));
+	Bar(X + (Deer->PickZone - Deer->PickWidth() * .5f) * Wide, Y, Deer->PickWidth() * Wide, 30, 1.f, DeerGreen);
+	Bar(X + Deer->PickMarker() * Wide - 3, Y - 8, 6, 46, 1.f, FLinearColor::White);
+	for (int32 i = 0; i < ADeerCharacter::Pins; ++i) Bar(Mid - 75 + i * 55, Y + 56, 40, 14, 1.f, i < Deer->Pin ? DeerGreen : FLinearColor(.3f, .27f, .24f));
+	Text(TEXT("Space: stop"), Mid, Y + 80, 14, Dim, true, false);
 }

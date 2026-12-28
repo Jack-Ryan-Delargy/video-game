@@ -25,4 +25,6 @@ Add these to `UnrealEditor-Cmd.exe HuntGame.uproject /Game/Maps/Forest -game`:
 - `-HuntWatch`: computer players only
 - `-HuntAuto -HuntRole=deer` (or `hunter`): start at once on that team
 - `-HuntRound=60 -HuntHide=6 -HuntFinal=12`: shorter rounds, in seconds
+- `-HuntCaged`: start the hunt with one computer deer caged
+- `-HuntDrive`: moves the player automatically
 - `-HuntShots=6`: a screenshot every 6 seconds, saved in `Saved/Shots`

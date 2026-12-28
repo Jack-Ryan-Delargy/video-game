@@ -33,6 +33,8 @@ public:
 	/** Newest track within Radius of a point, used by the computer-controlled hunter. */
 	bool FindFreshTrack(const FVector& Near, float Radius, FVector& Out) const;
 	void ClearTracks();
+	/** Nearest leafy tree whose trunk is within Radius. Perch is a spot among its leaves, on the side of From. */
+	bool FindTree(const FVector& From, float Radius, FVector& Trunk, FVector& Perch) const;
 
 	UPROPERTY(EditAnywhere) int32 Seed = 1207;
 
@@ -42,6 +44,7 @@ private:
 	void BuildPlants();
 	void BuildCamp();
 
+	TArray<FVector> Trees;   // X, Y, scale
 	struct FTrack { FVector Where; float Time; bool bDart; };
 	TArray<FTrack> Tracks;
 	int32 NextTrack[2] = {0, 0};

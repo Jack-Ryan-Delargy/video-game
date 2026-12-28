@@ -68,8 +68,8 @@ protected:
 	void SprintOff() { bSprintHeld = false; }
 	void SneakOn() { Crouch(); }
 	void SneakOff() { UnCrouch(); }
-	void InteractOn() { SetInteracting(true); }
-	void InteractOff() { SetInteracting(false); }
+	virtual void InteractOn() { SetInteracting(true); }
+	virtual void InteractOff() { SetInteracting(false); }
 
 	bool bSprintHeld = false;
 	bool bInteracting = false;

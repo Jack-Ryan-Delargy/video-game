@@ -24,6 +24,10 @@ public:
 	void ToggleBots();
 	void DartHit(AHunterCharacter* Hunter, ADeerCharacter* Deer);
 	void Catch(AHunterCharacter* Hunter, ADeerCharacter* Deer);
+	/** A headbutt, or a jump from above (bHeavy). Can knock down a hunter who is alone. */
+	void HitHunter(ADeerCharacter* Deer, AHunterCharacter* Hunter, bool bHeavy);
+	void Tangle(ADeerCharacter* Deer);
+	bool IsAlone(const AHunterCharacter* Hunter) const;
 	void Rescue(ADeerCharacter* Rescuer, ADeerCharacter* Deer);
 
 	UPROPERTY(Config) float RoundSeconds = 480.f;

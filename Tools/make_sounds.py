@@ -38,3 +38,7 @@ save("S_Cage", .8, lambda t: sum(note(t, s, f, 9) for s in (0, .16) for f in (41
 save("S_Free", .8, lambda t: note(t, 0, 523, 6) + note(t, .12, 659, 6) + note(t, .24, 784, 5))
 save("S_Tick", .1, lambda t: note(t, 0, 880, 40))
 save("S_Horn", 1.5, lambda t: sum(tone(196 * k, t) / k for k in range(1, 7)) * min(1, t * 9) * min(1, (1.5 - t) * 3) * (.85 + .15 * tone(5, t)))
+save("S_Bonk", .35, lambda t: tone(240 - 260 * t, t) * math.exp(-t * 13) + .5 * tone(620, t) * math.exp(-t * 30))
+save("S_Boing", .7, lambda t: math.sin(2 * math.pi * (180 * t + 260 * t * t) + 5 * math.sin(2 * math.pi * 11 * t)) * math.exp(-t * 5))
+save("S_Clang", .9, lambda t: sum(note(t, 0, f, 6) for f in (523, 1307, 2210, 3170)) + .4 * noise() * math.exp(-t * 50))
+e = lowpass(.45); save("S_Rustle", .6, lambda t: e(noise()) * (.4 + .6 * abs(math.sin(23 * t))) * math.sin(math.pi * t / .6))
