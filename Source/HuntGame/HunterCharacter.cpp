@@ -9,10 +9,8 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
-#include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
-#include "GameFramework/ProjectileMovementComponent.h"
 #include "Net/UnrealNetwork.h"
 
 AHunterCharacter::AHunterCharacter(const FObjectInitializer& Init) : Super(Init)
@@ -75,8 +73,8 @@ void AHunterCharacter::Fire()
 {
 	if (IsFrozen() || !bArmed || ReloadFraction() < 1.f) return;
 	ShotEffects();
-	const FVector Direction = GetBaseAimRotation().Vector();
-	ServerFire(GetPawnViewLocation() + Direction * 30.f, Direction);
+	// From the camera itself, so that the dart follows the crosshair exactly, also while crouching.
+	ServerFire(Camera->GetComponentLocation(), GetBaseAimRotation().Vector());
 }
 
 void AHunterCharacter::ServerFire_Implementation(FVector_NetQuantize From, FVector_NetQuantizeNormal Direction)
@@ -93,6 +91,8 @@ void AHunterCharacter::ServerFire_Implementation(FVector_NetQuantize From, FVect
 	GetWorld()->SpawnActor<ADart>(From, FVector(Direction).Rotation(), P);
 	MulticastFired();
 }
+
+void AHunterCharacter::ClientHit_Implementation() { LastHit = GetWorld()->GetTimeSeconds(); }
 
 void AHunterCharacter::MulticastFired_Implementation() { if (!IsLocallyControlled()) ShotEffects(); }
 
@@ -194,7 +194,7 @@ void AHunterCharacter::Tick(float Dt)
 		const float Fov = FMath::FInterpTo(Camera->FieldOfView, bZoom ? 28.f : 95.f, Dt, 12.f);
 		Camera->SetFieldOfView(Fov);
 		LookScale = Fov / 95.f;
-		Camera->SetRelativeLocation(FVector(6, 0, FMath::FInterpTo(Camera->GetRelativeLocation().Z, BaseEyeHeight * (bIsCrouched ? .6f : 1.f), Dt, 14.f) - FallBlend * 22.f));
+		Camera->SetRelativeLocation(FVector(6, 0, FMath::FInterpTo(Camera->GetRelativeLocation().Z, BaseEyeHeight, Dt, 14.f) - FallBlend * 22.f));
 		if (Controller) Controller->SetControlRotation(FRotator(Controller->GetControlRotation().Pitch, Controller->GetControlRotation().Yaw, FallBlend * 38.f));
 		const float Lower = (1.f - ReloadFraction()) * 9.f;   // the rifle dips while reloading
 		ViewRifle->SetRelativeLocation(FVector(30 - Kick * 9.f, 13 + FMath::Cos(Stride) * Swing * .03f, -15 - Lower + FMath::Abs(FMath::Sin(Stride)) * Swing * .04f));
@@ -207,48 +207,48 @@ void AHunterCharacter::Tick(float Dt)
 
 ADart::ADart()
 {
-	bReplicates = true;
-	SetReplicatingMovement(true);
+	PrimaryActorTick.bCanEverTick = true;
+	bReplicates = true;   // each PC then flies its own copy along the same straight line
 	InitialLifeSpan = 4.f;
-	Ball = CreateDefaultSubobject<USphereComponent>("Ball");
-	Ball->InitSphereRadius(9.f);
-	Ball->SetCollisionProfileName("BlockAllDynamic");
-	Ball->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
-	Ball->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
-	Ball->SetNotifyRigidBodyCollision(true);
-	RootComponent = Ball;
+	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
 	Visual = CreateDefaultSubobject<UStaticMeshComponent>("Visual");
-	Visual->SetupAttachment(Ball);
+	Visual->SetupAttachment(RootComponent);
 	Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Visual->SetCastShadow(false);
-	Flight = CreateDefaultSubobject<UProjectileMovementComponent>("Flight");
-	Flight->InitialSpeed = Flight->MaxSpeed = AHunterCharacter::DartSpeed;
-	Flight->ProjectileGravityScale = .5f;
-	Flight->bRotationFollowsVelocity = true;
 }
 
 void ADart::BeginPlay()
 {
 	Super::BeginPlay();
 	if (UHuntArt* Art = UHuntArt::Get(this)) Visual->SetStaticMesh(Art->Mesh("Dart"));
-	if (GetInstigator())
-	{
-		Ball->IgnoreActorWhenMoving(GetInstigator(), true);
-		GetInstigator()->MoveIgnoreActorAdd(this);
-	}
-	Ball->OnComponentHit.AddDynamic(this, &ADart::OnHit);
 }
 
-void ADart::OnHit(UPrimitiveComponent*, AActor* Other, UPrimitiveComponent*, FVector, const FHitResult& Hit)
+void ADart::Tick(float Dt)
 {
+	Super::Tick(Dt);
+	Age += Dt;
+	// Drawn leaving the barrel, then easing onto the true path.
+	Visual->SetRelativeLocation(FVector(0, 11, -11) * FMath::Max(0.f, 1.f - Age / .12f));
 	if (bLanded) return;
-	bLanded = true;
-	Ball->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	if (!HasAuthority()) return;
-	if (ADeerCharacter* Deer = Cast<ADeerCharacter>(Other))
+	const FVector From = GetActorLocation();
+	FVector To = From + GetActorForwardVector() * AHunterCharacter::DartSpeed * Dt;
+	FHitResult Wall;
+	const bool bWall = GetWorld()->LineTraceSingleByObjectType(Wall, From, To, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(NAME_None, false, this));
+	if (bWall) To = Wall.ImpactPoint;
+
+	ADeerCharacter* Struck = nullptr;
+	float First = 2.f;
+	for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It)
 	{
-		if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->DartHit(Cast<AHunterCharacter>(GetInstigator()), Deer);
-		SetLifeSpan(.05f);
+		float Along;
+		if (It->State != EAnimalState::Caged && It->DartTouches(From, To, Along) && Along < First) { First = Along; Struck = *It; }
 	}
-	else SetLifeSpan(2.5f);
+	bLanded = Struck || bWall;
+	SetActorLocation(Struck ? FMath::Lerp(From, To, First) : To);
+	if (!bLanded || !HasAuthority()) return;
+	SetLifeSpan(Struck ? .05f : 2.5f);
+	AHunterCharacter* Shooter = Cast<AHunterCharacter>(GetInstigator());
+	if (!Struck || !Shooter) return;
+	Shooter->ClientHit();
+	if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->DartHit(Shooter, Struck);
 }

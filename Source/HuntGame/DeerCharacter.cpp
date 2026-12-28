@@ -6,7 +6,6 @@
 #include "HuntState.h"
 #include "LowPoly.h"
 #include "Camera/CameraComponent.h"
-#include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -26,16 +25,6 @@ ADeerCharacter::ADeerCharacter(const FObjectInitializer& Init) : Super(Init)
 	M->RotationRate = FRotator(0, 420, 0);
 	M->MaxStepHeight = 50.f;
 	bUseControllerRotationYaw = false;
-
-	// The body is longer than the capsule, so darts test against this box as well.
-	HitBox = CreateDefaultSubobject<UBoxComponent>("HitBox");
-	HitBox->SetupAttachment(GetMesh());
-	HitBox->SetRelativeLocation(FVector(12, 0, 105));
-	HitBox->SetBoxExtent(FVector(80, 26, 42));
-	HitBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	HitBox->SetCollisionObjectType(ECC_WorldDynamic);
-	HitBox->SetCollisionResponseToAllChannels(ECR_Ignore);
-	HitBox->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
 
 	Arm = CreateDefaultSubobject<USpringArmComponent>("Arm");
 	Arm->SetupAttachment(GetCapsuleComponent());
@@ -95,6 +84,30 @@ void ADeerCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Super::SetupPlayerInputComponent(Input);
 	Input->BindAction("Fire", IE_Pressed, this, &ADeerCharacter::Headbutt);
 	Input->BindAction("Trick", IE_Pressed, this, &ADeerCharacter::DoTrick);
+}
+
+bool ADeerCharacter::DartTouches(const FVector& From, const FVector& To, float& Along) const
+{
+	Along = 2.f;
+	const float Forgive = 4.f;   // a dart that brushes the fur counts
+	auto Test = [&](const USceneComponent* Part, const FVector& A, const FVector& B, float Radius)
+	{
+		FVector OnDart, OnBody;
+		const FTransform& T = Part->GetComponentTransform();
+		FMath::SegmentDistToSegmentSafe(From, To, T.TransformPosition(A), T.TransformPosition(B), OnDart, OnBody);
+		if (FVector::DistSquared(OnDart, OnBody) < FMath::Square(Radius + Forgive))
+			Along = FMath::Min(Along, float(FVector::Dist(From, OnDart) / FMath::Max(1.f, FVector::Dist(From, To))));
+	};
+	Test(Body, FVector(-46, 0, 4), FVector(44, 0, 4), 27.f);
+	Test(Neck, FVector(-6, 0, -14), FVector(30, 0, 50), 14.f);
+	Test(Head, FVector(0, 0, 6), FVector(40, 0, -3), 11.f);
+	for (int32 i = 0; i < 4; ++i)
+	{
+		Test(Thigh[i], FVector(0, 0, 0), FVector(0, 0, -50), 8.f);
+		Test(Shin[i], FVector(0, 0, 0), FVector(0, 0, -45), 5.f);
+	}
+	if (bBush) Test(BushCostume, FVector(-20, 0, 45), FVector(20, 0, 45), 80.f);
+	return Along <= 1.f;
 }
 
 // ---- Headbutt
@@ -398,7 +411,6 @@ void ADeerCharacter::Tick(float Dt)
 	// The mesh is lifted while crouched so its feet stay on the ground.
 	const float Bob = FMath::Sin(Stride * (Run > .5f ? 1.f : 2.f)) * FMath::Lerp(1.5f * Walk, 11.f, Run);
 	Body->SetRelativeLocation(FVector(0, 0, 105 - CrouchBlend * 44.f + Bob - SleepBlend * 80.f));
-	HitBox->SetRelativeLocation(FVector(12, 0, 105 - CrouchBlend * 44.f - SleepBlend * 60.f));
 	const float Rock = FMath::Sin(Stride + .9f) * 9.f * Run + AirBlend * FMath::Clamp(GetVelocity().Z / 25.f, -20.f, 20.f);
 	Body->SetRelativeRotation(FRotator(Rock, 0, 0));
 

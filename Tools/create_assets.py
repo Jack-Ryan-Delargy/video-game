@@ -1,4 +1,7 @@
-"""Creates the few binary assets the game needs: three materials, the sounds and two maps. Run by the Unreal editor."""
+"""Creates the binary assets the game needs: materials, pictures, sounds and two maps. Run by the Unreal editor.
+
+HUNT_SOUNDS and HUNT_PICTURES are the folders that make_sounds.py, make_leaves.py and make_ui.py wrote to.
+"""
 import glob, os
 import unreal
 
@@ -48,6 +51,81 @@ bright = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -2
 bright.set_editor_property("const_b", 3.0)
 mel.connect_material_expressions(colour, "", bright, "A")
 mel.connect_material_property(bright, "", P.MP_EMISSIVE_COLOR)
+finish(m)
+
+def picture(path, folder, ui):
+    old = folder + "/" + os.path.splitext(os.path.basename(path))[0]
+    if lib.does_asset_exist(old):
+        lib.delete_asset(old)
+    t = unreal.AssetImportTask()
+    t.filename = path
+    t.destination_path = folder
+    t.automated = t.save = t.replace_existing = True
+    tools.import_asset_tasks([t])
+    asset = unreal.load_asset(folder + "/" + os.path.splitext(os.path.basename(path))[0])
+    if ui:
+        asset.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_EDITOR_ICON)
+        asset.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+        asset.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_UI)
+        asset.set_editor_property("never_stream", True)
+    else:
+        # Keeps leaves as full in the distance as they are close by.
+        asset.set_editor_property("do_scale_mips_for_alpha_coverage", True)
+        asset.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, .4))
+    lib.save_loaded_asset(asset)
+    return asset
+
+
+if lib.does_asset_exist("/Game/Art/M_Leaves"):
+    lib.delete_asset("/Game/Art/M_Leaves")   # it holds on to the leaf picture
+leaves = None
+for png in glob.glob(os.path.join(os.environ["HUNT_PICTURES"], "*.png")):
+    is_leaves = os.path.basename(png) == "T_Leaves.png"
+    asset = picture(png, "/Game/Art" if is_leaves else "/Game/UI", not is_leaves)
+    leaves = asset if is_leaves else leaves
+
+m = material("M_Leaves")
+m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+m.set_editor_property("two_sided", True)
+m.set_editor_property("opacity_mask_clip_value", .4)
+tex = mel.create_material_expression(m, unreal.MaterialExpressionTextureSample, -900, -250)
+tex.set_editor_property("texture", leaves)
+colour = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -250, -100)
+mel.connect_material_expressions(tex, "RGB", colour, "A")
+mel.connect_material_expressions(vertex_colour(m), "", colour, "B")
+mel.connect_material_property(colour, "", P.MP_BASE_COLOR)
+mel.connect_material_property(tex, "A", P.MP_OPACITY_MASK)
+through = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -100, 150)
+through.set_editor_property("const_b", .55)
+mel.connect_material_expressions(colour, "", through, "A")
+mel.connect_material_property(through, "", P.MP_SUBSURFACE_COLOR)
+constant(m, .9, P.MP_ROUGHNESS)
+constant(m, .1, P.MP_SPECULAR)
+# Both sides of a leaf use the round shape of the plant for light.
+side = mel.create_material_expression(m, unreal.MaterialExpressionTwoSidedSign, -500, 500)
+flat = mel.create_material_expression(m, unreal.MaterialExpressionConstant2Vector, -500, 420)
+normal = mel.create_material_expression(m, unreal.MaterialExpressionAppendVector, -300, 450)
+mel.connect_material_expressions(flat, "", normal, "A")
+mel.connect_material_expressions(side, "", normal, "B")
+mel.connect_material_property(normal, "", P.MP_NORMAL)
+# Wind
+wind = mel.create_material_expression(m, unreal.MaterialExpressionCustom, -300, 700)
+inputs = []
+for name in ("T", "W", "A"):
+    i = unreal.CustomInput()
+    i.set_editor_property("input_name", name)
+    inputs.append(i)
+wind.set_editor_property("inputs", inputs)
+wind.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+wind.set_editor_property("code", """float slow = sin(T * 1.3 + W.x * .0017 + W.y * .0011);
+float quick = sin(T * 3.7 + W.x * .021 + W.z * .017) + .6 * sin(T * 5.3 + W.y * .027);
+return float3(slow * 7 + quick * 2.6, slow * 4 - quick * 2.2, quick * 1.8) * A;""")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionTime, -600, 650), "", wind, "T")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -600, 720), "", wind, "W")
+vc = mel.create_material_expression(m, unreal.MaterialExpressionVertexColor, -600, 850)
+mel.connect_material_expressions(vc, "A", wind, "A")
+unreal.HuntArt.connect_wind(m, wind)
 finish(m)
 
 m = material("M_Water")

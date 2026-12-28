@@ -52,7 +52,8 @@ void AHuntHUD::DrawHUD()
 	Super::DrawHUD();
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
 	const AHuntPlayerController* PC = Cast<AHuntPlayerController>(PlayerOwner);
-	if (!Canvas || !GS || !PC) return;
+	static const bool bPhotos = FParse::Param(FCommandLine::Get(), TEXT("HuntPhotos"));
+	if (!Canvas || !GS || !PC || bPhotos) return;
 	S = Canvas->SizeY / 1080.f;
 	W = Canvas->SizeX / S;
 	H = 1080.f;

@@ -36,6 +36,9 @@ public:
 	/** Nearest leafy tree whose trunk is within Radius. Perch is a spot among its leaves, on the side of From. */
 	bool FindTree(const FVector& From, float Radius, FVector& Trunk, FVector& Perch) const;
 
+	/** Nearest bush whose middle is within Radius. */
+	bool FindBush(const FVector& From, float Radius, FVector& Middle) const;
+
 	UPROPERTY(EditAnywhere) int32 Seed = 1207;
 
 private:
@@ -45,6 +48,7 @@ private:
 	void BuildCamp();
 
 	TArray<FVector> Trees;   // X, Y, scale
+	TArray<FVector> Bushes;
 	struct FTrack { FVector Where; float Time; bool bDart; };
 	TArray<FTrack> Tracks;
 	int32 NextTrack[2] = {0, 0};
@@ -52,6 +56,13 @@ private:
 	// Screenshots for unattended tests (-HuntShots=seconds).
 	float ShotEvery = 0.f, NextShot = 0.f;
 	int32 ShotNumber = 0;
+	/** Test pictures of deer hiding in bushes and trees (-HuntPhotos). */
+	void NextPhoto();
+	int32 Photo = -1;
+	/** Fires thousands of test shots and counts those stopped by something that is not drawn there (-HuntShotTest). */
+	void ShotTest();
+	bool bNextPhoto = false;
+	UPROPERTY() TObjectPtr<AActor> Model;
 
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> GroundMesh;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Water;

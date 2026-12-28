@@ -1,5 +1,6 @@
 #include "ForestWorld.h"
 #include "HuntGame.h"
+#include "DeerCharacter.h"
 #include "LowPoly.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -124,6 +125,9 @@ void AForestWorld::BeginPlay()
 {
 	Super::BeginPlay();
 	FParse::Value(FCommandLine::Get(), TEXT("HuntShots="), ShotEvery);
+	if (FParse::Param(FCommandLine::Get(), TEXT("HuntPhotos"))) Photo = 0;
+	const bool bShotTest = FParse::Param(FCommandLine::Get(), TEXT("HuntShotTest"));
+	if (bShotTest) UHuntArt::Get(this)->bKeepShapes = true;
 	const double Start = FPlatformTime::Seconds();
 	BuildGround();
 	BuildPlants();
@@ -137,6 +141,7 @@ void AForestWorld::BeginPlay()
 	Tracks.SetNum(MaxTracks * 2);
 	ClearTracks();
 	UE_LOG(LogHunt, Log, TEXT("Forest built in %.2f s"), FPlatformTime::Seconds() - Start);
+	if (bShotTest) ShotTest();
 }
 
 void AForestWorld::BuildGround()
@@ -247,7 +252,9 @@ void AForestWorld::BuildPlants()
 		{
 			const FVector2D P = Middle + Random(260.f);
 			if (FVector2D::Distance(P, Camp) < 1600.f || CreekDistance(P.X, P.Y) < 480.f) continue;
-			Put(*FString::Printf(TEXT("Bush%d"), R.RandRange(0, 2)), P, R.FRandRange(.9f, 1.5f), 8.f, false);
+			const float Scale = R.FRandRange(1.05f, 1.6f);
+			Put(*FString::Printf(TEXT("Bush%d"), R.RandRange(0, 2)), P, Scale, 8.f, false);
+			Bushes.Add(FVector(P.X, P.Y, Scale));
 		}
 	}
 	for (int32 i = 0; i < 6500; ++i)
@@ -261,12 +268,27 @@ void AForestWorld::BuildPlants()
 		const FVector2D P = Random(PlayHalfSize);
 		if (CreekDistance(P.X, P.Y) > 400.f) Put("Mushroom", P, R.FRandRange(.8f, 1.6f), 0.f, false);
 	}
+	for (int32 i = 0; i < 900; ++i)
+	{
+		const FVector2D P = Random(PlayHalfSize + 300.f);
+		if (FVector2D::Distance(P, Camp) < 1100.f || CreekDistance(P.X, P.Y) < 430.f || FMath::PerlinNoise2D(P / 1100.f + 13.f) < -.05f) continue;
+		Put(*FString::Printf(TEXT("Fern%d"), R.RandRange(0, 1)), P, R.FRandRange(.8f, 1.5f), 0.f, false);
+	}
+	for (int32 i = 0; i < 520; ++i)
+	{
+		const FVector2D P = Random(PlayHalfSize + 300.f);
+		const float Creek = CreekDistance(P.X, P.Y);
+		if (Creek > 190.f && Creek < 420.f) Put("Reeds", P, R.FRandRange(.8f, 1.3f), 0.f, false);
+	}
+	for (const FVector& T : Trees)   // fallen leaves under the maples
+		for (int32 i = 0; i < 2; ++i)
+			Put(*FString::Printf(TEXT("Litter%d"), R.RandRange(0, 3)), FVector2D(T) + Random(230.f), R.FRandRange(.9f, 1.3f), 0.f, true);
 	int32 Total = 0;
 	for (const auto& S : Spots)
 	{
 		const FString Name = S.Key.ToString();
 		const bool bTree = Name.StartsWith(TEXT("Maple")) || Name.StartsWith(TEXT("Pine"));
-		const bool bSmall = Name == TEXT("Grass") || Name == TEXT("Mushroom");
+		const bool bSmall = Name == TEXT("Grass") || Name == TEXT("Mushroom") || Name == TEXT("Reeds") || Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Litter"));
 		AddInstances(S.Key, S.Value, bTree || Name.StartsWith(TEXT("Rock")) || Name == TEXT("Log"), !bSmall, bSmall ? 6000.f : 0.f);
 		Total += S.Value.Num();
 	}
@@ -321,6 +343,18 @@ bool AForestWorld::FindTree(const FVector& From, float Radius, FVector& Trunk, F
 	return true;
 }
 
+bool AForestWorld::FindBush(const FVector& From, float Radius, FVector& Middle) const
+{
+	float Best = FMath::Square(Radius);
+	bool bFound = false;
+	for (const FVector& B : Bushes)
+	{
+		const float D = FVector::DistSquared2D(FVector(B.X, B.Y, 0), From);
+		if (D < Best) { Best = D; Middle = Ground(B.X, B.Y); bFound = true; }
+	}
+	return bFound;
+}
+
 bool AForestWorld::FindFreshTrack(const FVector& Near, float Radius, FVector& Out) const
 {
 	float Best = GetWorld()->GetTimeSeconds() - 15.f;
@@ -340,15 +374,100 @@ void AForestWorld::ClearTracks()
 	for (auto& C : TrackMeshes) C->MarkRenderStateDirty();
 }
 
+void AForestWorld::ShotTest()
+{
+	TArray<UInstancedStaticMeshComponent*> All;
+	GetComponents(All);
+	// Distance along a shot to the first thing drawn in its way, ignoring leaves.
+	auto Drawn = [&](const FVector& A, const FVector& B)
+	{
+		float First = FVector::Dist(A, B);
+		for (const UInstancedStaticMeshComponent* C : All)
+		{
+			const FString Name = C->GetName().Mid(5);
+			const TArray<FVector>* Shape = C->GetCollisionEnabled() == ECollisionEnabled::NoCollision ? nullptr : UHuntArt::Get(this)->Shapes.Find(*Name);
+			if (!Shape) continue;
+			for (int32 i = 0; i < C->GetInstanceCount(); ++i)
+			{
+				FTransform T;
+				C->GetInstanceTransform(i, T, true);
+				if (FMath::PointDistToSegment(T.GetLocation(), A, B) > 1700.f) continue;
+				const FVector LA = T.InverseTransformPosition(A), LB = T.InverseTransformPosition(B);
+				for (int32 V = 0; V < Shape->Num(); V += 3)
+				{
+					FVector Hit, N;
+					if (FMath::SegmentTriangleIntersection(LA, LB, (*Shape)[V], (*Shape)[V + 1], (*Shape)[V + 2], Hit, N)) First = FMath::Min(First, float(FVector::Dist(A, T.TransformPosition(Hit))));
+				}
+			}
+		}
+		return First;
+	};
+	FRandomStream R(77);
+	TMap<FString, int32> Culprits;
+	int32 Clear = 0, Snagged = 0, Blocked = 0, Leaked = 0, Fat = 0;
+	for (int32 i = 0; i < 4000; ++i)
+	{
+		const FVector2D P(R.FRandRange(-8000, 8000), R.FRandRange(-8000, 8000));
+		const FVector Eye = Ground(P.X, P.Y, 164.f);
+		const FVector2D Q = P + FVector2D(FRotator(0, R.FRandRange(0, 360), 0).Vector()) * R.FRandRange(800, 5000);
+		if (FMath::Max(FMath::Abs(Q.X), FMath::Abs(Q.Y)) > PlayHalfSize) continue;
+		const FVector Aim = Ground(Q.X, Q.Y, R.FRandRange(50, 130));
+		const FCollisionObjectQueryParams What(ECC_WorldStatic);
+		FHitResult H, Ground1;
+		if (GroundMesh->LineTraceComponent(Ground1, Eye, Aim, FCollisionQueryParams())) continue;   // over a hill
+		if (GetWorld()->OverlapAnyTestByObjectType(Eye, FQuat::Identity, What, FCollisionShape::MakeSphere(40.f))) continue;
+		const float Seen = Drawn(Eye, Aim), Full = FVector::Dist(Eye, Aim);
+		const bool bHit = GetWorld()->LineTraceSingleByObjectType(H, Eye, Aim, What);
+		if (Seen >= Full - 1.f)
+		{
+			++Clear;
+			Snagged += bHit;
+			if (bHit) ++Culprits.FindOrAdd(H.GetComponent() ? H.GetComponent()->GetName() : FString(TEXT("nothing")));
+			Fat += GetWorld()->SweepTestByObjectType(Eye, Aim, FQuat::Identity, What, FCollisionShape::MakeSphere(9.f));
+		}
+		else { ++Blocked; Leaked += !bHit; }
+	}
+	UE_LOG(LogHunt, Log, TEXT("Shot test: %d clear shots, %d stopped by something not drawn there (%d with the old wide dart). %d blocked shots, %d went through."), Clear, Snagged, Fat, Blocked, Leaked);
+	for (const auto& C : Culprits) UE_LOG(LogHunt, Log, TEXT("  %s: %d"), *C.Key, C.Value);
+}
+
+void AForestWorld::NextPhoto()
+{
+	const int32 N = Photo++;
+	const int32 Kind = N % 4;   // standing in a bush, lying in a bush, up a tree, open view
+	const float Far[] = {450.f, 900.f, 1800.f};
+	const float Away = Far[(N / 4) % 3];
+	FRandomStream R(N + 5);
+	if (Model) Model->Destroy();
+	FVector Spot = Ground(R.FRandRange(-6000, 6000), R.FRandRange(2500, 7000)), Trunk, Perch;
+	if (Kind < 2) FindBush(Spot, 9000.f, Spot);
+	if (Kind == 2 && FindTree(Spot, 9000.f, Trunk, Perch)) Spot = Perch;
+	const FVector Side = FRotator(0, R.FRandRange(0, 360), 0).Vector();
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (ADeerCharacter* D = Kind == 3 ? nullptr : GetWorld()->SpawnActor<ADeerCharacter>(Spot + FVector(0, 0, Kind == 2 ? 0 : 70), Side.Rotation() + FRotator(0, 90, 0), P))
+	{
+		D->GetCharacterMovement()->DisableMovement();
+		if (Kind == 1) { D->bIsCrouched = true; D->SetActorLocation(Spot + FVector(0, 0, 70)); }
+		Model = D;
+	}
+	const FVector Eye = Ground(Spot.X + Side.X * Away, Spot.Y + Side.Y * Away, 165);
+	Overview->SetWorldLocationAndRotation(Eye, (Spot + FVector(0, 0, Kind == 2 ? 0 : 60) - Eye).Rotation());
+	Overview->SetFieldOfView(Away > 800 ? 45.f : 70.f);
+}
+
 void AForestWorld::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const float Now = GetWorld()->GetTimeSeconds();
 	FireLight->SetIntensity(20.f + 5.f * FMath::Sin(Now * 11.f) + 3.f * FMath::Sin(Now * 23.f));
+	if (bNextPhoto) { bNextPhoto = false; NextPhoto(); }
 	if (ShotEvery > 0.f && Now > NextShot)
 	{
 		NextShot = Now + ShotEvery;
+		if (Photo == 0) { NextPhoto(); return; }
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/shot%02d.png"), ShotNumber++), true, false);
+		if (Photo > 0) bNextPhoto = true;
 	}
 	if (Now < NextTrackSweep) return;
 	NextTrackSweep = Now + 1.f;

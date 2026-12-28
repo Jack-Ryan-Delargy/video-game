@@ -195,13 +195,14 @@ void AHuntBot::PlayDeer(ADeerCharacter* Me, float Dt)
 	}
 
 	if (Now < PauseUntil) return;
-	if (Now > GoalUntil || FVector::Dist2D(Goal, Here) < (bWantsTree ? 90.f : 200.f))
+	if (Now > GoalUntil || FVector::Dist2D(Goal, Here) < 90.f)
 	{
 		if (bWantsTree && Me->CanClimb()) { bWantsTree = false; Me->Climb(); return; }
 		Goal = RandomSpot(Here, 2200.f);
 		GoalUntil = Now + 12.f;
 		FVector Trunk, Perch;
 		bWantsTree = FMath::FRand() < .4f && AForestWorld::Get(this) && AForestWorld::Get(this)->FindTree(Goal, 1500.f, Trunk, Perch);
+		if (!bWantsTree && AForestWorld::Get(this)) AForestWorld::Get(this)->FindBush(Goal, 1200.f, Goal);   // otherwise rest inside a bush
 		if (bWantsTree) Goal = Trunk + (Here - Trunk).GetSafeNormal2D() * 110.f;
 		PauseUntil = Now + FMath::FRandRange(3.f, 9.f);
 		if (Me->Trick == EDeerTrick::Bush && !Me->bBush) Me->DoTrick(); else Me->Crouch();
@@ -240,7 +241,9 @@ void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
 		if (bEasy) D *= .1f;   // finish the catch first
 		else
 		{
-			const float Range = It->bInTree ? 750.f : It->bBush ? (It->GetVelocity().Size2D() > 60.f ? 1000.f : 350.f) : It->bIsCrouched ? 1100.f : 3800.f;
+			FVector Leafy;
+			const bool bCovered = !It->bInTree && !It->bBush && AForestWorld::Get(this) && AForestWorld::Get(this)->FindBush(It->GetActorLocation(), 150.f, Leafy);
+			const float Range = bCovered ? (It->GetVelocity().Size2D() > 60.f ? 1500.f : 550.f) : It->bInTree ? 750.f : It->bBush ? (It->GetVelocity().Size2D() > 60.f ? 1000.f : 350.f) : It->bIsCrouched ? 1100.f : 3800.f;
 			if (D > Range || (D > 500.f && (To.GetSafeNormal2D() | Facing.GetSafeNormal2D()) < .35f) || !CanSee(Me, *It)) continue;
 		}
 		if (D < Best) { Best = D; Seen = *It; }

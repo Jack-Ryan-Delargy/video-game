@@ -36,8 +36,11 @@ public:
 	TMap<TWeakObjectPtr<AActor>, float> RecentHits;
 
 	bool IsZoomed() const { return bZoom; }
+	/** 1 just after a dart of ours hit an animal, fading to 0. */
+	float HitMarker() const { return FMath::Clamp(1.f - (GetWorld()->GetTimeSeconds() - LastHit) / .45f, 0.f, 1.f); }
+	UFUNCTION(Client, Unreliable) void ClientHit();
 	static constexpr float ReloadSeconds = 2.6f;
-	static constexpr float DartSpeed = 8500.f;
+	static constexpr float DartSpeed = 15000.f;
 
 protected:
 	virtual void OnFootstep(float Speed) override;
@@ -52,6 +55,7 @@ protected:
 
 	bool bZoom = false;
 	float LastShot = -100.f;
+	float LastHit = -100.f;
 	float Kick = 0.f;
 	float FallBlend = 0.f;
 	UPROPERTY() TObjectPtr<USceneComponent> Rig;
@@ -66,7 +70,10 @@ protected:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Shin[2];
 };
 
-/** A tranquilizer dart in flight. */
+/**
+ * A tranquilizer dart. It flies dead straight from the middle of the shooter's view, so it lands where the crosshair points.
+ * It is as thin as a line against scenery, and is tested against the visible body of a deer.
+ */
 UCLASS()
 class ADart : public AActor
 {
@@ -74,10 +81,9 @@ class ADart : public AActor
 public:
 	ADart();
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 private:
-	UFUNCTION() void OnHit(UPrimitiveComponent* Self, AActor* Other, UPrimitiveComponent* OtherComp, FVector Impulse, const FHitResult& Hit);
-	UPROPERTY() TObjectPtr<class USphereComponent> Ball;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Visual;
-	UPROPERTY() TObjectPtr<class UProjectileMovementComponent> Flight;
+	float Age = 0.f;
 	bool bLanded = false;
 };

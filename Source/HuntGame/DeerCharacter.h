@@ -29,6 +29,8 @@ public:
 	bool IsSlowed() const { return ServerNow() < SlowUntil; }
 
 	virtual void InteractOn() override;
+	/** Does this stretch of a dart's flight touch the body as drawn? Along is how far down the stretch, 0 to 1. */
+	bool DartTouches(const FVector& From, const FVector& To, float& Along) const;
 
 	// ---- Headbutt
 	void Headbutt();
@@ -103,7 +105,6 @@ protected:
 	virtual float SprintSeconds() const override { return 5.f; }
 
 	float CrouchBlend = 0.f, SleepBlend = 0.f, SpeedBlend = 0.f, AirBlend = 0.f, EarTimer = 0.f;
-	UPROPERTY() TObjectPtr<class UBoxComponent> HitBox;
 	UPROPERTY() TObjectPtr<class USpringArmComponent> Arm;
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY() TObjectPtr<USceneComponent> Rig;
