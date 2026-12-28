@@ -22,6 +22,7 @@ void AHuntPlayerController::SetupInputComponent()
 	Super::SetupInputComponent();
 	InputComponent->BindAction("Start", IE_Pressed, this, &AHuntPlayerController::Start);
 	InputComponent->BindAction("SwitchTeam", IE_Pressed, this, &AHuntPlayerController::SwitchTeam);
+	InputComponent->BindAction("SwitchTrick", IE_Pressed, this, &AHuntPlayerController::SwitchTrick);
 	InputComponent->BindAction("ToggleBots", IE_Pressed, this, &AHuntPlayerController::ToggleBots);
 	InputComponent->BindAction("NextMap", IE_Pressed, this, &AHuntPlayerController::NextMap);
 	InputComponent->BindAction("Leave", IE_Pressed, this, &AHuntPlayerController::Leave);
@@ -47,6 +48,16 @@ void AHuntPlayerController::ServerSwitchTeam_Implementation()
 		P->Wish = P->Wish == EHuntTeam::None ? EHuntTeam::Hunters : P->Wish == EHuntTeam::Hunters ? EHuntTeam::Animals : EHuntTeam::None;
 }
 
+void AHuntPlayerController::ServerSwitchTrick_Implementation()
+{
+	AHuntPlayerState* P = GetPlayerState<AHuntPlayerState>();
+	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	if (!P || !GS || GS->Phase == EHuntPhase::Hunt || GS->Phase == EHuntPhase::FinalPush) return;   // before the hunt only
+	P->DeerTrick = P->DeerTrick == ETrick::Bush ? ETrick::Bounce : ETrick::Bush;
+	AAnimalCharacter* Deer = Cast<AAnimalCharacter>(GetPawn());
+	if (Deer && Deer->Kind == EWild::Forest) { Deer->bBush = false; Deer->Trick = P->DeerTrick; }
+}
+
 void AHuntPlayerController::ConfirmLeave()
 {
 	if (bAskLeave) UGameplayStatics::OpenLevel(this, "/Game/Maps/MainMenu");
@@ -68,7 +79,7 @@ void AHuntPlayerController::PlayerTick(float Dt)
 	if (GS && GS->Phase != EHuntPhase::Lobby)
 	{
 		TArray<AActor*> Choices;
-		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State != EAnimalState::Caged && !It->bDecoy) Choices.Add(*It);
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State != EAnimalState::Caged) Choices.Add(*It);
 		if (Choices.Num()) Target = Watching && Choices.Contains(Watching) && WatchIndex == 0 ? Watching.Get() : Choices[(Choices.IndexOfByKey(Watching) + 1) % Choices.Num()];
 		WatchIndex = 0;
 	}
@@ -128,6 +139,15 @@ void AHuntPlayerController::TestDrive(float Dt)
 			if (To.Size2D() < 60.f || D->FindInteractTarget()) { Me->SetSprint(false); if (D->GetVelocity().Size2D() < 100.f) D->InteractOn(); return; }
 		}
 		else if (D->CanClimb()) D->InteractOn();
+		if (D->Gun)   // shoot, then throw
+		{
+			const AHunterCharacter* Foe = nullptr;
+			for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) if (!Foe || It->GetDistanceTo(D) < Foe->GetDistanceTo(D)) Foe = *It;
+			if (Foe) SetControlRotation((Foe->GetActorLocation() + FVector(0, 0, D->Gun == 1 ? Foe->GetDistanceTo(D) * .09f : 0.f) - D->GetActorLocation() - FVector(0, 0, 60)).Rotation());
+			if (Foe && Foe->GetDistanceTo(D) < 1500.f && D->CanUseGun()) { UE_LOG(LogTemp, Log, TEXT("HuntDrive uses gun %d"), D->Gun); D->Headbutt(); }
+			return;
+		}
+		if (FMath::Fmod(Now, 5.f) < Dt) D->Taunt();
 		if (FMath::Fmod(Now, 4.f) < Dt) D->DoTrick();
 		if (FMath::Fmod(Now, 2.3f) < Dt) D->Headbutt();
 		if (D->IsTangled()) D->Jump();

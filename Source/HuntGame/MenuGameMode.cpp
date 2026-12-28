@@ -158,7 +158,7 @@ void AMenuPlayerController::BeginPlay()
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[JoinBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[HelpBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 60, 0)[MapBoard.ToSharedRef()]
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 6"), 12, Tan)];
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 7"), 12, Tan)];
 	GEngine->GameViewport->AddViewportWidgetContent(Menu.ToSharedRef(), 10);
 	const FString Problem = HuntSteam::TakeProblem();
 	static FString Straight;   // -HuntJoin=CODE joins a friend at once

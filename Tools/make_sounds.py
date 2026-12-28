@@ -47,3 +47,23 @@ g = lowpass(.5); save("S_Slap", .45, lambda t: g(noise()) * math.exp(-t * 42) + 
 h = lowpass(.16); save("S_Splat", .5, lambda t: h(noise()) * math.exp(-t * 9) * (1 + math.sin(2 * math.pi * 17 * t)) + .7 * tone(150 - 90 * t, t) * math.exp(-t * 12))
 save("S_Bleat", .75, lambda t: sum(tone(k * (330 - 50 * t), t) / k for k in range(1, 9)) * (.55 + .45 * math.sin(2 * math.pi * 13 * t)) * min(1, t * 14) * min(1, (.75 - t) * 5))
 w1, w2 = lowpass(.05), lowpass(.05); save("S_Wind", 6.0, lambda t: w2(w1(noise())) * (.6 + .4 * math.sin(2.1 * t) * math.sin(5.3 * t + 1)) * min(1, t / 1.6) * min(1, (6 - t) / 2))
+# The taunts. Each is a rude noise of its own.
+def buzz(phase, soft=9): return sum(math.sin(2 * math.pi * phase * k) / k for k in range(1, soft))
+def sweep(f0, f1, t, T): return f0 * t + (f1 - f0) * t * t / (2 * T)
+m1 = lowpass(.22); save("S_TauntDeer", 1.5, lambda t: m1(buzz(sweep(92, 58, t, 1.5) + .35 * math.sin(2 * math.pi * 9 * t) + .1 * math.sin(2 * math.pi * 23 * t)) * (.55 + .45 * math.sin(2 * math.pi * (17 - 5 * t) * t)) + .25 * noise()) * min(1, t * 30) * min(1, (1.5 - t) * 6))
+def fanfare(t):
+    tune = ((0, 392), (.17, 392), (.34, 392), (.51, 523), (.95, 466), (1.12, 523))
+    start, f = [n for n in tune if n[0] <= t][-1]
+    return buzz(f * .5 * (t - start) + .05 * math.sin(2 * math.pi * 7 * t), 12) * min(1, (t - start) * 50) * math.exp(-(t - start) * 1.6)
+m2 = lowpass(.5); save("S_TauntRoo", 1.9, lambda t: m2(fanfare(t)) * min(1, (1.9 - t) * 5))
+m3 = lowpass(.45); save("S_TauntGoat", 1.7, lambda t: m3(buzz(sweep(430, 640, min(t, .5), .5) + (640 * (t - .5) if t > .5 else 0) + .55 * math.sin(2 * math.pi * 8.5 * t), 14) * (.7 + .3 * math.sin(2 * math.pi * 8.5 * t)) + .5 * noise()) * min(1, t * 12) * min(1, (1.7 - t) * 3))
+def giggle(t):
+    k = int(t / .13); u = t - k * .13
+    return math.sin(2 * math.pi * ((1500 - 70 * k) * u + 2600 * u * u)) * math.sin(math.pi * u / .13) ** .7
+save("S_TauntOtter", 1.56, lambda t: giggle(t) + .3 * giggle(t) ** 2)
+def hoot(t):
+    calls = ((0, .2, 330, 470), (.27, .2, 330, 470), (.54, .2, 340, 500), (.84, .15, 700, 980), (1.02, .15, 700, 1020), (1.2, .15, 720, 1080), (1.38, .24, 760, 1200))
+    for start, long, a, b in calls:
+        if start <= t < start + long: return buzz(sweep(a, b, t - start, long), 5) * math.sin(math.pi * (t - start) / long) ** .6
+    return 0
+save("S_TauntMonkey", 1.65, hoot)

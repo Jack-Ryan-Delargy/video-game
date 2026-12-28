@@ -13,7 +13,7 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
-	virtual float SpeedFor(bool bSprint, bool bSneak) const override { return (bSneak ? 190.f : bSprint ? 690.f : 440.f) * Wading(); }
+	virtual float SpeedFor(bool bSprint, bool bSneak) const override { return (bSneak ? 190.f : bSprint ? 690.f : 440.f) * Wading() * (IsWoozy() ? .55f : 1.f); }
 	/** Deep water slows people down a lot. */
 	float Wading() const;
 	virtual void Landed(const FHitResult& Hit) override;
@@ -28,6 +28,10 @@ public:
 	float ReloadFraction() const;
 	void PlaceTrap();
 	bool PickUp(EHuntItem Item);
+	/** Hit by an animal's dart: the world swims and the legs will not behave. */
+	bool IsWoozy() const { return ServerNow() < WoozyUntil; }
+	UPROPERTY(Replicated) float WoozyUntil = 0.f;
+	static constexpr float WoozySeconds = 6.f;
 	bool IsDazed() const { return ServerNow() < DazedUntil; }
 	/** Server: shoved by a deer. Restarts the reload on every PC. */
 	UFUNCTION(NetMulticast, Reliable) void MulticastShoved();
@@ -49,6 +53,8 @@ public:
 	/** 1 just after a dart of ours hit an animal, fading to 0. */
 	float HitMarker() const { return FMath::Clamp(1.f - (GetWorld()->GetTimeSeconds() - LastHit) / .45f, 0.f, 1.f); }
 	UFUNCTION(Client, Unreliable) void ClientHit();
+	/** Does this stretch of a flight touch the hunter? Along is how far down the stretch, 0 to 1. */
+	bool DartTouches(const FVector& From, const FVector& To, float& Along) const;
 	static constexpr float ReloadSeconds = 2.6f;
 	static constexpr float DartSpeed = 15000.f;
 
@@ -67,7 +73,7 @@ protected:
 	float LastShot = -100.f;
 	float LastHit = -100.f;
 	float Kick = 0.f;
-	float FallBlend = 0.f;
+	float FallBlend = 0.f, WoozyBlend = 0.f;
 	UPROPERTY() TObjectPtr<USceneComponent> Rig;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Stars;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Mess;
@@ -93,8 +99,14 @@ public:
 	ADart();
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+	/** Fired by an animal: slower, bounces off everything, and hits whoever is in the way. */
+	UPROPERTY(Replicated) bool bWild = false;
+	static constexpr int32 MaxBounces = 4;
 private:
+	void Struck(AHuntCharacter* Who);
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Visual;
+	int32 Bounces = 0;
 	float Age = 0.f;
 	bool bLanded = false;
 };

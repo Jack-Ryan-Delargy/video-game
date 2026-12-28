@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerState.h"
+#include "AnimalCharacter.h"
 #include "HuntState.generated.h"
 
 UENUM()
@@ -21,6 +22,8 @@ public:
 
 	UPROPERTY(Replicated) EHuntTeam Team = EHuntTeam::None;
 	UPROPERTY(Replicated) EHuntTeam Wish = EHuntTeam::None;
+	/** What Q does when this player is a deer: the bush or the bounce. */
+	UPROPERTY(Replicated) ETrick DeerTrick = ETrick::Bush;
 	UPROPERTY(Replicated) int32 Points = 0;
 	UPROPERTY(Replicated) int32 Catches = 0;
 	UPROPERTY(Replicated) int32 Rescues = 0;

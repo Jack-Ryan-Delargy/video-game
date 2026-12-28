@@ -1,0 +1,54 @@
+HOW TO PLAY TOGETHER
+====================
+
+WHAT YOU NEED
+- A Windows 10 or 11 PC. A gaming PC or gaming laptop runs it best.
+- Steam (free). Open it and sign in BEFORE you start the game.
+- This same download. Everyone needs the exact same version.
+
+START THE GAME
+1. Right-click the zip file you downloaded and choose "Extract All".
+   Do not run the game from inside the zip.
+2. Open Steam and sign in.
+3. Open the extracted folder and run HuntGame.exe.
+4. Windows may say it "protected your PC", because this is a homemade game
+   without a paid certificate. Click "More info", then "Run anyway".
+5. If it offers to install Microsoft files, say yes. That happens once.
+6. If Windows Firewall asks, click "Allow".
+Steam will show you as playing "Spacewar". That is normal: it is the free
+test name Steam gives to games that are not in the store yet.
+
+HOST (one person)
+1. Click "Host a game for friends" and pick a map.
+2. Your code, like ABCD-2345, shows in the lobby. Send it to your friends.
+3. Press Enter when everyone is in.
+
+FRIENDS
+1. Click "Join a friend".
+2. Steam friends who are hosting show up by themselves: click their name.
+   Or type the code from the host and click Join.
+3. Joining can take up to half a minute.
+
+IN THE LOBBY
+T      choose hunters or animals
+M      next map (host)
+R      pick your deer trick: bush costume or mega bounce (forest)
+B      computer players on or off (host)
+Enter  start the round (host)
+
+ANIMALS
+Space  leap                 Click  shove a hunter
+Q      your silly trick     G      taunt (everyone nearby hears it)
+E      climb a tree, or pick the lock of a cage
+Knock a lone hunter down and they drop their dart gun. Run over it to steal
+it: you get one wild shot, and the next click throws it at them.
+
+HUNTERS
+Click  fire a dart          Right click  scope
+Q      lay a net trap       E      hold to catch a sleeping animal
+
+IF IT DOES NOT WORK
+- "Steam is not open": close the game, start Steam, open the game again.
+- Joining fails: check the code, check that everyone has the same version,
+  then have both people restart Steam and the game.
+- Two people cannot use the same Steam account.

@@ -710,6 +710,23 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 		}
 		M.Melt(16.f, 1.35f);
 	}
+	else if (N == TEXT("DeerVest"))   // the back of a deer pushed into a hunter's vest
+	{
+		M.SoftTube(FVector(20, 0, 3), FVector(52, 0, 8), 34, 27, Orange);
+		M.SoftTube(FVector(-14, 0, 1), FVector(20, 0, 3), 30, 34, Orange);
+		M.SoftBall(FVector(-24, 0, 1), FVector(5, 60, 60), Olive); M.AsPaint();
+		M.SoftBall(FVector(20, 0, 3), FVector(4, 60, 60), FColor(240, 226, 120)); M.AsPaint();
+		M.Melt(6.f, .9f);
+	}
+	else if (N == TEXT("DeerHat"))   // with a false moustache
+	{
+		const FColor Hat(112, 84, 54), Hair(74, 42, 24);
+		M.SoftBall(FVector(4, 0, 22), FVector(25, 23, 2.4f), FLowPoly::Shade(Hat, -.1f));
+		M.SoftBall(FVector(4, 0, 27), FVector(14, 13, 14), Hat);
+		M.SoftBall(FVector(4, 0, 26), FVector(40, 40, 2.4f), Orange); M.AsPaint();
+		M.Melt(3.f, 1.1f);
+		for (int32 S = -1; S <= 1; S += 2) M.Blob(FVector(43, S * 6.5f, -6), FVector(3.2f, 8, 3.4f), Hair, 0.f, 0, FRotator(0, 0, S * -18));
+	}
 	else if (N == TEXT("DeerNeck"))
 	{
 		M.SoftTube(FVector(-8, 0, -14), FVector(30, 0, 50), 20, 11, Fur);

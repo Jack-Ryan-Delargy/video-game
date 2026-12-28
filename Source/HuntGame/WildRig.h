@@ -33,6 +33,8 @@ struct FGait
 {
 	float Time = 0, Stride = 0, Walk = 0, Run = 0, Air = 0, Rise = 0;   // Rise is the speed upwards
 	float Low = 0, Sleep = 0, Shove = 0, Trick = 0, Tree = 0, Swing = 0, Swim = 0;
+	float Upright = 0;       // a deer on its back legs, in its hunter costume
+	float Dance = 0;         // the taunt
 	bool bHolding = false;   // the otter has its fish ready
 };
 
@@ -45,6 +47,8 @@ namespace WildRig
 	const TArray<FBone>& Bones(EWild Kind);
 	/** Places every part, each relative to its parent. */
 	void Pose(EWild Kind, const FGait& G, TArray<FTransform>& Out);
+	/** What the taunt does to the whole body: a spin, a hop, a roll onto the back. */
+	FTransform Dance(EWild Kind, const FGait& G);
 	/** What a dart must touch: a thick line in the space of one part. */
 	struct FTarget { int32 Bone; FVector A, B; float Radius; };
 	const TArray<FTarget>& Targets(EWild Kind);

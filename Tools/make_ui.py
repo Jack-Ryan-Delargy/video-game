@@ -158,7 +158,7 @@ i.box(12, 66, 92, 84, 8); i.dot(41, 56, 5, on=0).dot(61, 56, 5, on=0); icons["bu
 i = Icon()
 for k in range(4): i.line((28, 88 - k * 15), (72, 80 - k * 15), w=6).line((72, 80 - k * 15), (28, 73 - k * 15), w=6)
 i.poly((50, 2), (70, 24), (57, 24), (57, 32), (43, 32), (43, 24), (30, 24)); icons["bounce"] = i
-i = deer(Icon(), 26, 6, .74); g = np.asarray(grow(i.m, 14)); b = deer(Icon(), -4, 22, .74); back = np.asarray(b.m).copy(); back[g > 127] = 0; i.m = Image.fromarray(np.maximum(np.asarray(i.m), back)); icons["decoy"] = i
+i = Icon(); i.poly((14, 38), (34, 38), (66, 14), (66, 86), (34, 62), (14, 62)); i.line((78, 34), (92, 24), w=8).line((80, 50), (97, 50), w=8).line((78, 66), (92, 76), w=8); icons["taunt"] = i
 i = Icon(); i.arc(50, 36, 22, 180, 360, 9); i.line((32, 36), (32, 50), w=9).line((68, 36), (68, 50), w=9).box(18, 46, 82, 92, 8).dot(50, 64, 7, on=0).box(47, 66, 53, 80, 2, on=0); icons["lock"] = i
 i = Icon(); i.box(43, 60, 57, 96, 3)
 for x, y, r in ((50, 26, 22), (28, 46, 20), (72, 46, 20), (50, 50, 22)): i.dot(x, y, r)
@@ -217,7 +217,7 @@ i = Icon(); i.poly((8, 22), (34, 12), (34, 78), (8, 88)).poly((38, 12), (62, 22)
 i = Icon(); i.line((10, 30), (36, 30), (62, 70), (80, 70), w=9).line((10, 70), (36, 70), (62, 30), (80, 30), w=9).poly((76, 14), (98, 30), (76, 46)).poly((76, 54), (98, 70), (76, 86)); icons["shuffle"] = i
 i = Icon(); i.arc(50, 4, 60, 30, 150, 8).poly((92, 14), (98, 44), (74, 36)); icons["swing"] = i
 i = Icon(); i.line((50, 8), (50, 60), w=12).poly((24, 54), (76, 54), (50, 94)); icons["drop"] = i
-ORDER = ["deer", "hunter", "clock", "dart", "net", "bush", "bounce", "decoy", "lock", "tree", "star", "bolt", "paw", "eye", "aim", "friends",
+ORDER = ["deer", "hunter", "clock", "dart", "net", "bush", "bounce", "taunt", "lock", "tree", "star", "bolt", "paw", "eye", "aim", "friends",
          "kangaroo", "goat", "otter", "monkey", "kick", "ram", "fish", "poop", "map", "shuffle", "swing", "drop"]
 sheet = Image.new("RGBA", (1024, 256 * math.ceil(len(ORDER) / 4)))   # IconRows in LowPoly.h is the number of rows
 for n, name in enumerate(ORDER):

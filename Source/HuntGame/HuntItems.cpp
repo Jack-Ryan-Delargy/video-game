@@ -23,6 +23,15 @@ void ADroppedItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ADroppedItem, Item);
+	DOREPLIFETIME(ADroppedItem, bCanSteal);
+}
+
+ADroppedItem* ADroppedItem::Drop(UWorld* World, FVector P, EHuntItem Item, bool bCanSteal)
+{
+	const float Limit = AWildWorld::PlayHalfSize - 300.f;
+	ADroppedItem* D = World->SpawnActor<ADroppedItem>(AWildWorld::Surface(FMath::Clamp(P.X, -Limit, Limit), FMath::Clamp(P.Y, -Limit, Limit)), FRotator::ZeroRotator);
+	if (D) { D->Item = Item; D->bCanSteal = bCanSteal; }
+	return D;
 }
 
 void ADroppedItem::Tick(float Dt)
@@ -40,6 +49,65 @@ void ADroppedItem::Tick(float Dt)
 			Destroy();
 			return;
 		}
+	if (Item == EHuntItem::Rifle && bCanSteal)
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
+			if (FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 130.f && It->StealGun())
+			{
+				Destroy();
+				return;
+			}
+}
+
+AThrownGun::AThrownGun()
+{
+	bReplicates = true;   // each PC then flies its own copy, like a dart
+	bAlwaysRelevant = true;
+	PrimaryActorTick.bCanEverTick = true;
+	InitialLifeSpan = 12.f;
+	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
+	Visual = CreateDefaultSubobject<UStaticMeshComponent>("Visual");
+	Visual->SetupAttachment(RootComponent);
+	Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+void AThrownGun::BeginPlay()
+{
+	Super::BeginPlay();
+	Velocity = GetActorForwardVector() * ThrowSpeed + FVector(0, 0, 190);
+	if (UHuntArt* Art = UHuntArt::Get(this)) Visual->SetStaticMesh(Art->Mesh("Rifle"));
+}
+
+void AThrownGun::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	if (bLanded) return;
+	const FVector From = GetActorLocation();
+	Velocity.Z -= Fall * Dt;
+	FVector To = From + Velocity * Dt;
+	Visual->AddLocalRotation(FRotator(-1000.f * Dt, 0, 0));   // end over end
+	AHunterCharacter* Struck = nullptr;
+	for (TActorIterator<AHunterCharacter> It(GetWorld()); It && !Struck; ++It)
+	{
+		const FVector Middle = It->GetActorLocation();
+		FVector A, B;
+		FMath::SegmentDistToSegmentSafe(From, To, Middle - FVector(0, 0, 50), Middle + FVector(0, 0, 65), A, B);
+		if (FVector::Dist(A, B) < 75.f) { Struck = *It; To = A; }
+	}
+	FHitResult Wall;
+	const bool bWall = !Struck && GetWorld()->LineTraceSingleByObjectType(Wall, From, To, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(NAME_None, false, this));
+	if (bWall) To = Wall.ImpactPoint;
+	SetActorLocation(To);
+	const bool bLost = GetGameTimeSinceCreation() > 6.f;
+	if (!Struck && !bWall && !bLost) return;
+	bLanded = true;
+	SetActorHiddenInGame(true);
+	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Clang", To, .8f, 3500.f, .8f);
+	if (!HasAuthority()) return;
+	SetLifeSpan(.3f);
+	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
+	AAnimalCharacter* Who = Cast<AAnimalCharacter>(GetInstigator());
+	if (Struck && Who && GM) GM->Clonk(Who, Struck);
+	ADroppedItem::Drop(GetWorld(), To, EHuntItem::Rifle, false);
 }
 
 APoop::APoop()

@@ -106,6 +106,22 @@ static void PoseHoofed(const FGait& G, TArray<FTransform>& Out, float Sink, floa
 	Turn(1, -Rock * .7f - G.Run * 24.f - G.Low * 48.f - G.Sleep * 50.f - Butt * 75.f, Look);
 	Turn(2, G.Run * 18.f + G.Low * 44.f + FMath::Sin(G.Time * 1.3f) * 3.f, Look);
 	Turn(3, G.Run * -55.f + FMath::Sin(G.Time * 9.f) * 6.f * (1.f - G.Run));
+	if (G.Upright > .001f)
+	{
+		// Standing like a person: the back legs carry everything, the front ones wave about for balance.
+		const float U = G.Upright, Sway = FMath::Sin(G.Time * 3.1f) * 7.f, Lean = 74.f + Sway * .4f;
+		Out[0].SetTranslation(FMath::Lerp(Out[0].GetTranslation(), FVector(0, 0, 93.f + Sink) + FVector(0, 0, FMath::Abs(FMath::Sin(G.Stride)) * 5.f * G.Walk), U));
+		Out[0].SetRotation(FQuat::Slerp(Out[0].GetRotation(), FRotator(Lean, 0, Sway).Quaternion(), U));
+		for (int32 i = 0; i < 4; ++i)
+		{
+			const bool bFront = i < 2;
+			const float Step = FMath::Sin(G.Stride + (i % 2 ? PI : 0.f)) * 26.f * G.Walk;
+			Turn(4 + i, FMath::Lerp(Out[4 + i].Rotator().Pitch, bFront ? -28.f + FMath::Sin(G.Time * 9.f + i * 2.4f) * 26.f : -Lean + Step, U));
+			Turn(8 + i, FMath::Lerp(Out[8 + i].Rotator().Pitch, bFront ? 24.f : -FMath::Max(0.f, FMath::Cos(G.Stride + (i % 2 ? PI : 0.f))) * 34.f * G.Walk, U));
+		}
+		Turn(1, FMath::Lerp(Out[1].Rotator().Pitch, -30.f, U), Look * (1.f - U));
+		Turn(2, FMath::Lerp(Out[2].Rotator().Pitch, -38.f, U), Look);
+	}
 }
 
 static void PoseRoo(const FGait& G, TArray<FTransform>& Out)
@@ -198,6 +214,50 @@ static void PoseMonkey(const FGait& G, TArray<FTransform>& Out)
 	}
 }
 
+/** The taunts: each animal has its own ridiculous dance. */
+static void DanceMoves(EWild Kind, const FGait& G, TArray<FTransform>& Out)
+{
+	const float D = G.Dance, T = G.Time;
+	auto Add = [&](int32 Bone, float Pitch, float Yaw = 0.f, float Roll = 0.f) { Out[Bone].SetRotation(Out[Bone].GetRotation() * FRotator(Pitch * D, Yaw * D, Roll * D).Quaternion()); };
+	const float Beat = FMath::Sin(T * 21.f), Slow = FMath::Sin(T * 10.5f);
+	switch (Kind)
+	{
+	case EWild::Forest:   // sticks its rump up and shakes it
+		Out[0].AddToTranslation(FVector(0, 0, -4.f + Beat * 5.f) * D);
+		Add(0, -16.f + Beat * 7.f, Slow * 12.f, Beat * 10.f);
+		for (int32 i = 0; i < 2; ++i) { Add(4 + i, 50.f); Add(8 + i, -66.f); Add(6 + i, 16.f - Beat * 7.f); }
+		Add(1, 20.f, Slow * 25.f); Add(3, 60.f, Beat * 60.f);
+		break;
+	case EWild::Savanna:   // shadow boxing while it hops in circles
+		Add(1, Slow * 14.f, Slow * 20.f);
+		for (int32 i = 0; i < 2; ++i) Add(4 + i, 45.f + (i ? Beat : -Beat) * 50.f);
+		break;
+	case EWild::Mountain:   // headbanging
+		Add(1, -30.f + Slow * 48.f); Add(2, Slow * 25.f); Add(0, Slow * -5.f);
+		break;
+	case EWild::Swamp:   // on its back, paddling at the sky
+		Add(2, 10.f, Beat * 20.f); Add(3, 0.f, Slow * 40.f);
+		for (int32 i = 0; i < 4; ++i) Add(4 + i, FMath::Sin(T * 17.f + i * 1.7f) * 60.f);
+		break;
+	case EWild::Jungle:   // bends over and drums on its own behind
+		Add(0, -58.f, Slow * 10.f, Beat * 6.f); Add(1, 58.f, Slow * 30.f); Add(2, 60.f, Beat * 30.f);
+		for (int32 i = 0; i < 2; ++i) { Add(4 + i, -62.f + (i ? Beat : -Beat) * 34.f); Add(6 + i, 40.f); Add(8 + i, 52.f); }
+		break;
+	}
+}
+
+FTransform WildRig::Dance(EWild Kind, const FGait& G)
+{
+	const float D = G.Dance, Hop = FMath::Abs(FMath::Sin(G.Time * 8.f));
+	switch (Kind)
+	{
+	case EWild::Savanna: return FTransform(FRotator(0, G.Time * 420.f * (D > .02f), 0), FVector(0, 0, Hop * 38.f * D));
+	case EWild::Swamp: return FTransform((FRotator(0, G.Time * 520.f * (D > .02f), 0).Quaternion() * FRotator(0, 0, 180.f * D).Quaternion()), FVector(0, 0, 52.f * D));
+	case EWild::Jungle: return FTransform(FRotator(0, 0, 0), FVector(0, 0, Hop * 14.f * D));
+	default: return FTransform::Identity;
+	}
+}
+
 void WildRig::Pose(EWild Kind, const FGait& G, TArray<FTransform>& Out)
 {
 	const TArray<FBone>& B = Bones(Kind);
@@ -211,4 +271,5 @@ void WildRig::Pose(EWild Kind, const FGait& G, TArray<FTransform>& Out)
 	case EWild::Swamp: PoseOtter(G, Out); break;
 	case EWild::Jungle: PoseMonkey(G, Out); break;
 	}
+	if (G.Dance > .001f) DanceMoves(Kind, G, Out);
 }

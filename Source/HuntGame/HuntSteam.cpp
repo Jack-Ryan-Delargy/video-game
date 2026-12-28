@@ -11,7 +11,7 @@
 
 static const char* HostKey = "huntgame_host";
 static const TCHAR* Letters = TEXT("23456789ABCDEFGHJKLMNPQRSTUVWXYZ");   // without 0, 1, I and O, which look alike
-static FString Problem;
+static FString Trouble;
 
 /** A small sum over the account number, to catch typing mistakes. */
 static uint64 Check(uint32 Account) { uint32 H = Account * 2654435761u; H ^= H >> 15; return (H * 31u >> 11) & 0xFF; }
@@ -104,17 +104,17 @@ void HuntSteam::WatchForProblems()
 		switch (Type)
 		{
 		case ENetworkFailure::OutdatedClient:
-		case ENetworkFailure::OutdatedServer: Problem = TEXT("You and the host have different versions of the game. Everyone needs the same download."); break;
-		case ENetworkFailure::ConnectionLost: Problem = TEXT("The host closed the game, or the connection dropped."); break;
-		case ENetworkFailure::PendingConnectionFailure: Problem = Why.Contains(TEXT("full")) ? TEXT("That game is full.") : TEXT("Could not reach the host. Is their game open and in the lobby?"); break;
-		default: Problem = TEXT("Could not reach the host. Check the code, and that their game is open."); break;
+		case ENetworkFailure::OutdatedServer: Trouble = TEXT("You and the host have different versions of the game. Everyone needs the same download."); break;
+		case ENetworkFailure::ConnectionLost: Trouble = TEXT("The host closed the game, or the connection dropped."); break;
+		case ENetworkFailure::PendingConnectionFailure: Trouble = Why.Contains(TEXT("full")) ? TEXT("That game is full.") : TEXT("Could not reach the host. Is their game open and in the lobby?"); break;
+		default: Trouble = TEXT("Could not reach the host. Check the code, and that their game is open."); break;
 		}
 	});
 	GEngine->OnTravelFailure().AddLambda([](UWorld*, ETravelFailure::Type Type, const FString& Why)
 	{
 		UE_LOG(LogHunt, Warning, TEXT("Travel problem %s: %s"), ETravelFailure::ToString(Type), *Why);
-		if (Problem.IsEmpty()) Problem = TEXT("Could not join that game.");
+		if (Trouble.IsEmpty()) Trouble = TEXT("Could not join that game.");
 	});
 }
 
-FString HuntSteam::TakeProblem() { FString P = MoveTemp(Problem); Problem.Reset(); return P; }
+FString HuntSteam::TakeProblem() { FString P = MoveTemp(Trouble); Trouble.Reset(); return P; }

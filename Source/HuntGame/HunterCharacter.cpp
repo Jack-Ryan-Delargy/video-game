@@ -130,6 +130,7 @@ void AHunterCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AHunterCharacter, DazedUntil);
 	DOREPLIFETIME(AHunterCharacter, SpinUntil);
 	DOREPLIFETIME(AHunterCharacter, SplatUntil);
+	DOREPLIFETIME(AHunterCharacter, WoozyUntil);
 }
 
 void AHunterCharacter::MulticastShoved_Implementation()
@@ -199,16 +200,18 @@ void AHunterCharacter::Tick(float Dt)
 	Stride += Speed * Dt / 46.f;
 	const float Swing = FMath::Clamp(Speed / 440.f, 0.f, 1.3f) * 30.f, Bend = bIsCrouched ? 1.f : 0.f;
 	Kick = FMath::FInterpTo(Kick, 0.f, Dt, 7.f);
+	WoozyBlend = FMath::FInterpTo(WoozyBlend, IsWoozy() ? 1.f : 0.f, Dt, 3.f);
+	const float Clock = GetWorld()->GetTimeSeconds(), Reel = WoozyBlend * FMath::Sin(Clock * 2.6f);
 	const bool bDazed = IsDazed();
 	FallBlend = FMath::FInterpTo(FallBlend, bDazed ? 1.f : 0.f, Dt, bDazed ? 9.f : 4.f);
-	Rig->SetRelativeLocationAndRotation(FVector(-60.f, 0, 22.f) * FallBlend, FRotator(86.f * FallBlend, 0, 0));
+	Rig->SetRelativeLocationAndRotation(FVector(-60.f, 0, 22.f) * FallBlend, FRotator(86.f * FallBlend, 0, Reel * 14.f));
 	Stars->SetVisibility(bDazed);
 	Stars->SetRelativeRotation(FRotator(0, GetWorld()->GetTimeSeconds() * 220.f, 0));
 	HeldRifle->SetVisibility(bArmed);
 	for (int32 i = 0; i < 2; ++i)
 	{
 		const float S = FMath::Sin(Stride + i * PI);
-		Thigh[i]->SetRelativeRotation(FRotator(S * Swing + Bend * 62.f, 0, 0));
+		Thigh[i]->SetRelativeRotation(FRotator(S * Swing + Bend * 62.f, 0, WoozyBlend * FMath::Sin(Clock * 7.f + i * 2.f) * 16.f));
 		Shin[i]->SetRelativeRotation(FRotator(-FMath::Max(0.f, FMath::Cos(Stride + i * PI)) * Swing * 1.5f - Bend * 105.f, 0, 0));
 		Thigh[i]->SetRelativeLocation(FVector(0, i ? 11 : -11, 88 - Bend * 34.f));
 	}
@@ -220,16 +223,27 @@ void AHunterCharacter::Tick(float Dt)
 
 	if (IsLocallyControlled())
 	{
-		const float Fov = FMath::FInterpTo(Camera->FieldOfView, bZoom ? 28.f : 95.f, Dt, 12.f);
+		const float Fov = FMath::FInterpTo(Camera->FieldOfView, (bZoom ? 28.f : 95.f) + WoozyBlend * FMath::Sin(Clock * 3.7f) * (bZoom ? 4.f : 13.f), Dt, 12.f);
 		Camera->SetFieldOfView(Fov);
 		LookScale = Fov / 95.f;
+		if (WoozyBlend > .02f) { AddControllerYawInput(FMath::Sin(Clock * 1.7f) * WoozyBlend * 16.f * Dt); AddControllerPitchInput(FMath::Sin(Clock * 2.3f) * WoozyBlend * 7.f * Dt); }
 		Camera->SetRelativeLocation(FVector(6, 0, FMath::FInterpTo(Camera->GetRelativeLocation().Z, BaseEyeHeight, Dt, 14.f) - FallBlend * 22.f));
-		if (Controller) Controller->SetControlRotation(FRotator(Controller->GetControlRotation().Pitch, Controller->GetControlRotation().Yaw, FallBlend * 38.f));
+		if (Controller) Controller->SetControlRotation(FRotator(Controller->GetControlRotation().Pitch, Controller->GetControlRotation().Yaw, FallBlend * 38.f + Reel * 19.f));
 		const float Lower = (1.f - ReloadFraction()) * 9.f;   // the rifle dips while reloading
 		ViewRifle->SetRelativeLocation(FVector(30 - Kick * 9.f, 13 + FMath::Cos(Stride) * Swing * .03f, -15 - Lower + FMath::Abs(FMath::Sin(Stride)) * Swing * .04f));
 		ViewRifle->SetRelativeRotation(FRotator(Kick * 7.f - Lower * 1.5f, 0, 0));
 		ViewRifle->SetVisibility(!bZoom && bArmed);
 	}
+}
+
+bool AHunterCharacter::DartTouches(const FVector& From, const FVector& To, float& Along) const
+{
+	const FVector Middle = GetActorLocation();
+	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 24.f;
+	FVector A, B;
+	FMath::SegmentDistToSegmentSafe(From, To, Middle - FVector(0, 0, Half), Middle + FVector(0, 0, Half), A, B);
+	Along = FVector::Dist(From, A) / FMath::Max(1.f, FVector::Dist(From, To));
+	return FVector::Dist(A, B) < 34.f;
 }
 
 // ---- Dart -------------------------------------------------------------------
@@ -244,6 +258,23 @@ ADart::ADart()
 	Visual->SetupAttachment(RootComponent);
 	Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Visual->SetCastShadow(false);
+}
+
+void ADart::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ADart, bWild);
+}
+
+/** Host: a dart hit somebody. */
+void ADart::Struck(AHuntCharacter* Who)
+{
+	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
+	AHuntCharacter* Shooter = Cast<AHuntCharacter>(GetInstigator());
+	if (!GM || !Shooter) return;
+	if (AHunterCharacter* Hunter = Cast<AHunterCharacter>(Who)) GM->Drug(Shooter, Hunter);
+	else GM->DartHit(Shooter, CastChecked<AAnimalCharacter>(Who));
+	if (AHunterCharacter* H = Cast<AHunterCharacter>(Shooter)) H->ClientHit();
 }
 
 void ADart::BeginPlay()
@@ -261,17 +292,23 @@ void ADart::Tick(float Dt)
 	Visual->SetVisibility(Age > .05f || bLanded);   // or it would fill the scope
 	if (bLanded) return;
 	const FVector From = GetActorLocation();
-	FVector To = From + GetActorForwardVector() * AHunterCharacter::DartSpeed * Dt;
+	FVector To = From + GetActorForwardVector() * (bWild ? 6500.f : AHunterCharacter::DartSpeed) * Dt;
 	FHitResult Wall;
 	const bool bWall = GetWorld()->LineTraceSingleByObjectType(Wall, From, To, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(NAME_None, false, this));
 	if (bWall) To = Wall.ImpactPoint;
 
-	AAnimalCharacter* Struck = nullptr;
+	AHuntCharacter* Body = nullptr;
 	float First = 2.f;
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 	{
 		float Along;
-		if (It->State != EAnimalState::Caged && It->DartTouches(From, To, Along) && Along < First) { First = Along; Struck = *It; }
+		if (bWild && !Bounces && *It == GetInstigator()) continue;   // after a bounce it can hit whoever fired it
+		if (It->State != EAnimalState::Caged && It->DartTouches(From, To, Along) && Along < First) { First = Along; Body = *It; }
+	}
+	if (bWild) for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It)
+	{
+		float Along;
+		if (It->DartTouches(From, To, Along) && Along < First) { First = Along; Body = *It; }
 	}
 	AWildWorld* World = AWildWorld::Get(this);
 	float Wild = 2.f;
@@ -283,17 +320,22 @@ void ADart::Tick(float Dt)
 		if (!HasAuthority()) return;
 		SetLifeSpan(.05f);
 		AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
-		const AHunterCharacter* Oops = Cast<AHunterCharacter>(GetInstigator());
+		const AHuntCharacter* Oops = Cast<AHuntCharacter>(GetInstigator());
 		GS->WildDown(Beast, GS->GetServerWorldTimeSeconds() + 18.f);
 		if (Oops) GS->Announce(Oops->PlayerLabel() + TEXT(" shot a wild kangaroo!"), "S_Boing");
 		return;
 	}
-	bLanded = Struck || bWall;
-	SetActorLocation(Struck ? FMath::Lerp(From, To, First) : To);
+	if (bWild && bWall && !Body && Bounces < MaxBounces)
+	{
+		++Bounces;
+		const FVector Way = FMath::GetReflectionVector(GetActorForwardVector(), Wall.ImpactNormal);
+		SetActorLocationAndRotation(Wall.ImpactPoint + Wall.ImpactNormal * 2.f, Way.Rotation());
+		if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Tick", Wall.ImpactPoint, 1.f, 3500.f, 1.5f);
+		return;
+	}
+	bLanded = Body || bWall;
+	SetActorLocation(Body ? FMath::Lerp(From, To, First) : To);
 	if (!bLanded || !HasAuthority()) return;
-	SetLifeSpan(Struck ? .05f : 2.5f);
-	AHunterCharacter* Shooter = Cast<AHunterCharacter>(GetInstigator());
-	if (!Struck || !Shooter) return;
-	Shooter->ClientHit();
-	if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->DartHit(Shooter, Struck);
+	SetLifeSpan(Body ? .05f : 2.5f);
+	if (Body) Struck(Body);
 }

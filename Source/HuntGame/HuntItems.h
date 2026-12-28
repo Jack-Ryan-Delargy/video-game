@@ -16,6 +16,9 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 	UPROPERTY(Replicated) EHuntItem Item = EHuntItem::Rifle;
+	/** Animals can steal a dart gun, but not one that an animal has already used up. */
+	UPROPERTY(Replicated) bool bCanSteal = true;
+	static ADroppedItem* Drop(UWorld* World, FVector Where, EHuntItem Item, bool bCanSteal);
 private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Visual;
 };
@@ -30,6 +33,22 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	static constexpr float ThrowSpeed = 2300.f, Drop = 900.f;
+private:
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Visual;
+	FVector Velocity;
+	bool bLanded = false;
+};
+
+/** An empty dart gun, thrown at a hunter by an animal that has no idea what else to do with it. */
+UCLASS()
+class AThrownGun : public AActor
+{
+	GENERATED_BODY()
+public:
+	AThrownGun();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	static constexpr float ThrowSpeed = 2500.f, Fall = 1100.f;
 private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Visual;
 	FVector Velocity;

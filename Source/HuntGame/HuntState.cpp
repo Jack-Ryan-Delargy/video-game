@@ -11,6 +11,7 @@ void AHuntPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AHuntPlayerState, Team);
 	DOREPLIFETIME(AHuntPlayerState, Wish);
+	DOREPLIFETIME(AHuntPlayerState, DeerTrick);
 	DOREPLIFETIME(AHuntPlayerState, Points);
 	DOREPLIFETIME(AHuntPlayerState, Catches);
 	DOREPLIFETIME(AHuntPlayerState, Rescues);

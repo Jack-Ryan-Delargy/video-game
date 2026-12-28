@@ -6,9 +6,9 @@
 UENUM()
 enum class EAnimalState : uint8 { Free, Asleep, Caged };
 
-/** What Q does. A deer gets one of the first three at random every round, every other animal has its own. */
+/** What Q does. A deer has one of the first two, which its player picks; every other animal has its own. */
 UENUM()
-enum class ETrick : uint8 { Bush, Bounce, Decoy, DropKick, Ram, Fish, Poop };
+enum class ETrick : uint8 { Bush, Bounce, DropKick, Ram, Fish, Poop };
 
 /** The ways an animal can hit a hunter. */
 enum class EHit : uint8 { Shove, Above, DropKick, Ram, Fish };
@@ -31,7 +31,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual float SpeedFor(bool bSprint, bool bSneak) const override;
-	virtual float LeapBoost() const override { return IsSlowed() || bBush ? 0.f : Species().Leap; }
+	virtual float LeapBoost() const override { return IsSlowed() || bBush || IsDressed() ? 0.f : Species().Leap; }
 	virtual bool IsFrozen() const override { return State != EAnimalState::Free || bInTree || IsTangled() || Super::IsFrozen(); }
 	virtual void Jump() override;
 	/** Awake, not tangled, and the round is on. Also true up in a tree. */
@@ -51,7 +51,7 @@ public:
 	// ---- Quick shove (the deer's headbutt)
 	void Headbutt();
 	float ButtFraction() const { return FMath::Clamp(1.f - (NextButt - GetWorld()->GetTimeSeconds()) / 1.6f, 0.f, 1.f); }
-	bool CanHeadbutt() const { return !IsFrozen() && !bDecoy && GetWorld()->GetTimeSeconds() > NextButt; }
+	bool CanHeadbutt() const { return !IsFrozen() && !IsDressed() && !Gun && GetWorld()->GetTimeSeconds() > NextButt; }
 
 	// ---- Trees
 	/** True if there is a tree here to climb. */
@@ -80,12 +80,31 @@ public:
 	// ---- Silly tricks
 	void DoTrick();
 	float TrickFraction() const { return FMath::Clamp(1.f - (TrickReady - ServerNow()) / TrickSeconds(), 0.f, 1.f); }
-	float TrickSeconds() const { static const float All[] = {16, 16, 16, 11, 9, 8, 5}; return All[int32(Trick)]; }
+	float TrickSeconds() const { static const float All[] = {16, 16, 11, 9, 8, 5}; return All[int32(Trick)]; }
 	UPROPERTY(Replicated) ETrick Trick = ETrick::Bush;
 	UPROPERTY(Replicated) bool bBush = false;
-	UPROPERTY(Replicated) bool bDecoy = false;
+	/** Now and then a deer pulls out the wrong costume: a hunter's. It is slow, wobbly and stuck on for a while. */
+	bool IsDressed() const { return ServerNow() < DressedUntil; }
+	UPROPERTY(Replicated) float DressedUntil = 0.f;
+	static constexpr float DressedSeconds = 6.f;
 	UPROPERTY(Replicated) float TrickReady = 0.f;
-	float DecoyYaw = 0.f;
+
+	// ---- A stolen dart gun: one wild shot, then all that is left is to throw it
+	/** 0 is none, 1 is empty, 2 is loaded. */
+	UPROPERTY(Replicated) int32 Gun = 0;
+	bool CanUseGun() const { return Gun > 0 && CanAct() && !IsDiving() && GetWorld()->GetTimeSeconds() > NextGun; }
+	/** Host: takes a gun off the ground. */
+	bool StealGun();
+	/** Host: lets go of it, for a hunter to find. */
+	void DropGun();
+	/** Where the barrel points: roughly where the player looks, but hooves are not made for this. */
+	FRotator GunAim() const;
+	virtual void Destroyed() override;
+
+	// ---- Taunt
+	void Taunt();
+	bool IsTaunting() const { return GetWorld()->GetTimeSeconds() < TauntEnds; }
+	float TauntFraction() const { return FMath::Clamp(1.f - (NextTaunt - GetWorld()->GetTimeSeconds()) / 4.f, 0.f, 1.f); }
 
 	// ---- Net trap
 	bool IsTangled() const { return ServerNow() < TangledUntil; }
@@ -123,6 +142,11 @@ protected:
 	UFUNCTION(Server, Reliable) void ServerLeaveTree(float Yaw);
 	UFUNCTION(Server, Reliable) void ServerTrick(FVector_NetQuantizeNormal Aim);
 	void Spring(const FVector& Forward);
+	void UseGun();
+	void Recoil(const FRotator& Aim);
+	UFUNCTION(Server, Reliable) void ServerUseGun(FVector_NetQuantizeNormal Aim);
+	UFUNCTION(Server, Reliable) void ServerTaunt();
+	UFUNCTION(NetMulticast, Unreliable) void MulticastTaunt();
 	UFUNCTION(Server, Reliable) void ServerStruggle();
 	UFUNCTION(Server, Reliable) void ServerPickDone();
 	void LeapFrom(float Yaw);
@@ -132,6 +156,11 @@ protected:
 
 	float NextButt = 0.f, HitUntil = 0.f, ButtBlend = 0.f, TrickBlend = 0.f, PickStart = 0.f, NextRustle = 0.f;
 	EHit HitKind = EHit::Shove;
+	float NextGun = 0.f, GunUntil = 0.f, NextTaunt = 0.f, TauntEnds = 0.f, GunKick = 0.f;
+	FRotator Lie = FRotator::ZeroRotator;   // how the body lies on the slope
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> HeldGun;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Vest;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Hat;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> BushCostume;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Bubbles;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> NetWrap;

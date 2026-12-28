@@ -143,10 +143,33 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 		static const bool bAlways = FParse::Param(FCommandLine::Get(), TEXT("HuntBrave"));   // to test fights
 		if (bAlways || FMath::FRand() < .5f) BraveUntil = Now + 8.f;
 	}
+	if (Me->Gun)
+	{
+		// Armed and confused.
+		if (Danger && Closest < 1900.f && CanSee(Me, Danger))
+		{
+			if (Me->bIsCrouched) Me->UnCrouch();
+			const FVector At = Danger->GetActorLocation() + FVector(0, 0, Me->Gun == 1 ? 40.f + Closest * .09f : 20.f);
+			SetControlRotation((At - Here - FVector(0, 0, 50)).Rotation());
+			if (Me->CanUseGun() && FMath::FRand() < Dt * 2.f) Me->Headbutt();
+			Me->AddMovementInput((Danger->GetActorLocation() - Here).GetSafeNormal2D(), Closest > 700.f ? 1.f : 0.f);
+			return;
+		}
+	}
+	else if (!Me->bInTree && !Me->IsSlowed() && Now < BraveUntil)
+		for (TActorIterator<ADroppedItem> It(GetWorld()); It; ++It)
+			if (It->Item == EHuntItem::Rifle && It->bCanSteal && FVector::Dist2D(It->GetActorLocation(), Here) < 2500.f)
+			{
+				if (Me->bIsCrouched) Me->UnCrouch();
+				Me->SetSprint(true);
+				Steer(Me, It->GetActorLocation(), Dt);
+				return;
+			}
+	if (FMath::FRand() < Dt * .012f) Me->Taunt();
 	// Two brave deer near the same lone hunter make a pack.
 	int32 Friends = 0;
 	if (Danger) for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
-		if (*It != Me && !It->bDecoy && It->State == EAnimalState::Free && FVector::Dist2D(It->GetActorLocation(), Danger->GetActorLocation()) < 4000.f) ++Friends;
+		if (*It != Me && It->State == EAnimalState::Free && FVector::Dist2D(It->GetActorLocation(), Danger->GetActorLocation()) < 4000.f) ++Friends;
 	const bool bFighter = Me->TrickFraction() >= 1.f && (Me->Trick == ETrick::DropKick || Me->Trick == ETrick::Ram || Me->Trick == ETrick::Fish);   // dares to go alone
 	if (Danger && (Friends > 0 || bFighter) && Now < BraveUntil && Closest < 3500.f && !Me->IsSlowed()
 		&& FVector2D::Distance(FVector2D(Danger->GetActorLocation()), AWildWorld::Camp) > 2300.f)

@@ -19,6 +19,7 @@ public:
 private:
 	void Start();
 	void SwitchTeam();
+	void SwitchTrick() { ServerSwitchTrick(); }
 	void ToggleBots();
 	void NextMap();
 	void Leave() { bAskLeave = !bAskLeave; }
@@ -27,6 +28,7 @@ private:
 	void ScoresOn() { bShowScores = true; }
 	void ScoresOff() { bShowScores = false; }
 	UFUNCTION(Server, Reliable) void ServerSwitchTeam();
+	UFUNCTION(Server, Reliable) void ServerSwitchTrick();
 	/** Moves the player automatically, for unattended network tests (-HuntDrive). */
 	void TestDrive(float Dt);
 	float NextDriveLog = 0.f;

@@ -23,7 +23,11 @@ public:
 
 	void StartRound();
 	void ToggleBots();
-	void DartHit(AHunterCharacter* Hunter, AAnimalCharacter* Deer);
+	/** An animal hit a hunter with a stolen dart. */
+	void Drug(class AHuntCharacter* Shooter, AHunterCharacter* Hunter);
+	/** A thrown dart gun hit a hunter on the head. */
+	void Clonk(AAnimalCharacter* Animal, AHunterCharacter* Hunter);
+	void DartHit(class AHuntCharacter* Shooter, AAnimalCharacter* Deer);
 	void Catch(AHunterCharacter* Hunter, AAnimalCharacter* Deer);
 	/** An animal ran into, kicked, slapped or landed on a hunter. Can knock down a hunter who is alone. */
 	void HitHunter(AAnimalCharacter* Animal, AHunterCharacter* Hunter, EHit Hit);

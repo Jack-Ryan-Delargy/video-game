@@ -187,12 +187,12 @@ void AWildWorld::BuildGround()
 	const float Half = PlayHalfSize + 3000.f;
 	const int32 N = FMath::RoundToInt(2 * Half / (Kind == EWild::Mountain ? 90.f : 120.f)), Row = N + 1;
 	const float Cell = 2 * Half / N;
-	TArray<FVector> V, Nrm; TArray<int32> T; TArray<FVector2D> UV; TArray<FColor> C; TArray<FProcMeshTangent> Tan;
+	TArray<FVector> V, Nrm; TArray<int32> T; TArray<FVector2D> UV; TArray<FColor> C; TArray<FProcMeshTangent> Tangents;
 	for (int32 X = 0; X <= N; ++X) for (int32 Y = 0; Y <= N; ++Y)
 	{
 		const FVector P = Ground(-Half + X * Cell, -Half + Y * Cell);
 		const FLinearColor Col = GroundColour(P);
-		V.Add(P); Nrm.Add(GroundNormal(P.X, P.Y)); UV.Add(FVector2D(P) / 100.f); Tan.Add(FProcMeshTangent(1, 0, 0));
+		V.Add(P); Nrm.Add(GroundNormal(P.X, P.Y)); UV.Add(FVector2D(P) / 100.f); Tangents.Add(FProcMeshTangent(1, 0, 0));
 		C.Add(FColor(FMath::Clamp(Col.R, 0.f, 255.f), FMath::Clamp(Col.G, 0.f, 255.f), FMath::Clamp(Col.B, 0.f, 255.f)));
 	}
 	auto Add = [&](int32 A, int32 B, int32 D) { if (FLowPoly::Normal(V[A], V[B], V[D]).Z < 0) Swap(B, D); T.Append({A, B, D}); };
@@ -201,7 +201,7 @@ void AWildWorld::BuildGround()
 		const int32 A = X * Row + Y, B = A + Row, D = B + 1, E = A + 1;
 		if ((X + Y) & 1) { Add(A, B, D); Add(A, D, E); } else { Add(A, B, E); Add(B, D, E); }
 	}
-	GroundMesh->CreateMeshSection(0, V, T, Nrm, UV, C, Tan, true);
+	GroundMesh->CreateMeshSection(0, V, T, Nrm, UV, C, Tangents, true);
 	GroundMesh->SetMaterial(0, UHuntArt::Get(this)->Material("M_Ground"));
 
 	if (Kind == EWild::Mountain) return;
@@ -484,10 +484,19 @@ void AWildWorld::PosePhoto(int32 N)
 	case 10: if (Kind == EWild::Swamp) { G.Swim = G.Walk = 1; } else if (Kind == EWild::Jungle) { G.Tree = G.Swing = 1; } else G.Air = 1; break;
 	case 11: if (Kind == EWild::Jungle) G.Tree = 1; else G.Sleep = 1; break;
 	}
+	static const bool bDance = FParse::Param(FCommandLine::Get(), TEXT("HuntDance"));
+	if (bDance)
+	{
+		G = FGait();
+		G.Time = N * .37f;
+		if (N % 12 < 7 || Kind != EWild::Forest) G.Dance = 1.f;
+		else { G.Upright = 1.f; G.Walk = N % 2; G.Stride = N * 1.3f; }
+		if (N % 12 > 9) { G = FGait(); A->Gun = 2; }
+	}
 	A->HoldPose(G);
 	Model = A;
 	const FVector Look = FRotator(0, 60 + (N % 12 == 0 ? 25 : N % 12 == 1 ? 160 : 70), 0).Vector();
-	const FVector Mid = Ground(Camp.X, Camp.Y + 700, Sp.Half * .95f), Cam = Mid + Look * (Sp.Half * 2.6f + 170.f) + FVector(0, 0, 45);
+	const FVector Mid = Ground(Camp.X, Camp.Y + 700, Sp.Half * (bDance ? 1.4f : .95f)), Cam = Mid + Look * (Sp.Half * 2.6f + (bDance ? 330.f : 170.f)) + FVector(0, 0, 45);
 	Overview->SetWorldLocationAndRotation(Cam, (Mid - Cam).Rotation());
 	Overview->SetFieldOfView(60.f);
 }
