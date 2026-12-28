@@ -44,6 +44,38 @@ constant(m, .95, P.MP_ROUGHNESS)
 constant(m, .15, P.MP_SPECULAR)
 finish(m)
 
+# The same, with soft brush strokes and small blades of colour painted over the ground.
+m = material("M_Ground")
+paint = mel.create_material_expression(m, unreal.MaterialExpressionCustom, -200, 0)
+inputs = []
+for name in ("C", "W", "D"):
+    i = unreal.CustomInput()
+    i.set_editor_property("input_name", name)
+    inputs.append(i)
+paint.set_editor_property("inputs", inputs)
+paint.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+paint.set_editor_property("code", """struct F {
+  float h(float2 p) { p = frac(p * float2(.1031, .1030)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.x); }
+  float n(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+    return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + 1), f.x), f.y); }
+} f;
+float2 p = W.xy + 20000;
+float big = f.n(p / 95) * .65 + f.n(p / 38) * .35;
+float near = saturate(1 - D / 3500);
+float2 q = p + 22 * float2(f.n(p / 60), f.n(p / 60 + 7));
+float blade = f.n(float2(q.x / 3.2, q.y / 15)) * f.n(p / 52 + 3);
+float3 c = C * (1 + .26 * (smoothstep(.42, .56, big) - .5));
+c *= 1 + .42 * near * smoothstep(.40, .52, blade);
+c *= 1 - .22 * near * smoothstep(.62, .70, f.n(float2(q.y / 4, q.x / 13) + 50));
+return c;""")
+mel.connect_material_expressions(vertex_colour(m), "", paint, "C")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -700, 200), "", paint, "W")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionPixelDepth, -700, 300), "", paint, "D")
+mel.connect_material_property(paint, "", P.MP_BASE_COLOR)
+constant(m, .95, P.MP_ROUGHNESS)
+constant(m, .15, P.MP_SPECULAR)
+finish(m)
+
 m = material("M_Glow")
 colour = vertex_colour(m)
 mel.connect_material_property(colour, "", P.MP_BASE_COLOR)

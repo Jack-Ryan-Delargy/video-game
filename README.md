@@ -30,6 +30,7 @@ Add these to `UnrealEditor-Cmd.exe HuntGame.uproject /Game/Maps/Forest -game`:
 - `-HuntShots=6`: a screenshot every 6 seconds, saved in `Saved/Shots`
 - `-HuntShotTest`: fires thousands of test shots and counts those stopped by something that isn't drawn there
 - `-HuntPhotos -HuntShots=2`: photographs deer hiding in bushes and trees (add `-HuntPoster` for loading screen pictures)
+- `-HuntPhotos -HuntPortrait -HuntShots=2`: photographs a deer and a hunter from close by, from all sides
 - `-HuntHelp`: opens the main menu with the how-to-play page showing
 
 ## Remaking the pictures

@@ -12,11 +12,12 @@ enum class ELeaf : uint8 { Maple, Oval, Pine, Grass, Fern, Litter, Reeds };
 /** The small pictures in T_Icons, in the order Tools/make_ui.py draws them. */
 enum class EIcon : uint8 { Deer, Hunter, Clock, Dart, Net, Bush, Bounce, Decoy, Lock, Tree, Star, Bolt, Paw, Eye, Aim, Friends };
 
-/** Builds flat-shaded, vertex-coloured meshes from simple solids. All of the game's art is made with this. */
+/** Builds smooth, vertex-coloured meshes from simple solids. All of the game's art is made with this. */
 struct FLowPoly
 {
 	TArray<FVector> Verts;   // three per triangle
-	TArray<FColor> Colors;   // one per triangle
+	TArray<FVector> Norms;   // one per corner: the direction the round surface faces there
+	TArray<FColor> Colors;   // one per corner
 
 	/** Flat pictures of leaves. Their normals point away from the middle of the plant, which makes a crown look soft and round. */
 	struct FCard { FVector P[4], N[4]; FVector2f UV[4]; FColor Color; };
@@ -28,15 +29,31 @@ struct FLowPoly
 	void Card(ELeaf Leaf, const FVector& Center, const FVector& Side, const FVector& Up, FColor Color, const FVector& PlantMiddle);
 	/** A hollow ball of leaves with small gaps, so that an animal inside shows only in specks. */
 	void Crown(ELeaf Leaf, const FVector& Center, const FVector& Radii, int32 Count, float Size, FColor Color, int32 Seed);
-	/** Wraps everything added since corner number First in one solid shape. */
-	void Solid(int32 First);
+	/** Wraps everything added since corner number First in one solid shape. Corners closer together than Gap count once. */
+	void Solid(int32 First, float Gap = 4.f);
 
 	/** Adds a triangle facing away from Inside. */
 	void Tri(FVector A, FVector B, FVector C, const FVector& Inside, FColor Color);
+	/** Adds a triangle of a round surface. */
+	void Smooth(const FVector (&P)[3], const FVector (&N)[3], const FColor (&C)[3]);
+	/** A curved surface: Shape gives the point for U and V from 0 to 1, Paint its colour. */
+	void Sheet(TFunctionRef<FVector(float, float)> Shape, int32 CountU, int32 CountV, const FVector& Inside, TFunctionRef<FColor(float, float)> Paint);
+	/** A tree trunk through these points (W is the radius), with roots that spread at the bottom. Darts and players cannot pass it. */
+	void Trunk(const TArray<FVector4>& Points, float Roots, FColor Color, int32 Seed);
 	void Quad(const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FVector& Inside, FColor Color);
 	void Tube(const FVector& A, const FVector& B, float RadiusA, float RadiusB, int32 Sides, FColor Color);
 	void Blob(const FVector& Center, const FVector& Radii, FColor Color, float Jitter = 0.f, int32 Seed = 0, FRotator Rot = FRotator::ZeroRotator);
 	void Box(const FVector& Center, const FVector& HalfSize, FColor Color, FRotator Rot = FRotator::ZeroRotator);
+
+	/** Clay: soft shapes wait in a list until Melt joins them into one body without seams. */
+	struct FClay { FVector A, B; float RadiusA, RadiusB; FQuat Turn; FColor Color; bool bBall, bPaint; };
+	TArray<FClay> Clay;
+	void SoftBall(const FVector& Center, const FVector& Radii, FColor Color, const FVector& Along = FVector::ForwardVector) { Clay.Add({Center, Radii, 0, 0, FRotationMatrix::MakeFromX(Along).ToQuat(), Color, true, false}); }
+	void SoftTube(const FVector& A, const FVector& B, float RadiusA, float RadiusB, FColor Color) { Clay.Add({A, B, RadiusA, RadiusB, FQuat::Identity, Color, false, false}); }
+	/** Turns the shape added last into paint: it colours the body where it overlaps it. */
+	void AsPaint() { Clay.Last().bPaint = true; }
+	/** Blend is how far shapes flow into each other, Cell the size of the triangles, both in cm. */
+	void Melt(float Blend, float Cell);
 
 	/** The normal Unreal expects for a triangle with this winding. */
 	static FVector Normal(const FVector& A, const FVector& B, const FVector& C) { return ((B - C) ^ (A - C)).GetSafeNormal(); }

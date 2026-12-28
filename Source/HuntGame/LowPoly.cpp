@@ -12,13 +12,22 @@
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
 #include "StaticMeshAttributes.h"
+#include "Async/ParallelFor.h"
+
+static FColor Mix(FColor A, FColor B, float T)
+{
+	auto L = [T](uint8 X, uint8 Y) { return uint8(FMath::Clamp(FMath::RoundToInt(FMath::Lerp(float(X), float(Y), T)), 0, 255)); };
+	return FColor(L(A.R, B.R), L(A.G, B.G), L(A.B, B.B), A.A);
+}
 
 void FLowPoly::Tri(FVector A, FVector B, FVector C, const FVector& Inside, FColor Color)
 {
 	if (((B - A) ^ (C - A)).SizeSquared() < 1e-4f) return;
 	if ((Normal(A, B, C) | ((A + B + C) / 3.f - Inside)) < 0.f) Swap(B, C);
+	const FVector N = Normal(A, B, C);
 	Verts.Append({A, B, C});
-	Colors.Add(Color);
+	Norms.Append({N, N, N});
+	Colors.Append({Color, Color, Color});
 }
 
 void FLowPoly::Quad(const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FVector& Inside, FColor Color)
@@ -27,20 +36,82 @@ void FLowPoly::Quad(const FVector& A, const FVector& B, const FVector& C, const 
 	Tri(A, C, D, Inside, Color);
 }
 
+void FLowPoly::Smooth(const FVector (&P)[3], const FVector (&N)[3], const FColor (&C)[3])
+{
+	if (((P[1] - P[0]) ^ (P[2] - P[0])).SizeSquared() < 1e-6f) return;
+	const bool bTurn = (Normal(P[0], P[1], P[2]) | (N[0] + N[1] + N[2])) < 0.f;
+	for (const int32 i : {0, bTurn ? 2 : 1, bTurn ? 1 : 2}) { Verts.Add(P[i]); Norms.Add(N[i]); Colors.Add(C[i]); }
+}
+
+void FLowPoly::Sheet(TFunctionRef<FVector(float, float)> Shape, int32 CountU, int32 CountV, const FVector& Inside, TFunctionRef<FColor(float, float)> Paint)
+{
+	auto Facing = [&](float U, float V)
+	{
+		U = FMath::Clamp(U, .002f, .998f); V = FMath::Clamp(V, .002f, .998f);
+		return ((Shape(U + .002f, V) - Shape(U - .002f, V)) ^ (Shape(U, V + .002f) - Shape(U, V - .002f))).GetSafeNormal();
+	};
+	const float Sign = (Facing(.5f, .5f) | (Shape(.5f, .5f) - Inside)) < 0.f ? -1.f : 1.f;
+	TArray<FVector> P, N; TArray<FColor> C;
+	for (int32 i = 0; i <= CountU; ++i) for (int32 j = 0; j <= CountV; ++j)
+	{
+		const float U = float(i) / CountU, V = float(j) / CountV;
+		P.Add(Shape(U, V)); N.Add(Facing(U, V) * Sign); C.Add(Paint(U, V));
+	}
+	const int32 Row = CountV + 1;
+	for (int32 i = 0; i < CountU; ++i) for (int32 j = 0; j < CountV; ++j)
+	{
+		const int32 A = i * Row + j, B = A + 1, D = A + Row, E = D + 1;
+		Smooth({P[A], P[B], P[E]}, {N[A], N[B], N[E]}, {C[A], C[B], C[E]});
+		Smooth({P[A], P[E], P[D]}, {N[A], N[E], N[D]}, {C[A], C[E], C[D]});
+	}
+}
+
 void FLowPoly::Tube(const FVector& A, const FVector& B, float RadiusA, float RadiusB, int32 Sides, FColor Color)
 {
+	Sides = FMath::Max(6, Sides * 2);
 	const FVector Axis = (B - A).GetSafeNormal();
 	FVector U, V;
 	Axis.FindBestAxisVectors(U, V);
-	const FVector Mid = (A + B) * .5f;
+	const float Slope = (RadiusA - RadiusB) / FMath::Max(1.f, FVector::Dist(A, B));
+	const FColor C[3] = {Color, Color, Color};
 	for (int32 i = 0; i < Sides; ++i)
 	{
 		const float T0 = 2.f * PI * i / Sides, T1 = 2.f * PI * (i + 1) / Sides;
 		const FVector D0 = U * FMath::Cos(T0) + V * FMath::Sin(T0), D1 = U * FMath::Cos(T1) + V * FMath::Sin(T1);
+		const FVector N0 = (D0 + Axis * Slope).GetSafeNormal(), N1 = (D1 + Axis * Slope).GetSafeNormal();
 		const FVector A0 = A + D0 * RadiusA, A1 = A + D1 * RadiusA, B0 = B + D0 * RadiusB, B1 = B + D1 * RadiusB;
-		Quad(A0, A1, B1, B0, Mid, Color);
-		Tri(A, A0, A1, Mid, Color);
-		Tri(B, B0, B1, Mid, Color);
+		Smooth({A0, A1, B1}, {N0, N1, N1}, C);
+		Smooth({A0, B1, B0}, {N0, N1, N0}, C);
+		Smooth({A, A0, A1}, {-Axis, -Axis, -Axis}, C);
+		Smooth({B, B0, B1}, {Axis, Axis, Axis}, C);
+	}
+}
+
+void FLowPoly::Trunk(const TArray<FVector4>& Points, float Roots, FColor Color, int32 Seed)
+{
+	const int32 Sides = 20, Rows = 16, Last = Points.Num() - 1;
+	auto Shape = [&](float U, float V)
+	{
+		const float Along = FMath::Pow(FMath::Clamp(V, 0.f, 1.f), 1.5f) * Last;   // more rows near the ground
+		const int32 i = FMath::Min(int32(Along), Last - 1);
+		const float T = Along - i, T2 = T * T, T3 = T2 * T;
+		const FVector4 P0 = Points[FMath::Max(i - 1, 0)], P1 = Points[i], P2 = Points[i + 1], P3 = Points[FMath::Min(i + 2, Last)];
+		const FVector4 P = (P1 * 2.f + (P2 - P0) * T + (P0 * 2.f - P1 * 5.f + P2 * 4.f - P3) * T2 + (P1 * 3.f - P0 - P2 * 3.f + P3) * T3) * .5f;
+		const float A = U * 2.f * PI, Low = FMath::Exp(-FMath::Max(0.f, float(P.Z) + 8.f) / 30.f);
+		const float R = P.W * (1.f + Low * Roots * (.55f + .45f * FMath::Cos(A * 5.f + Seed)) + .045f * FMath::Sin(A * 3.f + Seed + P.Z * .012f));
+		return FVector(P.X + FMath::Cos(A) * R, P.Y + FMath::Sin(A) * R, P.Z);
+	};
+	Sheet(Shape, Sides, Rows, FMath::Lerp(FVector(Points[0]), FVector(Points[Last]), FMath::Pow(.5f, 1.5f)), [&](float U, float V)
+	{
+		// Soft streaks of bark, darker at the ground.
+		return Shade(Color, .1f * FMath::Sin(U * 2.f * PI * 6.f + 5.f * V + Seed) + .06f * FMath::Sin(U * 2.f * PI * 2.f + 9.f * V) - .28f * FMath::Exp(-V * 12.f));
+	});
+	const int32 Cuts[] = {0, 3, 5, 8, 12, 16};
+	for (int32 c = 0; c < 5; ++c)
+	{
+		TArray<FVector> Hull;
+		for (int32 i = 0; i < Sides; i += 2) for (const int32 Row : {Cuts[c], Cuts[c + 1]}) Hull.Add(Shape(float(i) / Sides, float(Row) / Rows));
+		Hulls.Add(MoveTemp(Hull));
 	}
 }
 
@@ -49,37 +120,166 @@ void FLowPoly::Blob(const FVector& Center, const FVector& Radii, FColor Color, f
 	static const float X = .525731f, Z = .850651f;
 	static const FVector P[12] = {{-X,0,Z},{X,0,Z},{-X,0,-Z},{X,0,-Z},{0,Z,X},{0,Z,-X},{0,-Z,X},{0,-Z,-X},{Z,X,0},{-Z,X,0},{Z,-X,0},{-Z,-X,0}};
 	static const int32 F[20][3] = {{0,4,1},{0,9,4},{9,5,4},{4,5,8},{4,8,1},{8,10,1},{8,3,10},{5,3,8},{5,2,3},{2,7,3},{7,10,3},{7,6,10},{7,11,6},{11,0,6},{0,1,6},{6,1,10},{9,0,11},{9,11,2},{9,2,5},{7,2,11}};
-	auto Place = [&](const FVector& N)
+	const FVector Off(Seed * 3.17f + .3f, Seed * 1.71f + .6f, Seed * 2.33f + .1f);
+	auto Place = [&](const FVector& N) { return N * Radii * (1.f + (Jitter > 0.f ? Jitter * 1.6f * FMath::PerlinNoise3D(N * 1.25f + Off) : 0.f)); };
+	auto Facing = [&](const FVector& N)
 	{
-		// The same corner always moves the same way, so neighbouring faces stay joined.
-		const uint32 H = HashCombine(GetTypeHash(FIntVector(FMath::RoundToInt(N.X * 50), FMath::RoundToInt(N.Y * 50), FMath::RoundToInt(N.Z * 50))), GetTypeHash(Seed));
-		const float Scale = 1.f + Jitter * (float(H % 1000) / 500.f - 1.f);
-		return Center + Rot.RotateVector(N * Radii * Scale);
+		FVector U, V;
+		N.FindBestAxisVectors(U, V);
+		const FVector D = (Place((N + U * .02f).GetSafeNormal()) - Place((N - U * .02f).GetSafeNormal())) ^ (Place((N + V * .02f).GetSafeNormal()) - Place((N - V * .02f).GetSafeNormal()));
+		return D.GetSafeNormal() * ((D | N) < 0.f ? -1.f : 1.f);
 	};
-	int32 Face = 0;
-	for (const auto& T : F)
+	TArray<FVector> Dirs;
+	for (const auto& T : F) Dirs.Append({P[T[0]], P[T[1]], P[T[2]]});
+	const float Biggest = Radii.GetMax();
+	for (int32 Level = Biggest < 6.f ? 1 : Biggest < 25.f ? 2 : 3; Level > 0; --Level)
 	{
-		const FVector A = P[T[0]], B = P[T[1]], C = P[T[2]];
-		const FVector AB = (A + B).GetSafeNormal(), BC = (B + C).GetSafeNormal(), CA = (C + A).GetSafeNormal();
-		const FVector S[4][3] = {{A, AB, CA}, {AB, B, BC}, {CA, BC, C}, {AB, BC, CA}};
-		for (const auto& Q : S)
+		TArray<FVector> Finer;
+		for (int32 i = 0; i < Dirs.Num(); i += 3)
 		{
-			const float Wobble = Jitter > 0.f ? ((Face * 37 + Seed * 11) % 13) / 13.f * .14f - .07f : 0.f;
-			Tri(Place(Q[0]), Place(Q[1]), Place(Q[2]), Center, Shade(Color, Wobble));
-			++Face;
+			const FVector A = Dirs[i], B = Dirs[i + 1], C = Dirs[i + 2], AB = (A + B).GetSafeNormal(), BC = (B + C).GetSafeNormal(), CA = (C + A).GetSafeNormal();
+			Finer.Append({A, AB, CA, AB, B, BC, CA, BC, C, AB, BC, CA});
 		}
+		Dirs = MoveTemp(Finer);
+	}
+	for (int32 i = 0; i < Dirs.Num(); i += 3)
+	{
+		FVector Where[3], Out[3]; FColor C[3];
+		for (int32 k = 0; k < 3; ++k)
+		{
+			Where[k] = Center + Rot.RotateVector(Place(Dirs[i + k]));
+			Out[k] = Rot.RotateVector(Facing(Dirs[i + k]));
+			C[k] = Jitter > 0.f ? Shade(Color, .22f * FMath::PerlinNoise3D(Dirs[i + k] * 2.3f + Off) + .08f * Out[k].Z) : Color;
+		}
+		Smooth(Where, Out, C);
 	}
 }
 
 void FLowPoly::Box(const FVector& Center, const FVector& H, FColor Color, FRotator Rot)
 {
-	auto P = [&](float X, float Y, float Z) { return Center + Rot.RotateVector(FVector(X * H.X, Y * H.Y, Z * H.Z)); };
-	Quad(P(1,-1,-1), P(1,1,-1), P(1,1,1), P(1,-1,1), Center, Color);
-	Quad(P(-1,-1,-1), P(-1,1,-1), P(-1,1,1), P(-1,-1,1), Center, Color);
-	Quad(P(-1,1,-1), P(1,1,-1), P(1,1,1), P(-1,1,1), Center, Color);
-	Quad(P(-1,-1,-1), P(1,-1,-1), P(1,-1,1), P(-1,-1,1), Center, Color);
-	Quad(P(-1,-1,1), P(1,-1,1), P(1,1,1), P(-1,1,1), Center, Color);
-	Quad(P(-1,-1,-1), P(1,-1,-1), P(1,1,-1), P(-1,1,-1), Center, Color);
+	// Every edge is rounded off.
+	const float R = FMath::Min(H.GetMin() * .6f, 7.f);
+	const FVector Core = H - FVector(R);
+	for (int32 Axis = 0; Axis < 3; ++Axis) for (const float Side : {-1.f, 1.f})
+	{
+		const int32 I = (Axis + 1) % 3, J = (Axis + 2) % 3;
+		auto Point = [&](int32 A, int32 B, FVector& Out)
+		{
+			auto Step = [&](int32 K, int32 Which) { const double At[] = {-H[Which], -H[Which] + R * .6f, -Core[Which], Core[Which], H[Which] - R * .6f, H[Which]}; return At[K]; };
+			FVector P;
+			P[Axis] = Side * H[Axis]; P[I] = Step(A, I); P[J] = Step(B, J);
+			const FVector Near(FMath::Clamp(P.X, -Core.X, Core.X), FMath::Clamp(P.Y, -Core.Y, Core.Y), FMath::Clamp(P.Z, -Core.Z, Core.Z));
+			Out = (P - Near).GetSafeNormal();
+			P = Center + Rot.RotateVector(Near + Out * R);
+			Out = Rot.RotateVector(Out);
+			return P;
+		};
+		const FColor C[3] = {Color, Color, Color};
+		for (int32 A = 0; A < 5; ++A) for (int32 B = 0; B < 5; ++B)
+		{
+			FVector N[4];
+			const FVector P0 = Point(A, B, N[0]), P1 = Point(A + 1, B, N[1]), P2 = Point(A + 1, B + 1, N[2]), P3 = Point(A, B + 1, N[3]);
+			Smooth({P0, P1, P2}, {N[0], N[1], N[2]}, C);
+			Smooth({P0, P2, P3}, {N[0], N[2], N[3]}, C);
+		}
+	}
+}
+
+void FLowPoly::Melt(float Blend, float Cell)
+{
+	auto One = [](const FClay& S, const FVector& P) -> float
+	{
+		if (S.bBall)
+		{
+			const FVector Q = S.Turn.UnrotateVector(P - S.A);
+			const float K = (Q / S.B).Size(), G = (Q / (S.B * S.B)).Size();
+			return G > 1e-5f ? K * (K - 1.f) / G : -float(S.B.GetMin());
+		}
+		const FVector Line = S.B - S.A;
+		const float T = FMath::Clamp(((P - S.A) | Line) / FMath::Max(1e-3f, Line.SizeSquared()), 0.f, 1.f);
+		return FVector::Dist(P, S.A + Line * T) - FMath::Lerp(S.RadiusA, S.RadiusB, T);
+	};
+	auto Dist = [&](const FVector& P)
+	{
+		float D = 1e6f;
+		for (const FClay& S : Clay) if (!S.bPaint)
+		{
+			const float E = One(S, P), H = FMath::Max(Blend - FMath::Abs(D - E), 0.f) / Blend;
+			D = FMath::Min(D, E) - H * H * Blend * .25f;
+		}
+		return D;
+	};
+	auto Gradient = [&](const FVector& P)
+	{
+		const float E = .4f;
+		return FVector(Dist(P + FVector(E, 0, 0)) - Dist(P - FVector(E, 0, 0)), Dist(P + FVector(0, E, 0)) - Dist(P - FVector(0, E, 0)), Dist(P + FVector(0, 0, E)) - Dist(P - FVector(0, 0, E))).GetSafeNormal(1e-8f, FVector::UpVector);
+	};
+	auto Colour = [&](const FVector& P)
+	{
+		float Near = 1e6f, Sum = 0.f;
+		for (const FClay& S : Clay) if (!S.bPaint) Near = FMath::Min(Near, One(S, P));
+		FVector C(0);
+		for (const FClay& S : Clay) if (!S.bPaint) { const float W = FMath::Exp((Near - One(S, P)) / (Cell * .16f)); C += FVector(S.Color.R, S.Color.G, S.Color.B) * W; Sum += W; }
+		C /= Sum;
+		for (const FClay& S : Clay) if (S.bPaint) C = FMath::Lerp(C, FVector(S.Color.R, S.Color.G, S.Color.B), 1.f - FMath::SmoothStep(-Cell * .35f, Cell * .35f, One(S, P)));
+		return FColor(uint8(C.X), uint8(C.Y), uint8(C.Z));
+	};
+
+	FBox Room(ForceInit);
+	for (const FClay& S : Clay) if (!S.bPaint)
+	{
+		if (S.bBall) { Room += S.A + FVector(S.B.GetMax()); Room += S.A - FVector(S.B.GetMax()); }
+		else { Room += FBox(S.A - FVector(S.RadiusA), S.A + FVector(S.RadiusA)); Room += FBox(S.B - FVector(S.RadiusB), S.B + FVector(S.RadiusB)); }
+	}
+	Room = Room.ExpandBy(Blend * .25f + Cell * 2.f);
+	const FIntVector N(FMath::CeilToInt(Room.GetSize().X / Cell) + 1, FMath::CeilToInt(Room.GetSize().Y / Cell) + 1, FMath::CeilToInt(Room.GetSize().Z / Cell) + 1);
+	auto Id = [&](int32 X, int32 Y, int32 Z) { return X + N.X * (Y + N.Y * Z); };
+	auto At = [&](int32 X, int32 Y, int32 Z) { return Room.Min + FVector(X, Y, Z) * Cell; };
+	TArray<float> D;
+	D.SetNumUninitialized(N.X * N.Y * N.Z);
+	ParallelFor(N.Z, [&](int32 Z) { for (int32 Y = 0; Y < N.Y; ++Y) for (int32 X = 0; X < N.X; ++X) D[Id(X, Y, Z)] = Dist(At(X, Y, Z)); });
+
+	// One corner in every cell that the surface runs through, pulled onto the surface.
+	TArray<int32> Corner;
+	Corner.Init(INDEX_NONE, D.Num());
+	TArray<FVector> P, Out; TArray<FColor> C;
+	for (int32 Z = 0; Z < N.Z - 1; ++Z) for (int32 Y = 0; Y < N.Y - 1; ++Y) for (int32 X = 0; X < N.X - 1; ++X)
+	{
+		FVector Sum(0); int32 Count = 0;
+		for (int32 A = 0; A < 8; ++A) for (int32 Bit = 1; Bit < 8; Bit <<= 1)
+		{
+			if (A & Bit) continue;
+			const int32 B = A | Bit;
+			const FIntVector IA(X + (A & 1), Y + ((A >> 1) & 1), Z + (A >> 2)), IB(X + (B & 1), Y + ((B >> 1) & 1), Z + (B >> 2));
+			const float DA = D[Id(IA.X, IA.Y, IA.Z)], DB = D[Id(IB.X, IB.Y, IB.Z)];
+			if ((DA < 0.f) == (DB < 0.f)) continue;
+			Sum += FMath::Lerp(At(IA.X, IA.Y, IA.Z), At(IB.X, IB.Y, IB.Z), DA / (DA - DB));
+			++Count;
+		}
+		if (!Count) continue;
+		Corner[Id(X, Y, Z)] = P.Add(Sum / Count);
+	}
+	Out.SetNum(P.Num()); C.SetNum(P.Num());
+	ParallelFor(P.Num(), [&](int32 i)
+	{
+		for (int32 Pull = 0; Pull < 2; ++Pull) P[i] -= Gradient(P[i]) * FMath::Clamp(Dist(P[i]), -Cell * .5f, Cell * .5f);
+		Out[i] = Gradient(P[i]);
+		C[i] = Colour(P[i]);
+	});
+	for (int32 Z = 1; Z < N.Z - 1; ++Z) for (int32 Y = 1; Y < N.Y - 1; ++Y) for (int32 X = 1; X < N.X - 1; ++X)
+	{
+		const bool bIn = D[Id(X, Y, Z)] < 0.f;
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+		{
+			if (bIn == (D[Id(X + (Axis == 0), Y + (Axis == 1), Z + (Axis == 2))] < 0.f)) continue;
+			const FIntVector U(Axis == 1, Axis == 2, Axis == 0), V(Axis == 2, Axis == 0, Axis == 1);
+			const int32 Q[4] = {Corner[Id(X, Y, Z)], Corner[Id(X - U.X, Y - U.Y, Z - U.Z)], Corner[Id(X - U.X - V.X, Y - U.Y - V.Y, Z - U.Z - V.Z)], Corner[Id(X - V.X, Y - V.Y, Z - V.Z)]};
+			if (Q[0] < 0 || Q[1] < 0 || Q[2] < 0 || Q[3] < 0) continue;
+			Smooth({P[Q[0]], P[Q[1]], P[Q[2]]}, {Out[Q[0]], Out[Q[1]], Out[Q[2]]}, {C[Q[0]], C[Q[1]], C[Q[2]]});
+			Smooth({P[Q[0]], P[Q[2]], P[Q[3]]}, {Out[Q[0]], Out[Q[2]], Out[Q[3]]}, {C[Q[0]], C[Q[2]], C[Q[3]]});
+		}
+	}
+	Clay.Reset();
 }
 
 void FLowPoly::Card(ELeaf Leaf, const FVector& Center, const FVector& Side, const FVector& Up, FColor Color, const FVector& PlantMiddle)
@@ -122,11 +322,11 @@ void FLowPoly::Crown(ELeaf Leaf, const FVector& Center, const FVector& Radii, in
 	}
 }
 
-void FLowPoly::Solid(int32 First)
+void FLowPoly::Solid(int32 First, float Gap)
 {
 	TArray<FVector> Points;
 	for (int32 i = First; i < Verts.Num(); ++i)
-		if (!Points.ContainsByPredicate([&](const FVector& P) { return P.Equals(Verts[i], .5f); })) Points.Add(Verts[i]);
+		if (!Points.ContainsByPredicate([&](const FVector& P) { return FVector::DistSquared(P, Verts[i]) < Gap * Gap; })) Points.Add(Verts[i]);
 	if (Points.Num() > 3) Hulls.Add(MoveTemp(Points));
 }
 
@@ -169,24 +369,30 @@ UStaticMesh* UHuntArt::Build(const FLowPoly& Data, FName MaterialName)
 	auto Cols = Attr.GetVertexInstanceColors();
 	auto UVs = Attr.GetVertexInstanceUVs();
 	const FPolygonGroupID Group = Data.Colors.Num() ? NewGroup(MaterialName) : FPolygonGroupID();
-	for (int32 T = 0; T < Data.Colors.Num(); ++T)
+	// Triangles share their corners wherever place, direction and colour are the same.
+	TMap<TTuple<FIntVector, FIntVector, uint32>, FVertexInstanceID> Shared;
+	for (int32 T = 0; T < Data.Colors.Num(); T += 3)
 	{
-		const FVector* V = &Data.Verts[T * 3];
-		const FVector N = FLowPoly::Normal(V[0], V[1], V[2]);
-		const FVector Tan = (V[1] - V[0]).GetSafeNormal();
 		TArray<FVertexInstanceID, TInlineAllocator<3>> Ids;
-		for (int32 i = 0; i < 3; ++i)
+		for (int32 i = T; i < T + 3; ++i)
 		{
-			const FVertexID Vert = MD.CreateVertex();
-			Pos[Vert] = FVector3f(V[i]);
-			const FVertexInstanceID Id = MD.CreateVertexInstance(Vert);
-			Normals[Id] = FVector3f(N);
-			Tangents[Id] = FVector3f(Tan);
-			Signs[Id] = 1.f;
-			Cols[Id] = FVector4f(FLinearColor(Data.Colors[T]));
+			const FVector P = Data.Verts[i] * 200.f, N = Data.Norms[i], Q = N * 500.f;
+			FVertexInstanceID& Id = Shared.FindOrAdd(MakeTuple(FIntVector(FMath::RoundToInt(P.X), FMath::RoundToInt(P.Y), FMath::RoundToInt(P.Z)), FIntVector(FMath::RoundToInt(Q.X), FMath::RoundToInt(Q.Y), FMath::RoundToInt(Q.Z)), Data.Colors[i].DWColor()), FVertexInstanceID(INDEX_NONE));
+			if (Id == FVertexInstanceID(INDEX_NONE))
+			{
+				const FVertexID Vert = MD.CreateVertex();
+				Pos[Vert] = FVector3f(Data.Verts[i]);
+				Id = MD.CreateVertexInstance(Vert);
+				FVector U, V;
+				N.FindBestAxisVectors(U, V);
+				Normals[Id] = FVector3f(N);
+				Tangents[Id] = FVector3f(U);
+				Signs[Id] = 1.f;
+				Cols[Id] = FVector4f(FLinearColor(Data.Colors[i]));
+			}
 			Ids.Add(Id);
 		}
-		MD.CreateTriangle(Group, Ids);
+		if (Ids[0] != Ids[1] && Ids[1] != Ids[2] && Ids[2] != Ids[0]) MD.CreateTriangle(Group, Ids);
 	}
 	const FPolygonGroupID Leaves = Data.Cards.Num() ? NewGroup("M_Leaves") : FPolygonGroupID();
 	for (const FLowPoly::FCard& C : Data.Cards)
@@ -326,14 +532,7 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 		const FColor Leaves[4] = {FColor(236, 122, 40), FColor(208, 66, 40), FColor(244, 184, 60), FColor(220, 98, 38)};
 		const FColor L = Leaves[V % 4];
 		FRandomStream R(V + 90);
-		SolidTube(FVector(0, 0, -60), FVector(2, 0, 70), 50, 33, 8, Bark);
-		SolidTube(FVector(2, 0, 66), FVector(10, -6, 330), 33, 25, 8, Bark);
-		SolidTube(FVector(10, -6, 322), FVector(-6, 8, 700), 25, 11, 7, Bark);
-		for (int32 i = 0; i < 5; ++i)   // roots
-		{
-			const FVector D = FRotator(0, i * 72 + R.FRandRange(-15, 15), 0).Vector();
-			M.Tube(D * 22 + FVector(0, 0, 34), D * 74 + FVector(0, 0, -14), 15, 5, 5, BarkDark);
-		}
+		M.Trunk({FVector4(0, 0, -60, 37), FVector4(3, 0, 130, 32), FVector4(10, -6, 330, 25), FVector4(3, 2, 520, 18), FVector4(-6, 8, 700, 9)}, .75f, Bark, V);
 		for (int32 i = 0; i < 4; ++i)   // boughs, each carrying its own ball of leaves
 		{
 			const FVector D = FRotator(0, i * 90 + 20 + R.FRandRange(-12, 12), 0).Vector();
@@ -350,8 +549,7 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 		const int32 V = FCString::Atoi(*N.Mid(4));
 		const FColor G = V ? FColor(98, 132, 66) : FColor(124, 146, 62);
 		FRandomStream R(V + 70);
-		SolidTube(FVector(0, 0, -60), FVector(0, 0, 320), 36, 25, 8, BarkDark);
-		SolidTube(FVector(0, 0, 316), FVector(0, 0, 1130), 25, 4, 7, BarkDark);
+		M.Trunk({FVector4(0, 0, -60, 33), FVector4(0, 0, 240, 27), FVector4(3, 0, 540, 19), FVector4(0, 2, 840, 11), FVector4(0, 0, 1130, 3)}, .6f, BarkDark, V + 2);
 		for (int32 Ring = 0; Ring < 12; ++Ring)
 		{
 			const float T = Ring / 11.f, Z = 330 + 745 * T, Long = FMath::Lerp(285.f, 60.f, FMath::Pow(T, .85f)) * R.FRandRange(.93f, 1.05f);
@@ -411,18 +609,24 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 	else if (N == TEXT("Mushroom"))
 	{
 		M.Tube(FVector(0, 0, -4), FVector(0, 0, 14), 4, 3, 5, Cream);
-		M.Tube(FVector(0, 0, 12), FVector(0, 0, 22), 13, 3, 7, FColor(190, 48, 38));
+		M.SoftBall(FVector(0, 0, 14), FVector(13, 13, 9), FColor(190, 48, 38));
+		for (int32 i = 0; i < 5; ++i) { const float T = i * 1.3f; M.SoftBall(FVector(FMath::Cos(T) * 8.5f, FMath::Sin(T) * 8.5f, 20), FVector(2.4f), White); M.AsPaint(); }
+		M.Melt(1.f, 1.6f);
 		M.Tube(FVector(18, 8, -4), FVector(18, 8, 8), 3, 2, 5, Cream);
-		M.Tube(FVector(18, 8, 7), FVector(18, 8, 14), 9, 2, 7, FColor(206, 70, 44));
+		M.Blob(FVector(18, 8, 9), FVector(9, 9, 6), FColor(206, 70, 44));
 	}
 	else if (N.StartsWith(TEXT("Rock")))
 	{
 		const int32 V = FCString::Atoi(*N.Mid(4));
-		M.Blob(FVector(0, 0, 40), FVector(120, 95, 80), FColor(126, 122, 116), .2f, V + 60);
-		M.Solid(0);
+		M.Blob(FVector(0, 0, 40), FVector(120, 95, 80), FColor(132, 128, 122), .22f, V + 60);
+		M.Solid(0, 20.f);
 		const int32 First = M.Verts.Num();
-		if (V) { M.Blob(FVector(95, 30, 20), FVector(62, 60, 46), FColor(112, 110, 106), .2f, V + 70); M.Solid(First); }
-		M.Blob(FVector(-14, 6, 92), FVector(72, 58, 24), FColor(116, 134, 66), .18f, V + 80);   // moss
+		if (V) { M.Blob(FVector(95, 30, 20), FVector(62, 60, 46), FColor(118, 116, 112), .22f, V + 70); M.Solid(First, 14.f); }
+		for (int32 i = 0; i < M.Verts.Num(); ++i)   // moss settles on top
+		{
+			const float Top = M.Norms[i].Z + .5f * FMath::PerlinNoise3D(M.Verts[i] / 45.f + 5.f);
+			M.Colors[i] = Mix(M.Colors[i], FLowPoly::Shade(FColor(122, 142, 66), M.Norms[i].Z * .15f), FMath::SmoothStep(.72f, .86f, Top));
+		}
 	}
 	else if (N == TEXT("Log"))
 	{
@@ -435,11 +639,18 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 	// ---- Hunters' camp
 	else if (N == TEXT("Tent"))
 	{
-		const FVector A(-170, -150, 0), B(170, -150, 0), C(170, 150, 0), D(-170, 150, 0), E(-170, 0, 230), F(170, 0, 230), In(0, 0, 80);
-		M.Quad(A, B, F, E, In, FColor(176, 88, 44)); M.Quad(D, C, F, E, In, FColor(158, 76, 40));
-		M.Tri(A, D, E, In, FColor(120, 60, 36)); M.Tri(B, C, F, In, FColor(120, 60, 36));
-		M.Tri(FVector(172, -70, 0), FVector(172, 70, 0), FVector(172, 0, 170), In, FColor(50, 36, 30));
-		M.Solid(0);
+		// A round ridge and full sides, like cloth over a frame.
+		auto Edge = [](float U) { return FVector2D(-150.f + 300.f * U, 232.f * (1.f - FMath::Pow(FMath::Abs(2.f * U - 1.f), 1.3f))); };
+		const FColor Cloth(182, 90, 44), Dark(50, 34, 28);
+		M.Sheet([&](float U, float V) { const FVector2D E = Edge(U); return FVector(-170.f + 340.f * V, E.X, E.Y); }, 28, 10, FVector(0, 0, 60), [&](float U, float V)
+		{
+			const float Rib = FMath::Abs(FMath::Frac(V * 3.f + .5f) - .5f);
+			return Rib < .06f || U < .04f || U > .96f ? FLowPoly::Shade(Cloth, -.3f) : FLowPoly::Shade(Cloth, .1f * FMath::Sin(U * PI) - .04f);
+		});
+		M.Solid(0, 14.f);
+		for (const float X : {-168.f, 168.f}) M.Sheet([&](float U, float V) { const FVector2D E = Edge(U); return FVector(X, E.X, E.Y * V); }, 28, 1, FVector(0, 0, 60), [&](float, float) { return FLowPoly::Shade(Cloth, -.3f); });
+		M.Sheet([&](float U, float V) { const FVector2D E = Edge(U); return FVector(170, E.X * .5f, E.Y * V * .76f); }, 28, 1, FVector(0, 0, 60), [&](float, float) { return Dark; });
+		for (const float X : {-170.f, 170.f}) M.Tube(FVector(X, 0, 0), FVector(X, 0, 244), 4, 4, 6, Wood);
 	}
 	else if (N == TEXT("Campfire"))
 	{
@@ -449,9 +660,17 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 	else if (N == TEXT("Flame"))
 	{
 		Mat = "M_Glow";
-		M.Tube(FVector(0, 0, 12), FVector(4, 0, 100), 27, 0, 6, FColor(255, 120, 20));
-		M.Tube(FVector(12, 10, 12), FVector(18, 14, 70), 16, 0, 5, FColor(255, 180, 40));
-		M.Tube(FVector(-12, -8, 12), FVector(-18, -10, 62), 15, 0, 5, FColor(255, 150, 30));
+		auto Tongue = [&](const FVector& Foot, float High, float Wide, float Lean, FColor C)
+		{
+			M.Sheet([&](float U, float V)
+			{
+				const float A = U * 2 * PI, R = Wide * FMath::Sqrt(1.f - V) * (.55f + 1.5f * V * (1.f - V)) * (1.f + .12f * FMath::Sin(A * 3 + V * 7));
+				return Foot + FVector(FMath::Cos(A) * R + Lean * V * V + 5 * FMath::Sin(V * 6), FMath::Sin(A) * R, High * V);
+			}, 16, 12, Foot + FVector(0, 0, High * .5f), [&](float, float V) { return Mix(FColor(255, 214, 70), C, FMath::SmoothStep(.05f, .8f, V)); });
+		};
+		Tongue(FVector(0, 0, 10), 96, 28, 8, FColor(255, 110, 20));
+		Tongue(FVector(14, 12, 10), 62, 17, 10, FColor(255, 160, 40));
+		Tongue(FVector(-14, -10, 10), 56, 16, -10, FColor(255, 140, 30));
 	}
 	else if (N == TEXT("Crate"))
 	{
@@ -469,73 +688,123 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 	// ---- Deer (faces +X, legs hang down from their joint)
 	else if (N == TEXT("DeerBody"))
 	{
-		M.Blob(FVector(0, 0, 0), FVector(62, 23, 27), Fur);
-		M.Blob(FVector(38, 0, 4), FVector(33, 24, 31), Fur);
-		M.Blob(FVector(-40, 0, 5), FVector(34, 25, 30), FLowPoly::Shade(Fur, -.05f));
-		M.Blob(FVector(0, 0, -9), FVector(54, 19, 20), Cream);
-		M.Blob(FVector(-68, 0, 2), FVector(8, 15, 18), White);
-		for (int32 i = 0; i < 6; ++i) for (int32 S = -1; S <= 1; S += 2) M.Blob(FVector(-46 + i * 13, S * (21 - (i % 2) * 3), 12 + (i % 2) * 7), FVector(3.6f, 3, 3.6f), Cream);
+		M.SoftBall(FVector(0, 0, 0), FVector(62, 22, 26), Fur);
+		M.SoftBall(FVector(38, 0, 3), FVector(32, 23, 30), Fur);
+		M.SoftBall(FVector(-40, 0, 4), FVector(33, 25, 29), Fur);
+		M.SoftTube(FVector(40, 0, 8), FVector(56, 0, 20), 21, 17, Fur);
+		M.SoftBall(FVector(-6, 0, 31), FVector(56, 7, 8), FurDark); M.AsPaint();
+		M.SoftBall(FVector(2, 0, -25), FVector(64, 24, 17), Cream); M.AsPaint();
+		M.SoftBall(FVector(-72, 0, 1), FVector(12, 15, 17), White); M.AsPaint();
+		for (int32 i = 0; i < 7; ++i) for (int32 S = -1; S <= 1; S += 2)
+		{
+			M.SoftBall(FVector(-50 + i * 13, S * 22, 13 + (i % 2) * 7), FVector(3.4f, 9, 3.2f), Cream); M.AsPaint();
+		}
+		M.Melt(16.f, 1.35f);
 	}
 	else if (N == TEXT("DeerNeck"))
 	{
-		M.Tube(FVector(-6, 0, -14), FVector(30, 0, 50), 20, 11, 8, Fur);
-		M.Tube(FVector(8, 0, -14), FVector(35, 0, 40), 12, 7, 7, Cream);
+		M.SoftTube(FVector(-8, 0, -14), FVector(30, 0, 50), 20, 11, Fur);
+		M.SoftTube(FVector(10, 0, -24), FVector(44, 0, 42), 11, 6.5f, Cream); M.AsPaint();
+		M.Melt(4.f, 1.7f);
 	}
 	else if (N == TEXT("DeerHead"))
 	{
-		M.Blob(FVector(8, 0, 6), FVector(20, 12, 14), Fur);
-		M.Tube(FVector(18, 0, 3), FVector(42, 0, -4), 9.5f, 6.5f, 7, Fur);
-		M.Tube(FVector(14, 0, -3), FVector(41, 0, -8), 7, 4.5f, 6, Cream);
-		M.Blob(FVector(43, 0, -2), FVector(4.5f, 5.5f, 4), Black);
+		M.SoftBall(FVector(7, 0, 7), FVector(20, 13, 14.5f), Fur);
+		M.SoftTube(FVector(18, 0, 2), FVector(41, 0, -3), 10, 7.2f, Fur);
+		M.SoftTube(FVector(20, 0, -9), FVector(46, 0, -10), 5.5f, 6, Cream); M.AsPaint();
 		for (int32 S = -1; S <= 1; S += 2)
 		{
-			M.Blob(FVector(17, S * 10.5f, 10), FVector(4, 2.4f, 4.6f), Black);
-			M.Blob(FVector(18.5f, S * 12.4f, 12), FVector(1.3f, .8f, 1.4f), White);
-			M.Tube(FVector(-2, S * 9, 14), FVector(-10, S * 32, 24), 6.5f, 0, 5, FurDark);
-			M.Tube(FVector(2, S * 6, 16), FVector(-10, S * 17, 44), 3.4f, 2.6f, 5, Antler);
-			M.Tube(FVector(-10, S * 17, 44), FVector(4, S * 27, 70), 2.6f, .6f, 5, Antler);
-			M.Tube(FVector(-10, S * 17, 44), FVector(-26, S * 23, 64), 2.4f, .5f, 5, Antler);
-			M.Tube(FVector(-3, S * 11, 30), FVector(14, S * 15, 46), 2.2f, .5f, 5, Antler);
+			const FVector Ear = FVector(-9, S * 23, 11).GetSafeNormal();
+			M.SoftBall(FVector(-6, S * 21, 20), FVector(15, 7, 3.4f), FurDark, Ear);
+			M.SoftBall(FVector(-3, S * 22, 18.5f), FVector(10, 4, 3.2f), Cream, Ear); M.AsPaint();
+			M.SoftBall(FVector(17, S * 12, 9.5f), FVector(9, 4, 9), Cream); M.AsPaint();
 		}
+		M.Melt(6.f, 1.1f);
+		for (int32 S = -1; S <= 1; S += 2)
+		{
+			M.SoftTube(FVector(2, S * 6, 15), FVector(-10, S * 17, 44), 3.6f, 2.9f, Antler);
+			M.SoftTube(FVector(-10, S * 17, 44), FVector(4, S * 27, 70), 2.9f, 1.5f, Antler);
+			M.SoftTube(FVector(-10, S * 17, 44), FVector(-26, S * 23, 64), 2.7f, 1.4f, Antler);
+			M.SoftTube(FVector(-3, S * 11, 30), FVector(14, S * 15, 46), 2.5f, 1.3f, Antler);
+			M.Melt(3.f, 1.1f);
+			M.Blob(FVector(17.5f, S * 10.8f, 10), FVector(5.4f, 3.2f, 6.2f), Black);
+			M.Blob(FVector(20, S * 13, 12.6f), FVector(1.7f, 1.1f, 1.9f), White);
+		}
+		M.Blob(FVector(46.5f, 0, .5f), FVector(4.6f, 6, 4.4f), Black);
 	}
-	else if (N == TEXT("DeerTail")) { M.Blob(FVector(-7, 0, 2), FVector(12, 6, 8), White); M.Blob(FVector(-5, 0, 6), FVector(11, 5, 5), FurDark); }
-	else if (N == TEXT("DeerThigh")) { M.Blob(FVector(0, 0, -8), FVector(15, 10, 22), Fur); M.Tube(FVector(0, 0, -10), FVector(0, 0, -50), 9.5f, 5.8f, 6, Fur); }
-	else if (N == TEXT("DeerShin")) { M.Tube(FVector(0, 0, 3), FVector(0, 0, -40), 5.8f, 4, 6, FurDark); M.Tube(FVector(0, 0, -38), FVector(2, 0, -47), 4.6f, 6.4f, 6, Black); }
+	else if (N == TEXT("DeerTail"))
+	{
+		M.SoftBall(FVector(-7, 0, 2), FVector(13, 6.5f, 8.5f), White);
+		M.SoftBall(FVector(-5, 0, 10), FVector(13, 5, 5), FurDark); M.AsPaint();
+		M.Melt(2.f, 1.3f);
+	}
+	else if (N == TEXT("DeerThigh"))
+	{
+		M.SoftBall(FVector(0, 0, -8), FVector(15, 10, 22), Fur);
+		M.SoftTube(FVector(0, 0, -10), FVector(0, 0, -49), 9.5f, 6, Fur);
+		M.Melt(10.f, 1.6f);
+	}
+	else if (N == TEXT("DeerShin"))
+	{
+		M.SoftTube(FVector(0, 0, 0), FVector(0, 0, -38), 6, 4.2f, FLowPoly::Shade(Fur, -.12f));
+		M.SoftTube(FVector(.5f, 0, -38), FVector(1.5f, 0, -41.2f), 4.8f, 5.9f, Black);
+		M.Melt(2.f, 1.2f);
+	}
 	// ---- Hunter (faces +X)
 	else if (N == TEXT("HunterTorso"))
 	{
-		M.Blob(FVector(0, 0, 4), FVector(19, 24, 18), Denim);
-		M.Tube(FVector(0, 0, 4), FVector(0, 0, 58), 23, 25, 8, Orange);
-		M.Blob(FVector(0, 0, 56), FVector(20, 28, 11), Olive);
-		M.Tube(FVector(0, 0, 8), FVector(0, 0, 14), 25, 25, 8, BarkDark);
-		M.Box(FVector(-25, 0, 34), FVector(9, 17, 21), Olive);
-		for (int32 S = -1; S <= 1; S += 2) M.Box(FVector(22, S * 9, 34), FVector(2.5f, 2.5f, 20), FColor(240, 226, 120));
+		M.SoftBall(FVector(0, 0, 4), FVector(18, 23, 18), Denim);
+		M.SoftBall(FVector(0, 0, 32), FVector(22, 26, 32), Orange);
+		M.SoftBall(FVector(0, 0, 53), FVector(17, 28, 13), Olive);
+		M.SoftBall(FVector(0, 0, 9), FVector(60, 60, 4), BarkDark); M.AsPaint();
+		for (int32 S = -1; S <= 1; S += 2) { M.SoftTube(FVector(22, S * 10, 14), FVector(18, S * 11, 56), 5, 5, FColor(240, 226, 120)); M.AsPaint(); }
+		M.Melt(9.f, 1.1f);
+		M.Box(FVector(20.5f, 0, 9), FVector(2, 4.5f, 3.5f), FColor(214, 180, 84));
+		M.Box(FVector(-26, 0, 33), FVector(10, 17, 20), Olive);
+		M.Box(FVector(-27, 0, 47), FVector(11.5f, 18, 7), FLowPoly::Shade(Olive, -.2f));
 	}
 	else if (N == TEXT("HunterHead"))
 	{
-		M.Tube(FVector(0, 0, -8), FVector(0, 0, 4), 7, 7, 6, Skin);
-		M.Blob(FVector(1, 0, 14), FVector(14, 13, 16), Skin);
-		M.Blob(FVector(5, 0, 5), FVector(12, 12, 10), FColor(110, 66, 38));
-		M.Blob(FVector(15, 0, 13), FVector(4, 3, 3.5f), FLowPoly::Shade(Skin, -.08f));
-		for (int32 S = -1; S <= 1; S += 2) M.Blob(FVector(13, S * 5, 18), FVector(2, 1.8f, 2.4f), Black);
-		M.Tube(FVector(0, 0, 22), FVector(0, 0, 25), 23, 22, 10, FColor(98, 74, 48));
-		M.Tube(FVector(0, 0, 24), FVector(0, 0, 38), 14, 10, 8, FColor(112, 84, 54));
-		M.Tube(FVector(0, 0, 25), FVector(0, 0, 28), 14.8f, 14.4f, 8, Orange);
+		const FColor Hair(110, 66, 38), Hat(112, 84, 54);
+		M.SoftTube(FVector(0, 0, -8), FVector(0, 0, 6), 7, 7, Skin);
+		M.SoftBall(FVector(1, 0, 14), FVector(14.5f, 13.5f, 16), Skin);
+		M.SoftBall(FVector(4, 0, 4.5f), FVector(13, 13, 10.5f), Hair);
+		for (int32 S = -1; S <= 1; S += 2) M.SoftBall(FVector(0, S * 14, 14), FVector(3.5f, 2.5f, 4.5f), Skin);
+		M.Melt(3.f, 1.1f);
+		M.Blob(FVector(16, 0, 13), FVector(4.6f, 4, 4), FLowPoly::Shade(Skin, -.08f));
+		for (int32 S = -1; S <= 1; S += 2)
+		{
+			M.Blob(FVector(13.4f, S * 5.6f, 18), FVector(2.2f, 2.2f, 3.1f), Black);
+			M.Blob(FVector(15.4f, S * 5.2f, 19.2f), FVector(.7f), White);
+			M.Blob(FVector(15.6f, S * 3.6f, 8.6f), FVector(2.4f, 5, 2.4f), Hair, 0.f, 0, FRotator(0, 0, S * -14));   // moustache
+		}
+		M.SoftBall(FVector(0, 0, 24), FVector(25, 23, 2.4f), FLowPoly::Shade(Hat, -.1f));
+		M.SoftBall(FVector(0, 0, 29), FVector(15, 14, 14), Hat);
+		M.SoftBall(FVector(0, 0, 28), FVector(40, 40, 2.4f), Orange); M.AsPaint();
+		M.Melt(3.f, 1.1f);
 	}
-	else if (N == TEXT("HunterThigh")) M.Tube(FVector(0, 0, 4), FVector(0, 0, -42), 11, 8.5f, 7, Denim);
-	else if (N == TEXT("HunterShin")) { M.Tube(FVector(0, 0, 2), FVector(0, 0, -34), 8.5f, 7, 7, Denim); M.Tube(FVector(0, 0, -22), FVector(0, 0, -44), 9, 8, 7, BarkDark); M.Box(FVector(6, 0, -42), FVector(14, 7, 4), BarkDark); }
+	else if (N == TEXT("HunterThigh")) { M.SoftTube(FVector(0, 0, -2), FVector(0, 0, -40), 11.5f, 8.8f, Denim); M.Melt(2.f, 1.6f); }
+	else if (N == TEXT("HunterShin"))
+	{
+		M.SoftTube(FVector(0, 0, -2), FVector(0, 0, -24), 8.8f, 8, Denim);
+		M.SoftTube(FVector(0, 0, -24), FVector(0, 0, -36), 9.4f, 8.6f, BarkDark);
+		M.SoftBall(FVector(6, 0, -39), FVector(15, 8.4f, 7), BarkDark);
+		M.Melt(5.f, 1.4f);
+	}
 	else if (N == TEXT("HunterArms"))
 	{
-		M.Tube(FVector(0, 29, 0), FVector(16, 27, -24), 8.5f, 7, 6, Olive); M.Tube(FVector(16, 27, -24), FVector(34, 14, -10), 7, 5, 6, Olive); M.Blob(FVector(36, 12, -9), FVector(6), Skin);
-		M.Tube(FVector(0, -29, 0), FVector(26, -20, -20), 8.5f, 7, 6, Olive); M.Tube(FVector(26, -20, -20), FVector(60, 8, -9), 7, 5, 6, Olive); M.Blob(FVector(62, 10, -8), FVector(6), Skin);
+		M.SoftTube(FVector(0, 27, 0), FVector(16, 27, -24), 9, 7.4f, Olive); M.SoftTube(FVector(16, 27, -24), FVector(32, 15, -11), 7.4f, 6, Olive); M.SoftBall(FVector(37, 12, -9), FVector(6.6f), Skin);
+		M.Melt(3.f, 1.3f);
+		M.SoftTube(FVector(0, -27, 0), FVector(26, -20, -20), 9, 7.4f, Olive); M.SoftTube(FVector(26, -20, -20), FVector(57, 6, -10), 7.4f, 6, Olive); M.SoftBall(FVector(62, 10, -8), FVector(6.6f), Skin);
+		M.Melt(3.f, 1.3f);
 	}
 	else if (N == TEXT("Rifle"))
 	{
 		M.Box(FVector(-22, 0, -5), FVector(15, 2.6f, 6), FColor(126, 78, 44), FRotator(12, 0, 0));
 		M.Box(FVector(6, 0, 0), FVector(18, 3, 4.6f), FColor(126, 78, 44));
 		M.Box(FVector(30, 0, -.5f), FVector(14, 2.6f, 3), FColor(140, 90, 52));
-		M.Tube(FVector(10, 0, 3), FVector(68, 0, 3), 2, 1.8f, 7, FColor(62, 66, 72));
-		M.Tube(FVector(0, 0, 10), FVector(24, 0, 10), 2.7f, 3.2f, 7, FColor(44, 46, 50));
+		M.Tube(FVector(10, 0, 3), FVector(68, 0, 3), 2, 1.8f, 12, FColor(62, 66, 72));
+		M.Tube(FVector(0, 0, 10), FVector(24, 0, 10), 2.7f, 3.2f, 14, FColor(44, 46, 50));
 		M.Box(FVector(6, 0, 6.5f), FVector(1.5f, 1.2f, 3), Metal); M.Box(FVector(18, 0, 6.5f), FVector(1.5f, 1.2f, 3), Metal);
 		M.Blob(FVector(-4, 0, -8), FVector(5, 1.5f, 5), Metal);
 	}

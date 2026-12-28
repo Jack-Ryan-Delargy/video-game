@@ -147,36 +147,32 @@ void AForestWorld::BeginPlay()
 
 void AForestWorld::BuildGround()
 {
-	const float Half = PlayHalfSize + 3000.f, Cell = 160.f;
-	const int32 N = FMath::RoundToInt(2 * Half / Cell);
+	const float Half = PlayHalfSize + 3000.f, Cell = 120.f;
+	const int32 N = FMath::RoundToInt(2 * Half / Cell), Row = N + 1;
 	TArray<FVector> V, Nrm; TArray<int32> T; TArray<FVector2D> UV; TArray<FColor> C; TArray<FProcMeshTangent> Tan;
-	auto Add = [&](FVector P0, FVector P1, FVector P2)
+	for (int32 X = 0; X <= N; ++X) for (int32 Y = 0; Y <= N; ++Y)
 	{
-		if (FLowPoly::Normal(P0, P1, P2).Z < 0) Swap(P1, P2);
-		const FVector Mid = (P0 + P1 + P2) / 3.f, Normal = FLowPoly::Normal(P0, P1, P2);
-		const float Creek = CreekDistance(Mid.X, Mid.Y);
-		const float Patch = FMath::PerlinNoise2D(FVector2D(Mid) / 700.f + 3.f), Fine = FMath::PerlinNoise2D(FVector2D(Mid) / 170.f + 9.f);
-		FLinearColor Col = FMath::Lerp(FLinearColor(134, 92, 48), FLinearColor(110, 106, 52), FMath::Clamp(Patch * 1.5f + .5f, 0.f, 1.f));
-		if (Fine > .3f) Col = FMath::Lerp(Col, FLinearColor(188, 108, 44), .55f);
+		const FVector P = Ground(-Half + X * Cell, -Half + Y * Cell);
+		const FVector2D Flat(P);
+		const float Creek = CreekDistance(P.X, P.Y);
+		const float Patch = FMath::PerlinNoise2D(Flat / 700.f + 3.f), Fine = FMath::PerlinNoise2D(Flat / 330.f + 9.f);
+		FLinearColor Col = FMath::Lerp(FLinearColor(134, 92, 48), FLinearColor(110, 106, 52), FMath::SmoothStep(-.22f, .22f, Patch));
+		Col = FMath::Lerp(Col, FLinearColor(180, 106, 46), .6f * FMath::SmoothStep(.1f, .35f, Fine));
 		if (Creek < 420.f) Col = FMath::Lerp(FLinearColor(146, 126, 92), Col, FMath::SmoothStep(250.f, 420.f, Creek));
-		const float ToCamp = FVector2D::Distance(FVector2D(Mid), Camp);
+		const float ToCamp = FVector2D::Distance(Flat, Camp);
 		if (ToCamp < 1300.f) Col = FMath::Lerp(FLinearColor(128, 98, 66), Col, FMath::SmoothStep(700.f, 1300.f, ToCamp));
 		Col *= 1.f + Fine * .14f;
-		for (const FVector& P : {P0, P1, P2})
-		{
-			T.Add(V.Add(P)); Nrm.Add(Normal); UV.Add(FVector2D(P) / 100.f);
-			C.Add(FColor(FMath::Clamp(Col.R, 0.f, 255.f), FMath::Clamp(Col.G, 0.f, 255.f), FMath::Clamp(Col.B, 0.f, 255.f)));
-			Tan.Add(FProcMeshTangent(1, 0, 0));
-		}
-	};
+		V.Add(P); Nrm.Add(GroundNormal(P.X, P.Y)); UV.Add(Flat / 100.f); Tan.Add(FProcMeshTangent(1, 0, 0));
+		C.Add(FColor(FMath::Clamp(Col.R, 0.f, 255.f), FMath::Clamp(Col.G, 0.f, 255.f), FMath::Clamp(Col.B, 0.f, 255.f)));
+	}
+	auto Add = [&](int32 A, int32 B, int32 D) { if (FLowPoly::Normal(V[A], V[B], V[D]).Z < 0) Swap(B, D); T.Append({A, B, D}); };
 	for (int32 X = 0; X < N; ++X) for (int32 Y = 0; Y < N; ++Y)
 	{
-		const float X0 = -Half + X * Cell, Y0 = -Half + Y * Cell;
-		const FVector A = Ground(X0, Y0), B = Ground(X0 + Cell, Y0), D = Ground(X0 + Cell, Y0 + Cell), E = Ground(X0, Y0 + Cell);
+		const int32 A = X * Row + Y, B = A + Row, D = B + 1, E = A + 1;
 		if ((X + Y) & 1) { Add(A, B, D); Add(A, D, E); } else { Add(A, B, E); Add(B, D, E); }
 	}
 	GroundMesh->CreateMeshSection(0, V, T, Nrm, UV, C, Tan, true);
-	GroundMesh->SetMaterial(0, UHuntArt::Get(this)->Material("M_LowPoly"));
+	GroundMesh->SetMaterial(0, UHuntArt::Get(this)->Material("M_Ground"));
 
 	const float S = PlayHalfSize + 500.f;
 	Water->CreateMeshSection(0, {FVector(-S, -400, -80), FVector(S, -400, -80), FVector(S, 2200, -80), FVector(-S, 2200, -80)}, {0, 2, 1, 0, 3, 2},
@@ -461,6 +457,20 @@ void AForestWorld::NextPhoto()
 		if (AHunterCharacter* Hunter = GetWorld()->SpawnActor<AHunterCharacter>(Ground(At.X, At.Y, 94), (Spot - At).Rotation(), P)) { Hunter->GetCharacterMovement()->DisableMovement(); Model2 = Hunter; }
 		Overview->SetWorldLocationAndRotation(Cam, (Spot + FVector(0, 0, 190) - Cam).Rotation());
 		Overview->SetFieldOfView(75.f);
+		return;
+	}
+	static const bool bPortrait = FParse::Param(FCommandLine::Get(), TEXT("HuntPortrait"));   // a deer and a hunter from close by
+	if (bPortrait)
+	{
+		const FVector2D Open(Camp.X, Camp.Y + 700);
+		const FVector Look = FRotator(0, N * 45.f, 0).Vector(), Right = Look ^ FVector::UpVector;
+		if (Model) Model->Destroy();
+		const FVector A = Ground(Open.X + Right.X * 85, Open.Y + Right.Y * 85, 70), B = Ground(Open.X - Right.X * 85, Open.Y - Right.Y * 85, 94);
+		if (ADeerCharacter* D = GetWorld()->SpawnActor<ADeerCharacter>(A, FRotator(0, 60, 0), P)) { D->GetCharacterMovement()->DisableMovement(); Model = D; }
+		if (AHunterCharacter* H = GetWorld()->SpawnActor<AHunterCharacter>(B, FRotator(0, 60, 0), P)) { H->GetCharacterMovement()->DisableMovement(); Model2 = H; }
+		const FVector Cam = Ground(Open.X + Look.X * 330, Open.Y + Look.Y * 330, 165);
+		Overview->SetWorldLocationAndRotation(Cam, (Ground(Open.X, Open.Y, 105) - Cam).Rotation());
+		Overview->SetFieldOfView(65.f);
 		return;
 	}
 	const FVector Eye = Ground(Spot.X + Side.X * Away, Spot.Y + Side.Y * Away, 165);
