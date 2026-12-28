@@ -1,0 +1,39 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "AIController.h"
+#include "HuntBot.generated.h"
+
+class AHunterCharacter;
+class ADeerCharacter;
+
+/** A simple computer player that can take either side. Runs only on the host's PC. */
+UCLASS()
+class AHuntBot : public AAIController
+{
+	GENERATED_BODY()
+public:
+	AHuntBot();
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	void PlayHunter(AHunterCharacter* Me, float Dt);
+	void PlayDeer(ADeerCharacter* Me, float Dt);
+	/** Walks towards a point, stepping around trees and rocks. */
+	void Steer(ACharacter* Me, const FVector& Goal, float Dt);
+	bool CanSee(const APawn* Me, const APawn* Them) const;
+	FVector RandomSpot(const FVector& Near, float Radius) const;
+
+	FVector Goal = FVector::ZeroVector;
+	float GoalUntil = 0.f;
+	float PauseUntil = 0.f;
+	float AlertUntil = 0.f;
+	float AimSince = 0.f;
+	float NextShot = 0.f;
+	float StuckTime = 0.f;
+	float DodgeUntil = 0.f;
+	float DodgeYaw = 0.f;
+	float SideBias = 1.f;
+	FVector LastSeen = FVector::ZeroVector;
+	float LastSeenTime = -100.f;
+	TWeakObjectPtr<ADeerCharacter> Prey;
+};

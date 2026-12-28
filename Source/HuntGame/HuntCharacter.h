@@ -1,0 +1,83 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "HuntCharacter.generated.h"
+
+class UCameraComponent;
+class UStaticMeshComponent;
+
+/** Movement with sprinting that is predicted on the player's own PC, so it feels instant online. */
+UCLASS()
+class UHuntMovement : public UCharacterMovementComponent
+{
+	GENERATED_BODY()
+public:
+	bool bWantsSprint = false;
+	virtual float GetMaxSpeed() const override;
+	virtual bool DoJump(bool bReplayingMoves) override;
+	virtual void UpdateFromCompressedFlags(uint8 Flags) override;
+	virtual FNetworkPredictionData_Client* GetPredictionData_Client() const override;
+};
+
+/** What hunters and animals share: input, stamina, footsteps and holding E. */
+UCLASS(Abstract)
+class AHuntCharacter : public ACharacter
+{
+	GENERATED_BODY()
+public:
+	AHuntCharacter(const FObjectInitializer& Init);
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	virtual float SpeedFor(bool bSprint, bool bSneak) const { return 400.f; }
+	virtual float LeapBoost() const { return 0.f; }
+	virtual bool IsFrozen() const;
+
+	/** What holding E would act on right now, or null. Works on every PC. */
+	virtual AHuntCharacter* FindInteractTarget() const { return nullptr; }
+	virtual float InteractSeconds() const { return 1.f; }
+	virtual void FinishInteract(AHuntCharacter* Target) {}
+	void SetInteracting(bool bHeld);
+
+	void SetSprint(bool bOn);
+	UHuntMovement* HuntMove() const { return CastChecked<UHuntMovement>(GetCharacterMovement()); }
+	float ServerNow() const;
+	FString PlayerLabel() const;
+
+	UPROPERTY(Replicated) float InteractProgress = 0.f;
+	float Stamina = 1.f;
+	bool bExhausted = false;
+
+protected:
+	virtual bool CanJumpInternal_Implementation() const override;
+	virtual void OnJumped_Implementation() override;
+	virtual void OnFootstep(float Speed) {}
+	virtual float StrideLength() const { return 150.f; }
+	virtual float SprintSeconds() const { return 5.f; }
+	UStaticMeshComponent* AddPart(FName Name, USceneComponent* Parent, const FVector& Where);
+	void LoadParts();
+
+	UFUNCTION(Server, Reliable) void ServerSetInteracting(bool bHeld);
+	void MoveForward(float V);
+	void MoveRight(float V);
+	void Turn(float V);
+	void Look(float V);
+	void SprintOn() { bSprintHeld = true; }
+	void SprintOff() { bSprintHeld = false; }
+	void SneakOn() { Crouch(); }
+	void SneakOff() { UnCrouch(); }
+	void InteractOn() { SetInteracting(true); }
+	void InteractOff() { SetInteracting(false); }
+
+	bool bSprintHeld = false;
+	bool bInteracting = false;
+	float LookScale = 1.f;
+	float Stride = 0.f;       // walking animation phase
+	float StepDistance = 0.f;
+	FVector LastSpot = FVector::ZeroVector;
+
+	/** Mesh name for each visual part, filled in by the constructor. */
+	TArray<TPair<UStaticMeshComponent*, FName>> Parts;
+};

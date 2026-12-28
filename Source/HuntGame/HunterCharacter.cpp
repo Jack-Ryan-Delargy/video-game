@@ -1,0 +1,198 @@
+#include "HunterCharacter.h"
+#include "HuntGame.h"
+#include "DeerCharacter.h"
+#include "HuntGameMode.h"
+#include "HuntState.h"
+#include "LowPoly.h"
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/InputComponent.h"
+#include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "EngineUtils.h"
+#include "GameFramework/ProjectileMovementComponent.h"
+
+AHunterCharacter::AHunterCharacter(const FObjectInitializer& Init) : Super(Init)
+{
+	GetCapsuleComponent()->InitCapsuleSize(36.f, 92.f);
+	GetMesh()->SetRelativeLocation(FVector(0, 0, -92));
+	GetCharacterMovement()->SetCrouchedHalfHeight(62.f);
+	GetCharacterMovement()->JumpZVelocity = 430.f;
+	BaseEyeHeight = 72.f;
+	CrouchedEyeHeight = 44.f;
+	bUseControllerRotationYaw = true;
+
+	Camera = CreateDefaultSubobject<UCameraComponent>("Camera");
+	Camera->SetupAttachment(GetCapsuleComponent());
+	Camera->SetRelativeLocation(FVector(6, 0, 72));
+	Camera->bUsePawnControlRotation = true;
+	Camera->SetFieldOfView(95.f);
+
+	Torso = AddPart("HunterTorso", GetMesh(), FVector(0, 0, 90));
+	Head = AddPart("HunterHead", Torso, FVector(0, 0, 68));
+	Arms = AddPart("HunterArms", Torso, FVector(0, 0, 52));
+	HeldRifle = AddPart("Rifle", Arms, FVector(38, 12, -4));
+	for (int32 i = 0; i < 2; ++i)
+	{
+		Thigh[i] = AddPart("HunterThigh", GetMesh(), FVector(0, i ? 11 : -11, 88));
+		Shin[i] = AddPart("HunterShin", Thigh[i], FVector(0, 0, -42));
+	}
+	for (UStaticMeshComponent* C : {Torso.Get(), Head.Get(), Arms.Get(), HeldRifle.Get(), Thigh[0].Get(), Thigh[1].Get(), Shin[0].Get(), Shin[1].Get()})
+		C->SetOwnerNoSee(true);
+	ViewRifle = AddPart("Rifle", Camera, FVector(34, 15, -15));
+	ViewRifle->SetOnlyOwnerSee(true);
+	ViewRifle->SetRelativeScale3D(FVector(.7f));
+	ViewRifle->SetCastShadow(false);
+}
+
+void AHunterCharacter::BeginPlay() { Super::BeginPlay(); LoadParts(); }
+
+void AHunterCharacter::SetupPlayerInputComponent(UInputComponent* Input)
+{
+	Super::SetupPlayerInputComponent(Input);
+	Input->BindAction("Fire", IE_Pressed, this, &AHunterCharacter::Fire);
+	Input->BindAction("Zoom", IE_Pressed, this, &AHunterCharacter::ZoomOn);
+	Input->BindAction("Zoom", IE_Released, this, &AHunterCharacter::ZoomOff);
+}
+
+bool AHunterCharacter::IsFrozen() const
+{
+	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	return Super::IsFrozen() || (GS && GS->Phase == EHuntPhase::Hide);
+}
+
+float AHunterCharacter::ReloadFraction() const { return FMath::Clamp((GetWorld()->GetTimeSeconds() - LastShot) / ReloadSeconds, 0.f, 1.f); }
+
+void AHunterCharacter::Fire()
+{
+	if (IsFrozen() || ReloadFraction() < 1.f) return;
+	ShotEffects();
+	const FVector Direction = GetBaseAimRotation().Vector();
+	ServerFire(GetPawnViewLocation() + Direction * 30.f, Direction);
+}
+
+void AHunterCharacter::ServerFire_Implementation(FVector_NetQuantize From, FVector_NetQuantizeNormal Direction)
+{
+	// A little slack, because messages do not arrive perfectly evenly.
+	const bool bRemote = !IsLocallyControlled();
+	if (IsFrozen() || (bRemote && ReloadFraction() < .92f) || FVector::Dist(From, GetActorLocation()) > 300.f) return;
+	LastShot = GetWorld()->GetTimeSeconds();
+	UE_LOG(LogHunt, Verbose, TEXT("%s fired from %s"), *PlayerLabel(), *From.ToCompactString());
+	FActorSpawnParameters P;
+	P.Owner = this;
+	P.Instigator = this;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	GetWorld()->SpawnActor<ADart>(From, FVector(Direction).Rotation(), P);
+	MulticastFired();
+}
+
+void AHunterCharacter::MulticastFired_Implementation() { if (!IsLocallyControlled()) ShotEffects(); }
+
+void AHunterCharacter::ShotEffects()
+{
+	LastShot = GetWorld()->GetTimeSeconds();
+	Kick = 1.f;
+	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Shot", GetActorLocation(), .8f, 6500.f);
+}
+
+AHuntCharacter* AHunterCharacter::FindInteractTarget() const
+{
+	for (TActorIterator<ADeerCharacter> It(GetWorld()); It; ++It)
+		if (It->State == EAnimalState::Asleep && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 260.f) return *It;
+	return nullptr;
+}
+
+void AHunterCharacter::FinishInteract(AHuntCharacter* Target)
+{
+	if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->Catch(this, CastChecked<ADeerCharacter>(Target));
+}
+
+void AHunterCharacter::OnFootstep(float Speed)
+{
+	if (Speed < 250.f) return;   // sneaking is silent
+	const bool bRun = Speed > 520.f;
+	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Step", GetActorLocation(), IsLocallyControlled() ? .25f : bRun ? .9f : .5f, bRun ? 3000.f : 1500.f, FMath::FRandRange(.85f, 1.1f));
+}
+
+void AHunterCharacter::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	const float Speed = GetVelocity().Size2D();
+	Stride += Speed * Dt / 46.f;
+	const float Swing = FMath::Clamp(Speed / 440.f, 0.f, 1.3f) * 30.f, Bend = bIsCrouched ? 1.f : 0.f;
+	Kick = FMath::FInterpTo(Kick, 0.f, Dt, 7.f);
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const float S = FMath::Sin(Stride + i * PI);
+		Thigh[i]->SetRelativeRotation(FRotator(S * Swing + Bend * 62.f, 0, 0));
+		Shin[i]->SetRelativeRotation(FRotator(-FMath::Max(0.f, FMath::Cos(Stride + i * PI)) * Swing * 1.5f - Bend * 105.f, 0, 0));
+		Thigh[i]->SetRelativeLocation(FVector(0, i ? 11 : -11, 88 - Bend * 34.f));
+	}
+	Torso->SetRelativeLocation(FVector(0, 0, 90 - Bend * 34.f + FMath::Abs(FMath::Sin(Stride)) * Swing * .1f));
+	Torso->SetRelativeRotation(FRotator(-Speed / 690.f * 9.f, 0, 0));
+	const float Pitch = FRotator::NormalizeAxis(GetBaseAimRotation().Pitch);
+	Arms->SetRelativeRotation(FRotator(Pitch * .8f + Kick * 8.f, 0, 0));
+	Head->SetRelativeRotation(FRotator(Pitch * .6f, 0, 0));
+
+	if (IsLocallyControlled())
+	{
+		const float Fov = FMath::FInterpTo(Camera->FieldOfView, bZoom ? 28.f : 95.f, Dt, 12.f);
+		Camera->SetFieldOfView(Fov);
+		LookScale = Fov / 95.f;
+		Camera->SetRelativeLocation(FVector(6, 0, FMath::FInterpTo(Camera->GetRelativeLocation().Z, BaseEyeHeight * (bIsCrouched ? .6f : 1.f), Dt, 14.f)));
+		const float Lower = (1.f - ReloadFraction()) * 9.f;   // the rifle dips while reloading
+		ViewRifle->SetRelativeLocation(FVector(30 - Kick * 9.f, 13 + FMath::Cos(Stride) * Swing * .03f, -15 - Lower + FMath::Abs(FMath::Sin(Stride)) * Swing * .04f));
+		ViewRifle->SetRelativeRotation(FRotator(Kick * 7.f - Lower * 1.5f, 0, 0));
+		ViewRifle->SetVisibility(!bZoom);
+	}
+}
+
+// ---- Dart -------------------------------------------------------------------
+
+ADart::ADart()
+{
+	bReplicates = true;
+	SetReplicatingMovement(true);
+	InitialLifeSpan = 4.f;
+	Ball = CreateDefaultSubobject<USphereComponent>("Ball");
+	Ball->InitSphereRadius(9.f);
+	Ball->SetCollisionProfileName("BlockAllDynamic");
+	Ball->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	Ball->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+	Ball->SetNotifyRigidBodyCollision(true);
+	RootComponent = Ball;
+	Visual = CreateDefaultSubobject<UStaticMeshComponent>("Visual");
+	Visual->SetupAttachment(Ball);
+	Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Visual->SetCastShadow(false);
+	Flight = CreateDefaultSubobject<UProjectileMovementComponent>("Flight");
+	Flight->InitialSpeed = Flight->MaxSpeed = AHunterCharacter::DartSpeed;
+	Flight->ProjectileGravityScale = .5f;
+	Flight->bRotationFollowsVelocity = true;
+}
+
+void ADart::BeginPlay()
+{
+	Super::BeginPlay();
+	if (UHuntArt* Art = UHuntArt::Get(this)) Visual->SetStaticMesh(Art->Mesh("Dart"));
+	if (GetInstigator())
+	{
+		Ball->IgnoreActorWhenMoving(GetInstigator(), true);
+		GetInstigator()->MoveIgnoreActorAdd(this);
+	}
+	Ball->OnComponentHit.AddDynamic(this, &ADart::OnHit);
+}
+
+void ADart::OnHit(UPrimitiveComponent*, AActor* Other, UPrimitiveComponent*, FVector, const FHitResult& Hit)
+{
+	if (bLanded) return;
+	bLanded = true;
+	Ball->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (!HasAuthority()) return;
+	if (ADeerCharacter* Deer = Cast<ADeerCharacter>(Other))
+	{
+		if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->DartHit(Cast<AHunterCharacter>(GetInstigator()), Deer);
+		SetLifeSpan(.05f);
+	}
+	else SetLifeSpan(2.5f);
+}

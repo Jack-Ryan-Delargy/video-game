@@ -1,0 +1,13 @@
+using UnrealBuildTool;
+
+public class HuntGame : ModuleRules
+{
+	public HuntGame(ReadOnlyTargetRules Target) : base(Target)
+	{
+		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		PublicDependencyModuleNames.AddRange(new string[] {
+			"Core", "CoreUObject", "Engine", "InputCore", "AIModule", "Slate", "SlateCore",
+			"ProceduralMeshComponent", "MeshDescription", "StaticMeshDescription", "Sockets", "NetCore"
+		});
+	}
+}
