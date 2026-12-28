@@ -175,6 +175,25 @@ void AHuntBot::PlayDeer(ADeerCharacter* Me, float Dt)
 			}
 	Me->SetInteracting(false);
 
+	// Never rest beside the cages: run out of camp on the side of the cage row we are already on.
+	if (FVector2D::Distance(FVector2D(Here), AForestWorld::Camp) < 2500.f)
+	{
+		if (Now > GoalUntil || FVector2D::Distance(FVector2D(Goal), AForestWorld::Camp) < 3000.f || FVector::Dist2D(Goal, Here) < 200.f)
+		{
+			const float Side = Here.Y > AForestWorld::Camp.Y - 850.f ? 90.f : -90.f;
+			const FVector Out = FRotator(0, Side + FMath::FRandRange(-70.f, 70.f), 0).Vector();
+			Goal = RandomSpot(FVector(AForestWorld::Camp, 0) + Out * 4200.f, 600.f);
+			GoalUntil = Now + 10.f;
+		}
+		bWantsTree = false;
+		PauseUntil = 0.f;
+		if (Me->bIsCrouched) Me->UnCrouch();
+		if (Me->bBush) Me->DoTrick();
+		Me->SetSprint(true);
+		Steer(Me, Goal, Dt);
+		return;
+	}
+
 	if (Now < PauseUntil) return;
 	if (Now > GoalUntil || FVector::Dist2D(Goal, Here) < (bWantsTree ? 90.f : 200.f))
 	{
