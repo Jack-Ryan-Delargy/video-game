@@ -2,6 +2,8 @@
 #include "HuntGame.h"
 #include "Engine/Engine.h"
 #include "OnlineSubsystem.h"
+#include "SocketSubsystem.h"
+#include "Sockets.h"
 
 #pragma warning(push)
 #pragma warning(disable: 4996)
@@ -71,11 +73,71 @@ TArray<HuntSteam::FHost> HuntSteam::FriendsHosting()
 	return Found;
 }
 
-void HuntSteam::SetHosting(const FString& Map) { if (Ready()) SteamFriends()->SetRichPresence(HostKey, Map.IsEmpty() ? nullptr : TCHAR_TO_UTF8(*Map)); }
+/** Lets friends in. The engine only does this for games that it lists on Steam, which ours are not, and it drops everyone else without a word. */
+class FDoorman
+{
+public:
+	TAtomic<bool> bOpen{false};
+	FDoorman() : OnKnock(this, &FDoorman::Knock) {}
+private:
+	STEAM_CALLBACK(FDoorman, Knock, P2PSessionRequest_t, OnKnock);   // comes in on the engine's Steam thread
+};
+
+void FDoorman::Knock(P2PSessionRequest_t* Request)
+{
+	if (!bOpen || !SteamNetworking()) return;
+	const bool bIn = SteamNetworking()->AcceptP2PSessionWithUser(Request->m_steamIDRemote);
+	UE_LOG(LogHunt, Log, TEXT("Somebody is connecting through Steam: %s"), bIn ? TEXT("let in") : TEXT("refused by Steam"));
+}
+
+void HuntSteam::SetHosting(const FString& Map)
+{
+	if (!Ready()) return;
+	static FDoorman* Doorman = new FDoorman();   // stays for as long as the game runs
+	Doorman->bOpen = !Map.IsEmpty();
+	SteamFriends()->SetRichPresence(HostKey, Map.IsEmpty() ? nullptr : TCHAR_TO_UTF8(*Map));
+}
+
+/** Passes everything between a game on this PC (port 7790) and a host on Steam, so that one PC can test joining a host for real. */
+static void Bridge(const FString& Code)
+{
+	static FSocket* Local = nullptr;
+	static TSharedPtr<FInternetAddr> Guest;
+	static int32 Out = 0, In = 0;
+	ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
+	if (!Local)
+	{
+		Local = Sockets->CreateSocket(NAME_DGram, TEXT("HuntBridge"), false);
+		const TSharedRef<FInternetAddr> At = Sockets->CreateInternetAddr();
+		bool bValid = false;
+		At->SetIp(TEXT("127.0.0.1"), bValid);
+		At->SetPort(7790);
+		Local->SetNonBlocking(true);
+		UE_LOG(LogHunt, Log, TEXT("Bridge is %s"), Local->Bind(*At) ? TEXT("open") : TEXT("broken"));
+		Guest = Sockets->CreateInternetAddr();
+	}
+	const CSteamID Host(FCString::Strtoui64(*HuntSteam::Address(Code).RightChop(6), nullptr, 10));
+	uint8 Data[2048];
+	int32 Size = 0;
+	while (Local->RecvFrom(Data, sizeof(Data), Size, *Guest) && Size > 0)
+	{
+		SteamGameServerNetworking()->SendP2PPacket(Host, Data, Size, k_EP2PSendUnreliableNoDelay, 7777);
+		if (++Out == 1) UE_LOG(LogHunt, Log, TEXT("Bridge: first packet to the host"));
+	}
+	uint32 Got = 0;
+	CSteamID From;
+	while (SteamGameServerNetworking()->ReadP2PPacket(Data, sizeof(Data), &Got, &From, 7777))
+	{
+		if (Guest->IsValid()) Local->SendTo(Data, Got, Size, *Guest);
+		if (++In == 1) UE_LOG(LogHunt, Log, TEXT("Bridge: first packet back from the host"));
+	}
+}
 
 void HuntSteam::TestServer()
 {
 	static int32 Step = 0;
+	FString Code;
+	if (Step == 2 && FParse::Value(FCommandLine::Get(), TEXT("HuntBridge="), Code)) Bridge(Code);
 	ISteamGameServer* Server = Step < 2 && IOnlineSubsystem::Get("Steam") ? SteamGameServer() : nullptr;
 	if (!Server) return;
 	if (Step == 0)
