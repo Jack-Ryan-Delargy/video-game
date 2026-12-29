@@ -13,8 +13,8 @@ UENUM()
 enum class EHuntTeam : uint8 { None, Hunters, Animals };
 
 enum class ETimes : uint8 { Hide, Round, Final, Cook };
-/** What coins buy, with the keys 1 to 4. */
-struct FWare { EIcon Icon; const TCHAR* Name; int32 Price; };
+/** What coins buy in the shop. */
+struct FWare { EIcon Icon; const TCHAR* Name; int32 Price; const TCHAR* Tip; };
 static constexpr int32 WareCount = 4;
 enum class EHunterWare : uint8 { Whistle, Trap, Uav, Reload };
 enum class EAnimalWare : uint8 { Key, Decoy, Boost, Smoke };
@@ -28,9 +28,8 @@ public:
 	AHuntPlayerState() { NetUpdateFrequency = 10.f; }
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	void AddPoints(int32 N) { Points += N; }
-	void AddCoins(int32 N) { Coins += N; }
-	/** Kept from round to round. */
-	UPROPERTY(Replicated) int32 Coins = 0;
+	/** Into the purse of this player's team. */
+	void AddCoins(int32 N);
 
 	UPROPERTY(Replicated) EHuntTeam Team = EHuntTeam::None;
 	UPROPERTY(Replicated) EHuntTeam Wish = EHuntTeam::None;
@@ -40,6 +39,8 @@ public:
 	UPROPERTY(Replicated) int32 Catches = 0;
 	UPROPERTY(Replicated) int32 Rescues = 0;
 	UPROPERTY(Replicated) bool bOut = false;
+	/** Out because nobody came to the pot in time. */
+	UPROPERTY(Replicated) bool bSoup = false;
 	// Server only
 	int32 TimesCaught = 0;
 	int32 LastHunterRound = 0;
@@ -65,6 +66,11 @@ public:
 	/** Someone shot a wild kangaroo. */
 	UFUNCTION(NetMulticast, Reliable) void WildDown(int32 Index, float Until);
 
+	/** Coins belong to the whole team, and stay from round to round. */
+	UPROPERTY(Replicated) int32 HunterCoins = 0;
+	UPROPERTY(Replicated) int32 AnimalCoins = 0;
+	int32 Purse(bool bHunters) const { return bHunters ? HunterCoins : AnimalCoins; }
+	int32& Purse(bool bHunters) { return bHunters ? HunterCoins : AnimalCoins; }
 	UPROPERTY(Replicated) EHuntPhase Phase = EHuntPhase::Lobby;
 	UPROPERTY(Replicated) float PhaseEnds = 0.f;
 	/** When the whole round ends. During Hunt this is later than PhaseEnds. */
@@ -78,6 +84,18 @@ public:
 	/** Time limits in seconds, in the order of ETimes. The host changes them, and they count from the next round. */
 	UPROPERTY(Replicated) TArray<int32> Times;
 	int32 TimeOf(ETimes Which) const { return Times.IsValidIndex(int32(Which)) ? Times[int32(Which)] : 60; }
+	/** The maps to play, one round each, in this order. Empty: every round is on the same map. */
+	UPROPERTY(Replicated) TArray<uint8> Playlist;
+	/** The round of the list that is on now, or that comes next while everybody waits. */
+	UPROPERTY(Replicated) int32 PlayPos = 0;
+	/** Going through the list by itself. */
+	UPROPERTY(Replicated) bool bPlaying = false;
+	UPROPERTY(Replicated) bool bLoop = false;
+	/** On a new map the round starts by itself at this time. 0: the host starts it. Below 0: friends are still loading. */
+	UPROPERTY(Replicated) float StartsAt = 0.f;
+	/** What comes after this round: a map, or one of these. */
+	static constexpr int32 SameMap = -2, WaitingScreen = -1;
+	int32 NextUp() const;
 	UPROPERTY(Replicated) EHuntTeam Winner = EHuntTeam::None;
 	UPROPERTY(Replicated) bool bBots = true;
 	UPROPERTY(Replicated) int32 PlayersWithBots = 5;

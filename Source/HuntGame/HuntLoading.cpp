@@ -1,5 +1,6 @@
 #include "HuntLoading.h"
 #include "LowPoly.h"
+#include "HuntKeys.h"
 #include "WildWorld.h"
 #include "MoviePlayer.h"
 #include "Styling/CoreStyle.h"
@@ -17,7 +18,7 @@ static const TCHAR* Tips[] = {
 	TEXT("A dart in the foot makes an animal limp for a while."),
 	TEXT("Animals: food is worth coins, and the best of it grows near the hunters' camp."),
 	TEXT("Hunters earn coins for as long as an animal sits in a cage."),
-	TEXT("Spend your coins with the keys 1 to 4."),
+	TEXT("Press {Shop} to open the shop. Everybody on your team spends from the same purse."),
 	TEXT("Hunters can carry a caged animal to the cooking pot. Bump into them and it gets away."),
 	TEXT("An animal in the pot is soup when the time runs out. Get it out first!"),
 	TEXT("Darts fly straight to the crosshair, but a running animal needs you to aim ahead of it."),
@@ -31,8 +32,8 @@ static const TCHAR* MapTips[][4] = {
 	{TEXT("Kangaroos: graze among a wild herd, and nobody can tell which one is you."), TEXT("Hunters: shooting a wild kangaroo wastes a dart. Watch for the one that hops differently."), TEXT("A kangaroo can turn on the spot at full speed."), TEXT("A drop kick flattens a hunter who is alone.")},
 	{TEXT("Every step leaves a print in the snow. Only a blizzard covers them."), TEXT("Goats can walk straight up a cliff. Hunters have to find a slope."), TEXT("Hunters: do not stand near a ledge with a goat behind you."), TEXT("Nobody sees far in a blizzard. Use it.")},
 	{TEXT("Water hides an otter's tracks. Bubbles give away one that is diving."), TEXT("Deep water slows hunters down and makes a lot of noise."), TEXT("A slap with a fish leaves a hunter dizzy."), TEXT("An otter can only hold its breath for a few seconds.")},
-	{TEXT("Monkeys: look at a tree and press Space to swing there."), TEXT("Hunters: listen for rustling, and look up."), TEXT("A dart knocks a monkey out of its tree."), TEXT("If you cannot see anything, a monkey has good aim.")},
-	{TEXT("Dragons: hold Space in the air to glide, and let go above a wizard to land on them."), TEXT("Wizards: teleporting goes straight through walls."), TEXT("A dragon's smoke hides everybody inside it, and covers wizards in soot."), TEXT("Wizards: your teleports come back after a while. A used one is not lost.")},
+	{TEXT("Monkeys: look at a tree and press {Jump} to swing there."), TEXT("Hunters: listen for rustling, and look up."), TEXT("A dart knocks a monkey out of its tree."), TEXT("If you cannot see anything, a monkey has good aim.")},
+	{TEXT("Dragons: hold {Jump} in the air to glide, and let go above a wizard to land on them."), TEXT("Wizards: teleporting goes straight through walls."), TEXT("A dragon's smoke hides everybody inside it, and covers wizards in soot."), TEXT("Wizards: your teleports come back after a while. A used one is not lost.")},
 };
 static_assert(UE_ARRAY_COUNT(MapTips) == WildCount, "Every map needs its tips");
 
@@ -74,7 +75,7 @@ void UHuntLoading::Show(const FString& Map)
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 			[
 				SNew(SBorder).BorderImage(Art->Brush("T_Panel", .24f)).Padding(FMargin(44, 26))
-				[SNew(STextBlock).Text(FText::FromString(Say)).Font(Font).ColorAndOpacity(FLinearColor(1.f, .87f, .66f))]
+				[SNew(STextBlock).Text(FText::FromString(HuntKeys::Fill(Say))).Font(Font).ColorAndOpacity(FLinearColor(1.f, .87f, .66f))]
 			]
 		];
 	GetMoviePlayer()->SetupLoadingScreen(A);

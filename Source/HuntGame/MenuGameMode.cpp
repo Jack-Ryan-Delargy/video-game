@@ -2,6 +2,8 @@
 #include "WildWorld.h"
 #include "LowPoly.h"
 #include "HuntSteam.h"
+#include "HuntGameMode.h"
+#include "HuntKeys.h"
 #include "HuntGame.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -50,6 +52,8 @@ void AMenuPlayerController::BeginPlay()
 	if (!IsLocalController() || !Art || !GEngine || !GEngine->GameViewport) return;
 
 	HuntSteam::WatchForProblems();
+	AHuntGameMode::Forget();
+	HuntKeys::Load();
 	HuntSteam::SetHosting(TEXT(""));
 	const bool bSteam = HuntSteam::Ready();
 	Style = FButtonStyle().SetNormal(*Art->Brush("T_Button", .34f)).SetHovered(*Art->Brush("T_ButtonHover", .34f)).SetPressed(*Art->Brush("T_ButtonDown", .34f))
@@ -76,7 +80,7 @@ void AMenuPlayerController::BeginPlay()
 	{
 		return SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).MinDesiredWidth(108).HeightOverride(46)[SNew(SBorder).BorderImage(Art->Brush("T_Key", .36f)).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(14, 0, 14, 5))
-				[SNew(STextBlock).Text(FText::FromString(Key)).Font(FCoreStyle::GetDefaultFontStyle("Black", 13)).ColorAndOpacity(FLinearColor(.06f, .025f, .012f))]]]
+				[SNew(STextBlock).Text_Lambda([K = FString(Key)] { return FText::FromString(HuntKeys::Fill(K)); }).Font(FCoreStyle::GetDefaultFontStyle("Black", 13)).ColorAndOpacity(FLinearColor(.06f, .025f, .012f))]]]
 			+ SHorizontalBox::Slot().VAlign(VAlign_Center).Padding(14, 0, 0, 4)[SNew(STextBlock).Text(FText::FromString(What)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(MenuCream)];
 	};
 	auto Controls = [&](const TCHAR* Title, EIcon Icon, FLinearColor Color, const TCHAR* Goal, TArray<TPair<const TCHAR*, const TCHAR*>> Lines)
@@ -114,12 +118,12 @@ void AMenuPlayerController::BeginPlay()
 	HelpBoard = Board(
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 50, 0)[Controls(TEXT("Hunters"), EIcon::Hunter, Orange, TEXT("A dart in the head puts an animal to sleep, in the body it takes two. Caged animals earn you coins. Carry one to the pot to get rid of it."), {
-			{TEXT("Click"), TEXT("Fire a dart")}, {TEXT("R. click"), TEXT("Look through the scope")}, {TEXT("Q"), TEXT("Lay a trap, or teleport")}, {TEXT("E"), TEXT("Hold to catch, carry and cook")}, {TEXT("1 to 4"), TEXT("Spend coins in the shop")}, {TEXT("Shift"), TEXT("Run")}, {TEXT("Ctrl"), TEXT("Sneak")}})]
+			{TEXT("{Fire}"), TEXT("Fire a dart")}, {TEXT("{Zoom}"), TEXT("Look through the scope")}, {TEXT("{Trick}"), TEXT("Lay a trap, or teleport")}, {TEXT("{Interact}"), TEXT("Hold to catch, carry and cook")}, {TEXT("{Shop}"), TEXT("Open the shop")}, {TEXT("{Sprint}"), TEXT("Run")}, {TEXT("{Sneak}"), TEXT("Sneak")}})]
 		+ SHorizontalBox::Slot().AutoWidth()[Controls(TEXT("Animals"), EIcon::Deer, Green, TEXT("Keep at least half your team free until time runs out. Eat food for coins, gang up on lone hunters, and save friends from the pot."), {
-			{TEXT("Click"), TEXT("Shove a hunter")}, {TEXT("Space"), TEXT("Leap, swing or hold to glide")}, {TEXT("Q"), TEXT("Your animal's silly trick")}, {TEXT("E"), TEXT("Climb a tree, or pick a lock")}, {TEXT("1 to 4"), TEXT("Spend coins in the shop")}, {TEXT("Shift"), TEXT("Run")}, {TEXT("Ctrl"), TEXT("Lie low, graze or dive")}})]);
+			{TEXT("{Fire}"), TEXT("Shove a hunter")}, {TEXT("{Jump}"), TEXT("Leap, swing or hold to glide")}, {TEXT("{Trick}"), TEXT("Your animal's silly trick")}, {TEXT("{Interact}"), TEXT("Climb a tree, or pick a lock")}, {TEXT("{Shop}"), TEXT("Open the shop")}, {TEXT("{Sprint}"), TEXT("Run")}, {TEXT("{Sneak}"), TEXT("Lie low, graze or dive")}})]);
 	JoinBoard->SetVisibility(EVisibility::Collapsed);
 	SettingsBoard = Board(
-		SNew(SBox).WidthOverride(560)
+		SNew(SBox).WidthOverride(810)
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Settings"), 26, MenuCream)]
@@ -132,7 +136,9 @@ void AMenuPlayerController::BeginPlay()
 					.Value_Lambda([] { return AHuntPlayerController::Sensitivity(); }).OnValueChanged_Lambda([](float V) { AHuntPlayerController::SetSensitivity(V); })
 				]
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 0)[SNew(STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("In a game, change it with the left and right arrow keys, or press Esc."))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(Tan)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 26, 0, 6)[Text(TEXT("Keys"), 20, MenuCream)]
+			+ SVerticalBox::Slot().AutoHeight()[SNew(SHuntKeys, Art, false)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 0)[SNew(STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("In a game, press Esc to change these."))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(Tan)]
 		]);
 	SettingsBoard->SetVisibility(FParse::Param(FCommandLine::Get(), TEXT("HuntSettings")) ? EVisibility::Visible : EVisibility::Collapsed);
 
@@ -183,7 +189,7 @@ void AMenuPlayerController::BeginPlay()
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[HelpBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[SettingsBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 60, 0)[MapBoard.ToSharedRef()]
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 9"), 12, Tan)];
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 10"), 12, Tan)];
 	GEngine->GameViewport->AddViewportWidgetContent(Menu.ToSharedRef(), 10);
 	const FString Problem = HuntSteam::TakeProblem();
 	static FString Straight;   // -HuntJoin=CODE joins a friend at once

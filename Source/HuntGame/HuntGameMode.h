@@ -54,8 +54,24 @@ public:
 	void Cook(AHunterCharacter* Hunter, AAnimalCharacter* Animal);
 	/** A carried animal gets away. */
 	void LetGo(AAnimalCharacter* Animal, const TCHAR* News);
-	/** The host turned a time limit to its next value. */
-	void NextTime(ETimes Which);
+	/** The host moved a slider. Saved for the next game when the mouse lets go. */
+	void SetTime(ETimes Which, float Seconds, bool bSave);
+	static float TimeLow(ETimes Which);
+	static float TimeHigh(ETimes Which);
+
+	// ---- The list of maps to play
+	static constexpr int32 LongestList = 40;
+	void ListAdd(EWild Kind);
+	void ListRemove(int32 Index);
+	void ListMove(int32 Index, int32 Step);
+	void ListClear();
+	void ListRepeat();
+	/** Back to the waiting screen after this round. */
+	void ListStop();
+	/** The host pressed Enter: starts the round or the list, or skips the rest of the results. */
+	void Go();
+	/** Everybody is back in the main menu: scores and the place in the list start again. */
+	static void Forget();
 
 	/** Out for the rest of this round. */
 	void Remove(AAnimalCharacter* Animal, const FString& News, FName Sound);
@@ -67,6 +83,18 @@ public:
 
 private:
 	AHuntGameState* State() const { return GetGameState<AHuntGameState>(); }
+	void ListChanged();
+	void ShowList();
+	void PlayFromList();
+	void AfterRound();
+	void Travel(EWild Kind);
+	int32 People() const;
+	/** Scores and coins survive a change of map. */
+	void Keep();
+	void GiveBack(APlayerState* Who);
+	static FString KeepKey(const APlayerState* Who);
+	bool bArrived = false;   // on a map of the list, and nobody has pressed Enter
+
 	void SetPhase(EHuntPhase Phase, float Seconds);
 	void EndRound(EHuntTeam Winner, const FString& Why);
 	void ClearPawns();

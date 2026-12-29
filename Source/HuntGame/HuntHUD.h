@@ -5,6 +5,9 @@
 
 enum class EIcon : uint8;
 
+/** On the dragon map every text speaks of wizards and spells. */
+FString HuntWords(const UObject* Context, const FString& Str);
+
 UCLASS()
 class AHuntHUD : public AHUD
 {
@@ -31,11 +34,10 @@ private:
 	void DrawAim(const class AHunterCharacter* Hunter);
 	void DrawLobby();
 	void DrawPause();
-	/** On the dragon map the texts speak of wizards and spells. */
-	FString Words(const FString& Str) const;
-	/** The four time limits. The host changes them with the keys 7, 8, 9 and 0. */
-	void DrawTimes(float Mid, float Y);
-	/** Coins, and what they buy with the keys 1 to 4. */
+	FString Words(const FString& Str) const { return HuntWords(this, Str); }
+	/** For a player who is caged or out: who is where, and whom they are watching. */
+	void DrawWatch(const class AAnimalCharacter* Mine);
+	/** The team's coins, the key of the shop, and what is working right now. */
 	void DrawShop(const class AHuntCharacter* Me);
 	/** The whole map from above, while a UAV is in the air. */
 	void DrawUav(const class AHunterCharacter* Hunter);

@@ -5,6 +5,15 @@
 #include "HunterCharacter.h"
 #include "HuntGameMode.h"
 #include "HideShow.h"
+#include "HuntSetup.h"
+#include "HuntKeys.h"
+#include "HuntShop.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "HuntWatchCam.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Components/InputComponent.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
@@ -44,12 +53,73 @@ void AHuntPlayerController::ServerBuy_Implementation(int32 Index)
 	if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->Buy(Cast<AHuntCharacter>(GetPawn()), Index);
 }
 
-void AHuntPlayerController::TurnTime(int32 Index)
+void AHuntPlayerController::ShowBoard(TSharedPtr<SWidget>& Board, bool bShow, TFunctionRef<TSharedRef<SWidget>()> Make)
 {
-	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
-	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
-	if (GM && IsLocalController() && (bAskLeave || GS->Phase == EHuntPhase::Lobby)) GM->NextTime(ETimes(Index));
+	UGameViewportClient* View = GEngine ? GEngine->GameViewport : nullptr;
+	if (!View || bShow == Board.IsValid()) return;
+	if (bShow) { Board = Make(); View->AddViewportWidgetContent(Board.ToSharedRef(), 5); }
+	else { View->RemoveViewportWidgetContent(Board.ToSharedRef()); Board.Reset(); }
 }
+
+bool AHuntPlayerController::CanShop() const
+{
+	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	const AHunterCharacter* Hunter = Cast<AHunterCharacter>(GetPawn());
+	const AAnimalCharacter* Animal = Cast<AAnimalCharacter>(GetPawn());
+	return GS && GS->IsRoundRunning() && ((Hunter && GS->Phase != EHuntPhase::Hide && !Hunter->IsDazed()) || (Animal && Animal->State == EAnimalState::Free));
+}
+
+void AHuntPlayerController::TickBoards()
+{
+	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	UHuntArt* Art = UHuntArt::Get(this);
+	static const bool bPhotos = FParse::Param(FCommandLine::Get(), TEXT("HuntPhotos")) || FParse::Param(FCommandLine::Get(), TEXT("HuntPoses"));
+	const bool bHost = HasAuthority(), bReady = GS && Art && !bPhotos && GS->Times.Num();
+	bKeys &= bAskLeave;
+	bShop = bShop && !bAskLeave && CanShop();
+	static const bool bTestShop = FParse::Param(FCommandLine::Get(), TEXT("HuntShopOpen"));   // for test pictures
+	if (bTestShop) bShop = CanShop();
+	ShowBoard(Setup, bReady && !bKeys && (GS->Phase == EHuntPhase::Lobby ? bHost || !bAskLeave : bHost && bAskLeave), [&] { return SNew(SHuntSetup, this, bHost); });
+	ShowBoard(ShopBoard, bReady && bShop, [&] { return SNew(SHuntShop, this, Cast<AHunterCharacter>(GetPawn()) != nullptr); });
+	ShowBoard(KeysBoard, bReady && bKeys, [&]() -> TSharedRef<SWidget>
+	{
+		return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).HAlign(HAlign_Center).VAlign(VAlign_Center).OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+			[SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)[SNew(SBorder).BorderImage(Art->Brush("T_Panel", .24f)).Padding(FMargin(46, 40))[SNew(SHuntKeys, Art, true)]]];
+	});
+	const bool bWant = (Setup && bHost) || ShopBoard || KeysBoard;
+	if (bWant == bMouse) return;
+	bMouse = bShowMouseCursor = bWant;
+	if (bMouse) SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+	else SetInputMode(FInputModeGameOnly());
+	FlushPressedKeys();
+}
+
+void AHuntPlayerController::EndPlay(const EEndPlayReason::Type Reason)
+{
+	for (TSharedPtr<SWidget>* B : {&Setup, &ShopBoard, &KeysBoard})
+	{
+		if (*B && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(B->ToSharedRef());
+		B->Reset();
+	}
+	Super::EndPlay(Reason);
+}
+
+bool AHuntPlayerController::CanSpectate() const
+{
+	const AAnimalCharacter* Mine = Cast<AAnimalCharacter>(GetPawn());
+	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	return Mine && GS && GS->IsRoundRunning() && (Mine->State == EAnimalState::Caged || Mine->State == EAnimalState::Cooking);
+}
+
+void AHuntPlayerController::ToggleSpectate()
+{
+	if (!CanSpectate()) return;
+	bSpectate = !bSpectate;
+	if (bSpectate) CageLook = GetControlRotation(); else SetControlRotation(CageLook);
+}
+
+void AHuntPlayerController::WatchTurn(float V) { if (!GetPawn()) AddYawInput(V * Sensitivity()); }
+void AHuntPlayerController::WatchLook(float V) { if (!GetPawn()) AddPitchInput(V * Sensitivity()); }
 
 void AHuntPlayerController::BeginPlay()
 {
@@ -57,12 +127,14 @@ void AHuntPlayerController::BeginPlay()
 	if (!IsLocalController()) return;
 	SetInputMode(FInputModeGameOnly());
 	bShowMouseCursor = false;
-	bAskLeave = FParse::Param(FCommandLine::Get(), TEXT("HuntPause"));   // for test pictures
+	bAskLeave = FParse::Param(FCommandLine::Get(), TEXT("HuntPause")) || FParse::Param(FCommandLine::Get(), TEXT("HuntKeysOpen"));   // for test pictures
+	bKeys = FParse::Param(FCommandLine::Get(), TEXT("HuntKeysOpen"));
 }
 
 void AHuntPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
+	HuntKeys::Load();
 	InputComponent->BindAction("Start", IE_Pressed, this, &AHuntPlayerController::Start);
 	InputComponent->BindAction("SwitchTeam", IE_Pressed, this, &AHuntPlayerController::SwitchTeam);
 	InputComponent->BindAction("SwitchTrick", IE_Pressed, this, &AHuntPlayerController::SwitchTrick);
@@ -81,19 +153,22 @@ void AHuntPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Four, IE_Pressed, this, &AHuntPlayerController::MapKey<3>);
 	InputComponent->BindKey(EKeys::Five, IE_Pressed, this, &AHuntPlayerController::MapKey<4>);
 	InputComponent->BindKey(EKeys::Six, IE_Pressed, this, &AHuntPlayerController::MapKey<5>);
-	InputComponent->BindKey(EKeys::Seven, IE_Pressed, this, &AHuntPlayerController::TimeKey<0>);
-	InputComponent->BindKey(EKeys::Eight, IE_Pressed, this, &AHuntPlayerController::TimeKey<1>);
-	InputComponent->BindKey(EKeys::Nine, IE_Pressed, this, &AHuntPlayerController::TimeKey<2>);
-	InputComponent->BindKey(EKeys::Zero, IE_Pressed, this, &AHuntPlayerController::TimeKey<3>);
 	InputComponent->BindAction("Scores", IE_Pressed, this, &AHuntPlayerController::ScoresOn);
 	InputComponent->BindAction("Scores", IE_Released, this, &AHuntPlayerController::ScoresOff);
 	InputComponent->BindAction("Jump", IE_Pressed, this, &AHuntPlayerController::NextWatched).bConsumeInput = false;
+	InputComponent->BindAction("Fire", IE_Pressed, this, &AHuntPlayerController::NextWatched).bConsumeInput = false;
+	InputComponent->BindAction("Zoom", IE_Pressed, this, &AHuntPlayerController::LastWatched).bConsumeInput = false;
+	InputComponent->BindAction("Spectate", IE_Pressed, this, &AHuntPlayerController::ToggleSpectate);
+	InputComponent->BindAction("Shop", IE_Pressed, this, &AHuntPlayerController::ToggleShop);
+	InputComponent->BindKey(EKeys::K, IE_Pressed, this, &AHuntPlayerController::OpenKeys).bConsumeInput = false;
+	InputComponent->BindAxis("Turn", this, &AHuntPlayerController::WatchTurn).bConsumeInput = false;
+	InputComponent->BindAxis("LookUp", this, &AHuntPlayerController::WatchLook).bConsumeInput = false;
 }
 
 void AHuntPlayerController::Start()
 {
 	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
-	if (GM && IsLocalController()) GM->StartRound();
+	if (GM && IsLocalController()) GM->Go();
 }
 
 void AHuntPlayerController::ToggleBots() { if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->ToggleBots(); }
@@ -124,11 +199,24 @@ void AHuntPlayerController::ConfirmLeave()
 void AHuntPlayerController::PlayerTick(float Dt)
 {
 	Super::PlayerTick(Dt);
+	TickBoards();
 	const AHuntGameState* Game = GetWorld()->GetGameState<AHuntGameState>();
 	const bool bWait = Cast<AHunterCharacter>(GetPawn()) && Game && Game->Phase == EHuntPhase::Hide;
 	if (bWait && !Show) Show = GetWorld()->SpawnActor<AHideShow>(FVector(0, 0, 60000), FRotator(0, -90.f, 0));
 	if (!bWait && Show) { Show->Destroy(); Show = nullptr; }
-	if (GetPawn())
+	static const bool bTestLook = FParse::Param(FCommandLine::Get(), TEXT("HuntSpectate"));   // for tests: looks at everybody in turn
+	if (bTestLook)
+	{
+		if (CanSpectate() && !bSpectate) ToggleSpectate();
+		if (Watching && GetWorld()->GetTimeSeconds() > NextDriveLog)
+		{
+			NextDriveLog = GetWorld()->GetTimeSeconds() + 3.f;
+			UE_LOG(LogHunt, Log, TEXT("Spectate: %s watches %s from %d cm"), GetPawn() ? TEXT("caged player") : TEXT("player who is out"), *Cast<AHuntCharacter>(Watching)->PlayerLabel(), FMath::RoundToInt(FVector::Dist(PlayerCameraManager->GetCameraLocation(), Watching->GetActorLocation())));
+			NextWatched();
+		}
+	}
+	if (bSpectate && !CanSpectate()) { bSpectate = false; if (GetPawn()) SetControlRotation(CageLook); }   // free again, or on somebody's shoulders
+	if (GetPawn() && !bSpectate)
 	{
 		Watching = nullptr;
 		AActor* See = bWait && Show ? static_cast<AActor*>(Show) : GetPawn();
@@ -142,8 +230,10 @@ void AHuntPlayerController::PlayerTick(float Dt)
 	if (GS && GS->Phase != EHuntPhase::Lobby)
 	{
 		TArray<AActor*> Choices;
-		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (!It->IsHeld() && !It->bDecoy) Choices.Add(*It);
-		if (Choices.Num()) Target = Watching && Choices.Contains(Watching) && WatchIndex == 0 ? Watching.Get() : Choices[(Choices.IndexOfByKey(Watching) + 1) % Choices.Num()];
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (!It->IsHeld() && !It->bDecoy && *It != GetPawn()) Choices.Add(*It);
+		for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) Choices.Add(*It);
+		const int32 Seen = Choices.IndexOfByKey(Watching), N = Choices.Num();
+		if (N) Target = Choices[Seen == INDEX_NONE ? 0 : ((Seen + WatchIndex) % N + N) % N];
 		WatchIndex = 0;
 	}
 	Watching = Target;
@@ -160,6 +250,12 @@ void AHuntPlayerController::PlayerTick(float Dt)
 		UE_LOG(LogTemp, Log, TEXT("HuntWatch%s"), *Line);
 	}
 	static const bool bPot = FParse::Param(FCommandLine::Get(), TEXT("HuntPot"));
+	if (Target)
+	{
+		if (!WatchCam) WatchCam = GetWorld()->SpawnActor<AWatchCam>();
+		WatchCam->Follow(Target);
+		Target = WatchCam;
+	}
 	if (!Target || bPot) Target = AWildWorld::Get(this);
 	if (Target && GetViewTarget() != Target) SetViewTarget(Target);
 }
@@ -169,8 +265,8 @@ void AHuntPlayerController::TestDrive(float Dt)
 	AHuntCharacter* Me = Cast<AHuntCharacter>(GetPawn());
 	if (!Me) return;
 	const float Now = GetWorld()->GetTimeSeconds();
-	static const bool bShop = FParse::Param(FCommandLine::Get(), TEXT("HuntShop"));   // buys everything in turn
-	if (bShop && FMath::Fmod(Now, 6.f) < Dt) ServerBuy(int32(Now / 6.f) % WareCount);
+	static const bool bBuyAll = FParse::Param(FCommandLine::Get(), TEXT("HuntShop"));   // buys everything in turn
+	if (bBuyAll && FMath::Fmod(Now, 6.f) < Dt) ServerBuy(int32(Now / 6.f) % WareCount);
 	if (AAnimalCharacter* Picker = Cast<AAnimalCharacter>(Me))
 		if (Picker->bPicking)
 		{

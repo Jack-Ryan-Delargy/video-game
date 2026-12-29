@@ -30,17 +30,154 @@ AHuntGameMode::AHuntGameMode()
 
 static const TCHAR* TimeNames[] = {TEXT("HideTime"), TEXT("RoundTime"), TEXT("FinalTime"), TEXT("CookTime")};
 
-void AHuntGameMode::NextTime(ETimes Which)
+float AHuntGameMode::TimeLow(ETimes Which) { return Which == ETimes::Round ? 120.f : 10.f; }
+float AHuntGameMode::TimeHigh(ETimes Which) { return Which == ETimes::Round ? 1800.f : 180.f; }
+
+void AHuntGameMode::SetTime(ETimes Which, float Seconds, bool bSave)
 {
-	static const TArray<int32> Choices[] = {{15, 30, 45, 60, 90, 120}, {240, 300, 360, 480, 600, 720, 900, 1200}, {30, 60, 90, 120}, {20, 30, 45, 60, 90, 120}};
-	const TArray<int32>& All = Choices[int32(Which)];
-	int32& Value = State()->Times[int32(Which)];
-	int32 Next = All[0];
-	for (int32 V : All) if (V > Value) { Next = V; break; }
-	Value = Next;
+	TArray<int32>& All = State()->Times;
+	const int32 Step = Which == ETimes::Round ? 30 : 5;
+	All[int32(Which)] = FMath::Clamp(FMath::RoundToInt(Seconds / Step) * Step, int32(TimeLow(Which)), int32(TimeHigh(Which)));
+	// The round has to hold the hiding, some hunting and the final push.
+	const int32 Least = FMath::DivideAndRoundUp(State()->TimeOf(ETimes::Hide) + State()->TimeOf(ETimes::Final) + 30, 30) * 30;
+	All[int32(ETimes::Round)] = FMath::Max(All[int32(ETimes::Round)], Least);
 	State()->ForceNetUpdate();
-	GConfig->SetInt(TEXT("HuntGame"), TimeNames[int32(Which)], Value, GGameUserSettingsIni);   // for the next game too
+	if (State()->StartsAt > 0.f) State()->StartsAt = FMath::Max(State()->StartsAt, float(State()->GetServerWorldTimeSeconds()) + 8.f);
+	if (!bSave) return;
+	for (int32 i = 0; i < 4; ++i) GConfig->SetInt(TEXT("HuntGame"), TimeNames[i], All[i], GGameUserSettingsIni);   // for the next game too
 	GConfig->Flush(false, GGameUserSettingsIni);
+}
+
+// ---- The list of maps. Changing the map makes a new game mode, so all of this lives outside it.
+
+struct FKeptScore { FString Name; int32 Points, Catches, Rescues, LastHunterRound; EHuntTeam Wish; ETrick DeerTrick; };
+static TMap<FString, FKeptScore> KeptScores;
+static TArray<uint8> MapList;
+static int32 ListPos = 0, ListPeople = 0, KeptRound = 0, KeptCoins[2] = {0, 0};
+static bool bListOn = false, bListLoop = false, bListRead = false;
+
+void AHuntGameMode::Forget()
+{
+	KeptScores.Empty();
+	ListPos = KeptRound = KeptCoins[0] = KeptCoins[1] = 0;
+	bListOn = false;
+}
+
+int32 AHuntGameMode::People() const
+{
+	int32 N = 0;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It) ++N;
+	return N;
+}
+
+FString AHuntGameMode::KeepKey(const APlayerState* Who)
+{
+	const APlayerController* PC = Cast<APlayerController>(Who->GetOwner());
+	if (Who->IsABot()) return Who->GetPlayerName();
+	if (PC && PC->IsLocalController()) return TEXT("host");
+	return Who->GetUniqueId().IsValid() ? Who->GetUniqueId().ToString() : FString();
+}
+
+void AHuntGameMode::Keep()
+{
+	KeptRound = State()->Round;
+	KeptCoins[0] = State()->AnimalCoins;
+	KeptCoins[1] = State()->HunterCoins;
+	for (const APlayerState* P : State()->PlayerArray)
+	{
+		const AHuntPlayerState* H = Cast<AHuntPlayerState>(P);
+		const FString Key = H ? KeepKey(H) : FString();
+		if (!Key.IsEmpty()) KeptScores.Add(Key, {H->GetPlayerName(), H->Points, H->Catches, H->Rescues, H->LastHunterRound, H->Wish, H->DeerTrick});
+	}
+}
+
+void AHuntGameMode::GiveBack(APlayerState* Who)
+{
+	AHuntPlayerState* H = Cast<AHuntPlayerState>(Who);
+	const FKeptScore* K = H ? KeptScores.Find(KeepKey(H)) : nullptr;
+	if (!K) return;
+	H->SetPlayerName(K->Name);
+	H->Points = K->Points; H->Catches = K->Catches; H->Rescues = K->Rescues; H->LastHunterRound = K->LastHunterRound; H->Wish = K->Wish; H->DeerTrick = K->DeerTrick;
+	UE_LOG(LogHunt, Log, TEXT("Kept the score of %s: %d points"), *K->Name, K->Points);
+}
+
+void AHuntGameMode::ShowList()
+{
+	State()->Playlist = MapList;
+	State()->PlayPos = ListPos;
+	State()->bPlaying = bListOn;
+	State()->bLoop = bListLoop;
+	State()->ForceNetUpdate();
+}
+
+void AHuntGameMode::ListChanged()
+{
+	if (!MapList.Num()) { bListOn = false; ListPos = 0; }
+	if (State()->Phase == EHuntPhase::Lobby) ListPos = MapList.Num() ? FMath::Clamp(ListPos, 0, MapList.Num() - 1) : 0;
+	if (!bListOn) State()->StartsAt = 0.f;
+	else if (State()->StartsAt > 0.f) State()->StartsAt = FMath::Max(State()->StartsAt, float(State()->GetServerWorldTimeSeconds()) + 8.f);
+	FString Line;
+	for (const uint8 M : MapList) Line += FString::Printf(TEXT("%d "), M);
+	GConfig->SetString(TEXT("HuntGame"), TEXT("Playlist"), *Line, GGameUserSettingsIni);
+	GConfig->SetBool(TEXT("HuntGame"), TEXT("PlaylistRepeats"), bListLoop, GGameUserSettingsIni);
+	GConfig->Flush(false, GGameUserSettingsIni);
+	ShowList();
+}
+
+void AHuntGameMode::ListAdd(EWild Kind)
+{
+	if (MapList.Num() >= LongestList) return;
+	// The first map picked in the middle of a round: the list takes over when that round is done.
+	if (!MapList.Num() && State()->Phase != EHuntPhase::Lobby) { bListOn = true; ListPos = -1; }
+	MapList.Add(uint8(Kind));
+	ListChanged();
+}
+
+void AHuntGameMode::ListRemove(int32 i)
+{
+	if (!MapList.IsValidIndex(i)) return;
+	MapList.RemoveAt(i);
+	if (i < ListPos || (i == ListPos && State()->Phase != EHuntPhase::Lobby)) --ListPos;   // what comes next stays the same
+	ListChanged();
+}
+
+void AHuntGameMode::ListMove(int32 i, int32 Step)
+{
+	const int32 j = i + Step;
+	if (!MapList.IsValidIndex(i) || !MapList.IsValidIndex(j)) return;
+	MapList.Swap(i, j);
+	if (State()->Phase != EHuntPhase::Lobby) { if (ListPos == i) ListPos = j; else if (ListPos == j) ListPos = i; }
+	ListChanged();
+}
+
+void AHuntGameMode::ListClear() { MapList.Empty(); ListChanged(); }
+void AHuntGameMode::ListRepeat() { bListLoop = !bListLoop; ListChanged(); }
+void AHuntGameMode::ListStop() { bListOn = false; ListChanged(); }
+
+void AHuntGameMode::PlayFromList()
+{
+	ListPos = FMath::Clamp(ListPos, 0, MapList.Num() - 1);
+	bListOn = true;
+	ShowList();
+	const EWild Kind = EWild(MapList[ListPos]);
+	UE_LOG(LogHunt, Log, TEXT("Playlist: round %d of %d is on %s"), ListPos + 1, MapList.Num(), WildRig::Species(Kind).Map);
+	if (Kind == AWildWorld::Kind) StartRound(); else Travel(Kind);
+}
+
+void AHuntGameMode::AfterRound()
+{
+	ClearPawns();
+	SetPhase(EHuntPhase::Lobby, 0.f);
+	if (!MapList.Num()) { StartRound(); return; }
+	if (++ListPos >= MapList.Num()) { ListPos = 0; bListOn &= bListLoop; }
+	if (bListOn) PlayFromList();
+	else { ShowList(); UE_LOG(LogHunt, Log, TEXT("Playlist: back to the waiting screen")); }
+}
+
+void AHuntGameMode::Go()
+{
+	if (State()->Phase == EHuntPhase::Results) AfterRound();
+	else if (State()->Phase == EHuntPhase::Lobby && GetWorld()->NextURL.IsEmpty()) { if (MapList.Num()) PlayFromList(); else StartRound(); }
 }
 
 void AHuntGameMode::BeginPlay()
@@ -53,7 +190,7 @@ void AHuntGameMode::BeginPlay()
 	for (int32 i = 0; i < 4; ++i)
 	{
 		int32 Saved = 0;
-		if (GConfig->GetInt(TEXT("HuntGame"), TimeNames[i], Saved, GGameUserSettingsIni) && Saved > 0) *Limits[i] = FMath::Clamp(Saved, 10, 1200);
+		if (GConfig->GetInt(TEXT("HuntGame"), TimeNames[i], Saved, GGameUserSettingsIni) && Saved > 0) *Limits[i] = FMath::Clamp(Saved, 10, 1800);
 		FParse::Value(Cmd, Switches[i], *Limits[i]);
 		State()->Times.Add(FMath::RoundToInt(*Limits[i]));
 	}
@@ -61,6 +198,24 @@ void AHuntGameMode::BeginPlay()
 	bAutoStart = bWatchOnly || FParse::Param(Cmd, TEXT("HuntAuto"));
 
 	State()->PlayersWithBots = PlayersWithBots;
+	State()->Round = KeptRound;
+	State()->AnimalCoins = KeptCoins[0];
+	State()->HunterCoins = KeptCoins[1];
+	if (!bListRead)
+	{
+		bListRead = true;
+		FString Line;
+		GConfig->GetString(TEXT("HuntGame"), TEXT("Playlist"), Line, GGameUserSettingsIni);
+		GConfig->GetBool(TEXT("HuntGame"), TEXT("PlaylistRepeats"), bListLoop, GGameUserSettingsIni);
+		if (FParse::Value(Cmd, TEXT("HuntList="), Line)) Line.ReplaceInline(TEXT("-"), TEXT(" "));   // for tests: 0-0-5
+		TArray<FString> Words;
+		Line.ParseIntoArrayWS(Words);
+		for (const FString& One : Words) if (MapList.Num() < LongestList) MapList.Add(uint8(FMath::Clamp(FCString::Atoi(*One), 0, WildCount - 1)));
+	}
+	bArrived = bListOn && MapList.IsValidIndex(ListPos) && EWild(MapList[ListPos]) == AWildWorld::Kind;
+	if (!bArrived) bListOn = false;
+	State()->StartsAt = bArrived ? -1.f : 0.f;
+	ShowList();
 	const bool bOnline = GetNetMode() == NM_ListenServer && HuntSteam::Ready() && !UGameplayStatics::HasOption(OptionsString, TEXT("bIsLanMatch"));
 	HuntSteam::SetHosting(bOnline ? WildRig::Species(AWildWorld::Kind).MapTitle : TEXT(""));
 	bool bAnyInterface = false;
@@ -76,6 +231,7 @@ void AHuntGameMode::PostLogin(APlayerController* NewPlayer)
 	++PlayersJoined;
 	const FString Known = NewPlayer->IsLocalController() ? HuntSteam::MyName() : NewPlayer->PlayerState->GetUniqueId().GetType() == FName("Steam") ? NewPlayer->PlayerState->GetPlayerName() : FString();
 	NewPlayer->PlayerState->SetPlayerName(Known.IsEmpty() ? FString::Printf(TEXT("Player %d"), PlayersJoined) : Known.Left(18));
+	GiveBack(NewPlayer->PlayerState);
 	if (!NewPlayer->IsLocalController()) State()->Announce(NewPlayer->PlayerState->GetPlayerName() + TEXT(" joined"), "S_Tick");
 	FString WantedRole;
 	if (NewPlayer->IsLocalController() && FParse::Value(FCommandLine::Get(), TEXT("HuntRole="), WantedRole))
@@ -126,6 +282,7 @@ void AHuntGameMode::MatchBotCount()
 	{
 		AHuntBot* B = GetWorld()->SpawnActor<AHuntBot>();
 		B->PlayerState->SetPlayerName(FString::Printf(TEXT("%s (computer)"), Names[Bots.Num() % 8]));
+		GiveBack(B->PlayerState);
 		Bots.Add(B);
 	}
 }
@@ -144,6 +301,8 @@ void AHuntGameMode::StartRound()
 	if (Everyone.Num() < 2) return;
 
 	const int32 Round = ++State()->Round;
+	State()->StartsAt = 0.f;
+	bArrived = false;
 	auto Priority = [](const AController* C)
 	{
 		const AHuntPlayerState* P = C->GetPlayerState<AHuntPlayerState>();
@@ -157,7 +316,7 @@ void AHuntGameMode::StartRound()
 		const bool bHunter = i < Hunters;
 		AHuntPlayerState* P = Everyone[i]->GetPlayerState<AHuntPlayerState>();
 		P->Team = bHunter ? EHuntTeam::Hunters : EHuntTeam::Animals;
-		P->bOut = false;
+		P->bOut = P->bSoup = false;
 		P->TimesCaught = 0;
 		if (bHunter) P->LastHunterRound = Round;
 		SpawnFor(Everyone[i], P->Team, bHunter ? i : i - Hunters, bHunter ? Hunters : Everyone.Num() - Hunters);
@@ -170,10 +329,10 @@ void AHuntGameMode::StartRound()
 	GrowFood(true);
 	static int32 Gift = -1;
 	if (Gift < 0) { Gift = 0; FParse::Value(FCommandLine::Get(), TEXT("HuntCoins="), Gift); }   // to test the shops
-	if (Gift) for (AController* C : Everyone) C->GetPlayerState<AHuntPlayerState>()->Coins = Gift;
+	if (Gift) State()->HunterCoins = State()->AnimalCoins = Gift;
 	SetPhase(EHuntPhase::Hide, HideSeconds);
 	CountAnimals();
-	State()->Announce(FString::Printf(TEXT("Round %d: animals, find a place to hide!"), Round), "S_Horn");
+	State()->Announce(FString::Printf(TEXT("%s: animals, find a place to hide!"), *(bListOn && MapList.Num() ? FString::Printf(TEXT("Round %d of %d"), ListPos + 1, MapList.Num()) : FString::Printf(TEXT("Round %d"), Round))), "S_Horn");
 }
 
 void AHuntGameMode::SpawnFor(AController* C, EHuntTeam Team, int32 Index, int32 TeamSize)
@@ -230,7 +389,8 @@ bool AHuntGameMode::Buy(AHuntCharacter* Who, int32 Index)
 	const float Now = State()->GetServerWorldTimeSeconds();
 	if (!P || Index < 0 || Index >= WareCount || !State()->IsRoundRunning() || Now < P->NextBuy) return false;
 	const FWare& W = Ware(Hunter != nullptr, Index);
-	if (P->Coins < W.Price || (Hunter ? Hunter->IsFrozen() : !Animal->CanAct())) return false;
+	int32& Purse = State()->Purse(Hunter != nullptr);
+	if (Purse < W.Price || (Hunter ? Hunter->IsFrozen() : !Animal->CanAct())) return false;
 	if (Hunter) switch (EHunterWare(Index))
 	{
 	case EHunterWare::Whistle:
@@ -285,11 +445,12 @@ bool AHuntGameMode::Buy(AHuntCharacter* Who, int32 Index)
 		break;
 	}
 	}
-	P->Coins -= W.Price;
+	Purse -= W.Price;
+	State()->ForceNetUpdate();
 	P->NextBuy = Now + .5f;
 	P->ForceNetUpdate();
 	Who->ForceNetUpdate();
-	UE_LOG(LogHunt, Log, TEXT("%s bought %s, %d coins left"), *Who->PlayerLabel(), W.Name, P->Coins);
+	UE_LOG(LogHunt, Log, TEXT("%s bought %s, %d coins left"), *Who->PlayerLabel(), W.Name, Purse);
 	return true;
 }
 
@@ -510,12 +671,21 @@ void AHuntGameMode::KnockDown(AAnimalCharacter* Animal, AHunterCharacter* Hunter
 void AHuntGameMode::NextMap()
 {
 	if (State()->Phase != EHuntPhase::Lobby && State()->Phase != EHuntPhase::Results) return;
+	if (State()->Phase == EHuntPhase::Lobby && MapList.Num()) return;   // the list decides
 	GoToMap(EWild((int32(AWildWorld::Kind) + 1) % WildCount));
 }
 
 void AHuntGameMode::GoToMap(EWild Kind)
 {
+	bListOn = false;   // the host chose something else. The list goes on from here with Enter
+	Travel(Kind);
+}
+
+void AHuntGameMode::Travel(EWild Kind)
+{
 	if (!GetWorld()->NextURL.IsEmpty()) return;   // already on the way
+	Keep();
+	ListPeople = People();
 	const FString Next = WildRig::Species(Kind).Map;
 	GetWorld()->ServerTravel(TEXT("/Game/Maps/") + Next + (GetNetMode() == NM_ListenServer ? TEXT("?listen") : TEXT("")) + (UGameplayStatics::HasOption(OptionsString, TEXT("bIsLanMatch")) ? TEXT("?bIsLanMatch=1") : TEXT("")), true);
 }
@@ -585,6 +755,7 @@ void AHuntGameMode::Tick(float Dt)
 		for (AAnimalCharacter* A : Soup)
 		{
 			for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) if (AHuntPlayerState* P = It->GetPlayerState<AHuntPlayerState>()) { P->AddCoins(15); P->AddPoints(20); }
+			if (AHuntPlayerState* P = A->GetPlayerState<AHuntPlayerState>()) P->bSoup = true;
 			Remove(A, TEXT(" is soup now, and out for this round"), "S_Pot");
 		}
 		if (Now > NextFood) { NextFood = Now + 6.f; GrowFood(false); }
@@ -606,7 +777,13 @@ void AHuntGameMode::Tick(float Dt)
 	switch (GS->Phase)
 	{
 	case EHuntPhase::Lobby:
-		if (bAutoStart && Now > 3.f) StartRound();
+		if (bArrived && bListOn)
+		{
+			// Everybody loads at their own speed. Wait for them, but not forever.
+			if (GS->StartsAt < 0.f && Now > 3.f && (People() >= ListPeople || Now > 45.f)) { GS->StartsAt = Now + 10.f; GS->ForceNetUpdate(); }
+			else if (GS->StartsAt > 0.f && Now >= GS->StartsAt) Go();
+		}
+		else if (bAutoStart && Now > 3.f) { static bool bOnce = false; if (!bOnce || !MapList.Num()) { bOnce = true; Go(); } }
 		break;
 	case EHuntPhase::Hide:
 		if (bDone)
@@ -644,12 +821,7 @@ void AHuntGameMode::Tick(float Dt)
 		}
 		break;
 	case EHuntPhase::Results:
-		if (bDone)
-		{
-			ClearPawns();
-			SetPhase(EHuntPhase::Lobby, 0.f);
-			StartRound();
-		}
+		if (bDone && GetWorld()->NextURL.IsEmpty()) AfterRound();
 		break;
 	}
 }
