@@ -53,6 +53,8 @@ public:
 
 	static constexpr float PlayHalfSize = 9000.f;
 	static const FVector2D Camp;
+	/** One for each animal of the biggest lobby: twelve players, and at least one of them hunts. */
+	static constexpr int32 CageCount = 11;
 	FVector CageSpot(int32 Index) const;
 	/** The cooking pot, a good walk away from the cages. */
 	FVector PotSpot() const { return Pot; }

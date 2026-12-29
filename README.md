@@ -42,6 +42,7 @@ Add these to `UnrealEditor-Cmd.exe HuntGame.uproject /Game/Maps/Forest -game`:
 - `-HuntTeams=3-1`: three hunters against one animal
 - `-HuntPranks`: the host steals the lunch, breaks the pot and frees a friend
 - `-HuntLoosen`: a caged player plays the game in the cage (with `-HuntDrive`)
+- `-HuntSmoke` (with `-HuntDrive`): hunters throw smoke into small tunnels, and a groundhog sits in it
 - `-HuntHungry`: computer animals look for food as keenly as a person would
 - `-HuntCaged`: start the hunt with one computer deer caged
 - `-HuntSoup`: and put it in the pot (with `-HuntCarry`, only onto a hunter's shoulders)

@@ -238,6 +238,30 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 		else if (Danger) Tunnel(Me, Danger->GetActorLocation() + Danger->GetVelocity() * .25f, Dt);
 		return;
 	}
+	if (bBurrow && Me->Cough > .25f && Now > SmokeUntil)
+	{
+		// Out of the smoke: the farthest place from it, and not towards a hunter.
+		const ATunnelSmoke* Smoke = ATunnelSmoke::At(GetWorld(), Here);
+		const FVector Bad = Smoke ? Smoke->GetActorLocation() : Here;
+		float BestScore = -1e9f;
+		for (int32 i = 0; i < 14; ++i)
+		{
+			const FVector Try = RandomSpot(Here, 2600.f);
+			const float Score = FVector::Dist2D(Try, Bad) + ((Try - Here).GetSafeNormal2D() | (Here - Bad).GetSafeNormal2D()) * 1500.f + (Danger ? FMath::Min(2500.f, float(FVector::Dist2D(Try, Danger->GetActorLocation()))) * .6f : 0.f);
+			if (Score > BestScore) { BestScore = Score; Goal = Try; }
+		}
+		GoalUntil = Now + 3.f;
+		SmokeUntil = Now + 2.2f;
+		PauseUntil = 0.f;
+	}
+	if (Now < SmokeUntil)
+	{
+		if (Me->bIsCrouched) Me->UnCrouch();
+		Me->SetInteracting(false);
+		Me->SetSprint(true);
+		Steer(Me, Goal, Dt);
+		return;
+	}
 	if (Now > NextMood)
 	{
 		NextMood = Now + 8.f;
@@ -486,6 +510,18 @@ void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
 			}
 	}
 	if (AWildWorld::Kind == EWild::Burrow && Me->FreezeFraction() >= 1.f && FMath::FRand() < Dt * .5f) Me->CastFreeze();   // boards up a hole on the way
+	if (AWildWorld::Kind == EWild::Burrow && !Me->Carried && Now > NextSmoke && Me->SmokeFraction() >= 1.f)
+	{
+		// Into the nearest small tunnel, if a groundhog went in there, or now and then on a hunch.
+		NextSmoke = Now + .5f;
+		const bool bKnows = Now - LastSeenTime > .8f && Now - LastSeenTime < 10.f;
+		FVector In;
+		if ((bKnows || FMath::FRand() < .03f) && Burrow::Mouth(Here, 1100.f, bKnows ? &LastSeen : nullptr, In) && (!bKnows || FVector::Dist2D(In, LastSeen) < 1100.f))
+		{
+			SetControlRotation((In - Me->GetPawnViewLocation()).Rotation());
+			Me->SmokeAt(In);
+		}
+	}
 	if (const AWildWorld* W = Me->Carried ? AWildWorld::Get(this) : nullptr)
 	{
 		if (Me->FindInteractTarget()) { Me->SetInteracting(true); return; }

@@ -38,7 +38,7 @@ static const TCHAR* MapTips[][4] = {
 	{TEXT("Water hides an otter's tracks. Bubbles give away one that is diving."), TEXT("Deep water slows hunters down and makes a lot of noise."), TEXT("A slap with a fish leaves a hunter dizzy."), TEXT("An otter can only hold its breath for a few seconds.")},
 	{TEXT("Monkeys: look at a tree and press {Jump} to swing there."), TEXT("Hunters: listen for rustling, and look up."), TEXT("A dart knocks a monkey out of its tree."), TEXT("If you cannot see anything, a monkey has good aim.")},
 	{TEXT("Dragons can wade through lava, but after ten seconds it gets too hot, even for them."), TEXT("Wizards: press {Special} to turn lava into rock. A dragon inside is stuck up to its neck."), TEXT("A dragon that got too hot leaves glowing prints wherever it goes."), TEXT("Dragons: hold {Jump} in the air to glide, and let go above a wizard to land on them.")},
-	{TEXT("Groundhogs: dig with {Trick}, and pop up right under a hunter. The gun goes flying."), TEXT("Hunters: when the dirt shakes, shoot it, and the groundhog jumps out."), TEXT("Groundhogs dive into a hole and come out somewhere else. Hunters can board it up with {Special}."), TEXT("Small tunnels are for groundhogs only. Walls of loose dirt crumble when one digs through.")},
+	{TEXT("Groundhogs: dig with {Trick}, and pop up right under a hunter. The gun goes flying."), TEXT("Hunters: when the dirt shakes, shoot it, and the groundhog jumps out."), TEXT("Small tunnels are for groundhogs only. Hunters: aim into one and press {Taunt} to smoke them out."), TEXT("Groundhogs dive into a hole and come out somewhere else. Hunters can board it up with {Special}.")},
 };
 static_assert(UE_ARRAY_COUNT(MapTips) == WildCount, "Every map needs its tips");
 

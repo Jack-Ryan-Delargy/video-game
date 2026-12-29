@@ -21,7 +21,8 @@ test name Steam gives to games that are not in the store yet.
 HOST (one person)
 1. Click "Host a game for friends" and pick a map.
 2. Your code, like ABCD-2345, shows in the lobby. Send it to your friends.
-3. Press Enter when everyone is in.
+3. Press Enter when everyone is in. Up to 12 people can play, in any mix of
+   hunters and animals.
 
 FRIENDS
 1. Click "Join a friend".
@@ -55,6 +56,7 @@ ANIMALS
 Space  leap                 Click  shove a hunter
 Q      your silly trick     G      taunt (everyone nearby hears it)
 E      climb a tree, or pick a lock
+- Hide first. Food, the lunch and the pot only count once the hunt starts.
 - Food gives you coins. The best food is near the hunters' camp.
 - Steal the lunch beside the hunters' campfire and get far away with it for
   more coins. Every hunter sees who has it, and one dart makes you drop it.
@@ -97,9 +99,14 @@ GROUNDHOG HILL
   a big cave. On top there is a farm, with the best food.
 - Groundhogs press Q to dig. Only a heap of shaking dirt shows. A dart into it
   makes them jump out, but does not hurt. Press Q again under a hunter to
-  launch them and make them drop the gun. Digging also breaks the walls of loose dirt that block some tunnels.
+  launch them and make them drop the gun. Digging also breaks the walls of
+  loose dirt that block some tunnels.
 - E at a hole dives through it to the other side: up to the farm or down again.
   Small tunnels are for groundhogs only.
+- Hunters aim at a small tunnel and press G to throw a smoke bomb in. It is
+  free, but takes a while to come back. Groundhogs in the smoke cough, which
+  shows the hunters where they are. They have 4 seconds to run out of it or
+  dig, or they tumble out dizzy.
 - Hunters follow the wide tunnels. The signs with an arrow show the way up. R
   boards up a hole for a while. A groundhog that falls asleep in a small tunnel
   rolls out to where you can reach it.
@@ -107,7 +114,7 @@ GROUNDHOG HILL
 Every map has its own bad weather that makes it hard for hunters to see.
 
 IF IT DOES NOT WORK
-- The main menu must say "version 10 D" for everyone. An older version 10
+- The main menu must say "version 10 E" for everyone. An older version 10
   cannot join a newer one.
 - "Steam is not open": close the game, start Steam, open the game again.
 - Joining fails: check the code, check that everyone has the same version,

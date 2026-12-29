@@ -88,6 +88,7 @@ void AHunterCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Super::SetupPlayerInputComponent(Input);
 	Input->BindAction("Fire", IE_Pressed, this, &AHunterCharacter::Fire);
 	Input->BindAction("Trick", IE_Pressed, this, &AHunterCharacter::PlaceTrap);
+	Input->BindAction("Taunt", IE_Pressed, this, &AHunterCharacter::ThrowSmoke);
 	Input->BindAction("Zoom", IE_Pressed, this, &AHunterCharacter::ZoomOn);
 	Input->BindAction("Zoom", IE_Released, this, &AHunterCharacter::ZoomOff);
 }
@@ -160,6 +161,7 @@ void AHunterCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AHunterCharacter, WoozyUntil);
 	DOREPLIFETIME(AHunterCharacter, QuickUntil);
 	DOREPLIFETIME(AHunterCharacter, FreezeReady);
+	DOREPLIFETIME(AHunterCharacter, SmokeReady);
 	DOREPLIFETIME(AHunterCharacter, BurnUntil);
 }
 
@@ -231,6 +233,53 @@ void AHunterCharacter::ServerPlug_Implementation()
 	GS->PlugsUntil[Hole] = ServerNow() + AHuntGameState::PlugSeconds;
 	GS->ForceNetUpdate();
 	GS->Announce(PlayerLabel() + TEXT(" boarded up a hole"), "S_Bonk");
+	MulticastPickedUp();
+}
+
+float AHunterCharacter::SmokeFraction() const
+{
+	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	return FMath::Clamp(1.f - (SmokeReady - ServerNow()) / (GS ? GS->SmokeRest : 45.f), 0.f, 1.f);
+}
+
+bool AHunterCharacter::SmokeSpot(FVector& Where) const
+{
+	if (AWildWorld::Kind != EWild::Burrow || !Burrow::IsUnder(GetActorLocation())) return false;
+	const FVector Eye = GetPawnViewLocation(), Dir = GetBaseAimRotation().Vector(), Flat = Dir.GetSafeNormal2D();
+	FVector P = Eye;
+	bool bFound = false;
+	for (float Far = 60.f; Far < SmokeFar && !bFound; Far += 30.f)
+	{
+		P = Eye + Dir * Far;
+		if (P.Z < Burrow::Height(P.X, P.Y) + 4.f || P.Z > Burrow::Ceiling(P.X, P.Y)) break;
+		bFound = Burrow::IsSmall(P);
+	}
+	// Aiming at the floor or the edge just before the way in is good enough.
+	for (float More = 0.f; More < 260.f && !bFound; More += 30.f) if (Burrow::IsSmall(P + Flat * More)) { P += Flat * More; bFound = true; }
+	if (!bFound) return false;
+	for (int32 i = 0; i < 7 && Burrow::IsSmall(P + Flat * 40.f); ++i) P += Flat * 40.f;   // it rolls on a little
+	Where = FVector(P.X, P.Y, Burrow::Height(P.X, P.Y) + 20.f);
+	return true;
+}
+
+void AHunterCharacter::ThrowSmoke()
+{
+	FVector Where;
+	if (!IsFrozen() && !Carried && SmokeFraction() >= 1.f && SmokeSpot(Where)) ServerSmoke(Where);
+}
+
+void AHunterCharacter::ServerSmoke_Implementation(FVector_NetQuantize Where)
+{
+	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	if (AWildWorld::Kind != EWild::Burrow || !GS || IsFrozen() || Carried || SmokeFraction() < .98f || !Burrow::IsSmall(Where) || FVector::Dist2D(Where, GetActorLocation()) > SmokeFar + 600.f) return;
+	SmokeReady = ServerNow() + GS->SmokeRest;
+	const FTransform T(Where);
+	if (ATunnelSmoke* Smoke = GetWorld()->SpawnActorDeferred<ATunnelSmoke>(ATunnelSmoke::StaticClass(), T, this, this, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+	{
+		Smoke->From = GetPawnViewLocation();
+		Smoke->FinishSpawning(T);
+	}
+	UE_LOG(LogHunt, Log, TEXT("%s threw smoke into a small tunnel"), *PlayerLabel());
 	MulticastPickedUp();
 }
 

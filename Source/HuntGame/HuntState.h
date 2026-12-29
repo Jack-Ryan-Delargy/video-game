@@ -126,6 +126,8 @@ public:
 	/** The groundhogs' hill: when each wall of loose dirt closes again, and when each plugged hole opens. */
 	/** Groundhogs with many hunters after them rest less between two digs and two holes, and a big team of them rests more. */
 	UPROPERTY(Replicated) float DigRest = 1.f;
+	/** Seconds between two smoke bombs of one hunter. Longer when many hunters share few groundhogs. */
+	UPROPERTY(Replicated) float SmokeRest = 45.f;
 	UPROPERTY(Replicated) TArray<float> WallsUntil;
 	UPROPERTY(Replicated) TArray<float> PlugsUntil;
 	static constexpr float WallSeconds = 22.f, PlugSeconds = 25.f;

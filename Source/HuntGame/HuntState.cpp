@@ -29,10 +29,13 @@ void AHuntGameState::NewPurses(int32 Hunters, int32 Animals, float Seconds)
 	const float AnimalHelp = FMath::Clamp(1.f + .3f * (2.f - Ratio), 1.f, 1.5f);
 	HunterRate = FMath::Clamp(Ratio / 4.f, 1.f, 1.5f);
 	DigRest = FMath::Clamp(.3f + .35f * Ratio, .4f, 1.2f);
+	SmokeRest = 45.f * FMath::Clamp(1.f / Ratio, 1.f, 2.5f);
 	// A small group finds less food, so each piece is worth more to it.
-	FoodRate = AnimalHelp * FMath::Max(1.f, FMath::Sqrt(4.f / AnimalsAtStart));
+	// The third more is for the hiding time, in which there is nothing to find.
+	FoodRate = 1.35f * AnimalHelp * FMath::Max(1.f, FMath::Sqrt(4.f / AnimalsAtStart));
 	HunterMost = FMath::Max(50, FMath::RoundToInt(15.f * HunterRate * Long) * 10);
 	AnimalMost = FMath::Max(40, FMath::RoundToInt(12.f * AnimalHelp * Long) * 10);
+	HunterRate *= FMath::Clamp(4.5f / AnimalsAtStart, .4f, 1.f);   // many animals mean many hits and catches
 	HunterCoins = AnimalCoins = HunterEarned = AnimalEarned = 0;
 	Part[0] = Part[1] = 0.f;
 	UE_LOG(LogHunt, Log, TEXT("Coins: %d hunters can earn %d (rate %.2f), %d animals can earn %d (food %.2f)"), Hunters, HunterMost, HunterRate, Animals, AnimalMost, FoodRate);
@@ -75,6 +78,7 @@ void AHuntGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AHuntGameState, UavUntil);
 	DOREPLIFETIME(AHuntGameState, WallsUntil);
 	DOREPLIFETIME(AHuntGameState, DigRest);
+	DOREPLIFETIME(AHuntGameState, SmokeRest);
 	DOREPLIFETIME(AHuntGameState, PlugsUntil);
 	DOREPLIFETIME(AHuntGameState, Times);
 	DOREPLIFETIME(AHuntGameState, Playlist);
@@ -125,7 +129,7 @@ int32 AHuntGameState::HuntersFor(int32 Players) const
 	static FString Test;   // -HuntTeams=3-1, for tests
 	if (Test.IsEmpty() && FParse::Value(FCommandLine::Get(), TEXT("HuntTeams="), Test)) {}
 	if (!Test.IsEmpty()) return FMath::Clamp(FCString::Atoi(*Test), 1, FMath::Max(1, Players - 1));
-	const int32 Usual = Players >= 6 ? 2 : 1;   // for people who do not mind
+	const int32 Usual = Players >= 9 ? 3 : Players >= 6 ? 2 : 1;   // for people who do not mind
 	return FMath::Clamp(FMath::Max(Hunt, FMath::Min(Usual, Players - Hide)), 1, FMath::Max(1, Players - 1));
 }
 

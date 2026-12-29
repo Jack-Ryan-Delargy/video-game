@@ -149,6 +149,8 @@ void AAnimalCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AAnimalCharacter, TangledUntil);
 	DOREPLIFETIME(AAnimalCharacter, Heat);
 	DOREPLIFETIME(AAnimalCharacter, DigUntil);
+	DOREPLIFETIME(AAnimalCharacter, Cough);
+	DOREPLIFETIME(AAnimalCharacter, DizzyUntil);
 	DOREPLIFETIME(AAnimalCharacter, HoleUntil);
 	DOREPLIFETIME(AAnimalCharacter, HoleReady);
 	DOREPLIFETIME(AAnimalCharacter, HotUntil);
@@ -164,6 +166,7 @@ float AAnimalCharacter::SpeedFor(bool bSprint, bool bSneak) const
 	if (IsSwimming()) Base = bSneak ? 560.f : bSprint ? 1180.f : 720.f;
 	if (IsInLava()) Base *= .8f;
 	if (IsDigging()) Base = 640.f;
+	if (IsDizzy()) Base = FMath::Min(Base, 190.f);
 	if (IsLimping()) Base = FMath::Min(Base, IsSwimming() ? 420.f : 235.f);
 	else if (IsBoosted() && !bBush) Base *= 1.45f;
 	return IsSlowed() ? Base * .5f : Base;
@@ -421,7 +424,7 @@ void AAnimalCharacter::Spring(const FVector& Forward)
 
 void AAnimalCharacter::DoTrick()
 {
-	if (!CanAct() || (bInTree && Trick != ETrick::Poop) || IsDressed() || IsDiving() || (Trick == ETrick::Dig && Gun) || (!bBush && !IsDigging() && TrickFraction() < 1.f)) return;
+	if (!CanAct() || (bInTree && Trick != ETrick::Poop) || IsDressed() || IsDiving() || (Trick == ETrick::Dig && (Gun || IsDizzy())) || (!bBush && !IsDigging() && TrickFraction() < 1.f)) return;
 	const FVector Aim = GetControlRotation().Vector();
 	if (!HasAuthority()) Spring(Aim.GetSafeNormal2D());
 	ServerTrick(Aim);
@@ -432,7 +435,7 @@ void AAnimalCharacter::ServerTrick_Implementation(FVector_NetQuantizeNormal Aim)
 	if (!CanAct() || (bInTree && Trick != ETrick::Poop) || IsDressed() || IsDiving()) return;
 	if (bBush) { bBush = false; TrickReady = ServerNow() + TrickSeconds() * .4f; return; }
 	if (IsDigging()) { PopUp(); return; }
-	if (TrickFraction() < .97f || (Trick == ETrick::Dig && Gun)) return;
+	if (TrickFraction() < .97f || (Trick == ETrick::Dig && (Gun || IsDizzy()))) return;
 	const FVector Forward = Aim.GetSafeNormal2D();
 	const float Now = GetWorld()->GetTimeSeconds();
 	static const bool bAlwaysWrong = FParse::Param(FCommandLine::Get(), TEXT("HuntCostume"));   // to test it
@@ -525,7 +528,7 @@ void AAnimalCharacter::EnterHole()
 {
 	const int32 Hole = HoleHere();
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
-	if (Hole < 0 || !GS || ServerNow() < HoleReady || IsHurt()) return;
+	if (Hole < 0 || !GS || ServerNow() < HoleReady || IsHurt() || IsDizzy()) return;
 	if (GS->IsPlugged(Hole)) { MulticastSound("S_Bonk", 1500.f); return; }
 	bool bUp;
 	Burrow::NearHole(GetActorLocation(), 400.f, bUp);
@@ -946,13 +949,34 @@ void AAnimalCharacter::ServerRules(float Dt)
 			MulticastSound("S_PopUp", 1800.f);
 		}
 	}
-	if (Kind == EWild::Burrow && !bDecoy && (State == EAnimalState::Asleep || IsTangled()))
+	if (Kind == EWild::Burrow && !bDecoy)
+	{
+		// Under the ground there is no smoke, and running out of it helps at once.
+		const bool bSmoke = State == EAnimalState::Free && !IsDigging() && !IsInHole() && !IsDizzy() && ATunnelSmoke::At(GetWorld(), GetActorLocation());
+		Cough = State == EAnimalState::Free ? FMath::Max(0.f, Cough + (bSmoke ? Dt / CoughSeconds : -Dt / 2.f)) : 0.f;
+		if (bSmoke && Now > NextCough)
+		{
+			NextCough = Now + .9f;
+			YelpUntil = ServerNow() + 1.3f;   // everybody hears where it is
+			YelpAt = GetActorLocation();
+			MulticastSound("S_Cough", 4000.f);
+		}
+		if (Cough >= 1.f)
+		{
+			Cough = 0.f;
+			DizzyUntil = ServerNow() + DizzySeconds;
+			MulticastSound("S_PopUp", 3000.f);
+			GetWorld()->GetGameState<AHuntGameState>()->Announce(PlayerLabel() + TEXT(" was smoked out!"), "S_Boing");
+			ForceNetUpdate();
+		}
+	}
+	if (Kind == EWild::Burrow && !bDecoy && (State == EAnimalState::Asleep || IsTangled() || (IsDizzy() && Burrow::IsSmall(GetActorLocation()))))
 	{
 		// Out of the small tunnels, or no hunter could ever pick it up.
 		const FVector Here = GetActorLocation(), Out = Burrow::Open(Here, true) - Here;
 		if (Out.Size2D() > 60.f)
 		{
-			const FVector P = Here + Out.GetSafeNormal2D() * FMath::Min(float(Out.Size2D()), 450.f * Dt);
+			const FVector P = Here + Out.GetSafeNormal2D() * FMath::Min(float(Out.Size2D()), (IsDizzy() ? 1100.f : 450.f) * Dt);
 			SetActorLocation(AWildWorld::Ground(P.X, P.Y, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 3.f));
 		}
 	}

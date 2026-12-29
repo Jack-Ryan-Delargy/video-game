@@ -233,6 +233,7 @@ AFood* AFood::Grow(UWorld* World, bool bNearCamp)
 		bool bFree = true;
 		for (const FVector& O : W->Obstacles) if (FVector2D::DistSquared(P, FVector2D(O.X, O.Y)) < FMath::Square(O.Z + 110.f)) { bFree = false; break; }
 		for (TActorIterator<AFood> It(World); It && bFree; ++It) if (FVector2D::Distance(P, FVector2D(It->GetActorLocation())) < 700.f) bFree = false;
+		for (TActorIterator<AAnimalCharacter> It(World); It && bFree; ++It) if (!It->bDecoy && !It->IsHeld() && FVector2D::Distance(P, FVector2D(It->GetActorLocation())) < 1300.f) bFree = false;   // no waiting on top of it
 		if (!bFree) continue;
 		AFood* F = World->SpawnActor<AFood>(AWildWorld::Surface(P.X, P.Y), FRotator::ZeroRotator);
 		const AHuntGameState* GS = World->GetGameState<AHuntGameState>();
@@ -316,6 +317,82 @@ bool ASmoke::Blocks(const UWorld* World, const FVector& A, const FVector& B)
 	for (TActorIterator<ASmoke> It(World); It; ++It)
 		if (It->Thick() > .5f && FMath::PointDistToSegment(It->GetActorLocation() + FVector(0, 0, 80), A, B) < Radius * .75f) return true;
 	return false;
+}
+
+// ---- Smoke in a small tunnel
+
+ATunnelSmoke::ATunnelSmoke()
+{
+	bReplicates = true;
+	bAlwaysRelevant = true;
+	PrimaryActorTick.bCanEverTick = true;
+	InitialLifeSpan = Seconds;
+	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
+	auto Part = [&](const FString& Name)
+	{
+		UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(*Name);
+		C->SetupAttachment(RootComponent);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(false);
+		return C;
+	};
+	for (int32 i = 0; i < 34; ++i) { Puffs.Add(Part(FString::Printf(TEXT("Puff%d"), i))); Puffs[i]->SetVisibility(false); }
+	Bomb = Part(TEXT("Bomb"));
+}
+
+void ATunnelSmoke::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(ATunnelSmoke, From, COND_InitialOnly);
+}
+
+void ATunnelSmoke::BeginPlay()
+{
+	Super::BeginPlay();
+	UHuntArt* Art = UHuntArt::Get(this);
+	if (!Art) return;
+	for (UStaticMeshComponent* C : Puffs) C->SetStaticMesh(Art->Mesh("Puff"));
+	Bomb->SetStaticMesh(Art->Mesh("Puff"));
+	Bomb->SetRelativeScale3D(FVector(.12f));
+	// Spread along the tunnel, from the bomb outwards.
+	const FVector Here = GetActorLocation();
+	FRandomStream R(int32(Here.X) * 31 + int32(Here.Y));
+	for (int32 i = 0; i < 900 && Spots.Num() < Puffs.Num(); ++i)
+	{
+		const FVector2D P = FVector2D(Here) + FVector2D(FRotator(0, R.FRandRange(0.f, 360.f), 0).Vector()) * Reach * FMath::Sqrt(R.FRand());
+		if (Burrow::IsSmall(FVector(P, 0))) Spots.Add(FVector(P.X, P.Y, Burrow::Height(P.X, P.Y) + R.FRandRange(25.f, 95.f)));
+	}
+}
+
+float ATunnelSmoke::Front() const { return FMath::Min(Reach, 130.f + Creep * (GetGameTimeSinceCreation() - Flight)); }
+
+void ATunnelSmoke::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	const float Age = GetGameTimeSinceCreation(), T = FMath::Clamp(Age / Flight, 0.f, 1.f);
+	const FVector Here = GetActorLocation();
+	Bomb->SetVisibility(T < 1.f);
+	Bomb->SetWorldLocation(FMath::Lerp(FVector(From), Here, T) + FVector(0, 0, 90.f * T * (1.f - T)));
+	if (T < 1.f) return;
+	if (!bBurst) { bBurst = true; if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Poof", Here, 1.f, 4000.f); }
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const bool bAnimal = PC && Cast<AAnimalCharacter>(PC->GetPawn());   // they must find the way out
+	const float Fade = FMath::Clamp((Seconds - Age) / 1.6f, 0.f, 1.f);
+	for (int32 i = 0; i < Puffs.Num() && i < Spots.Num(); ++i)
+	{
+		const float Size = FMath::Clamp((Front() - FVector::Dist2D(Spots[i], Here)) / 160.f, 0.f, 1.f) * Fade;
+		Puffs[i]->SetVisibility(Size > .02f);
+		Puffs[i]->SetWorldLocationAndRotation(Spots[i] + FVector(0, 0, 12.f * FMath::Sin(Age * 1.7f + i)), FRotator(0, i * 67.f + Age * 20.f, 0));
+		Puffs[i]->SetWorldScale3D(FVector(FMath::Max(.01f, Size * (bAnimal ? .2f : .5f + (i % 4) * .08f))));
+	}
+}
+
+const ATunnelSmoke* ATunnelSmoke::At(const UWorld* World, const FVector& Where)
+{
+	if (!Burrow::IsSmall(Where)) return nullptr;
+	for (TActorIterator<ATunnelSmoke> It(World); It; ++It)
+		if (It->GetGameTimeSinceCreation() > Flight && It->GetGameTimeSinceCreation() < Seconds - 1.2f && FVector::Dist2D(It->GetActorLocation(), Where) < It->Front()) return *It;
+	return nullptr;
 }
 
 // ---- Frozen lava

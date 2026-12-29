@@ -98,6 +98,10 @@ fz = lowpass(.7); save("S_Freeze", 1.3, lambda t: sum(note(t, k * .055, f, 7) fo
 dg = lowpass(.2); save("S_Dig", .5, lambda t: dg(noise()) * (abs(math.sin(2 * math.pi * 4 * t)) ** 3) * (1 + .5 * noise()) * min(1, (.5 - t) * 12))
 pu = lowpass(.3); save("S_PopUp", .6, lambda t: tone(140 + 620 * t, t) * math.exp(-t * 9) + .8 * pu(noise()) * math.exp(-t * 14))
 cr = lowpass(.06); cs = lowpass(.4); save("S_Crumble", 4.5, lambda t: (2.2 * cr(noise()) * (.6 + .4 * math.sin(9 * t) * math.sin(23 * t)) + (.5 * cs(noise()) if math.sin(31 * t) * math.sin(47 * t) > .55 else 0)) * min(1, t * 5) * min(1, (4.5 - t) / 2))
+def cough(t):   # two dry little barks
+    a = t if t < .22 else t - .24
+    return 0 if a < 0 else (.9 * co(noise()) + .5 * buzz(sweep(330, 190, min(a, .18), .18), 8)) * min(1, a * 90) * math.exp(-a * 17)
+co = lowpass(.35); save("S_Cough", .5, cough)
 def whistle(t):   # two fingers in the mouth, and then a rude raspberry
     if t < .75: return .6 * math.sin(2 * math.pi * ((1500 * t + 1400 * t * t) if t < .35 else 696 + 2480 * (t - .35) - 1900 * (t - .35) ** 2)) * min(1, t * 30) * min(1, (.75 - t) * 14)
     u = t - .8

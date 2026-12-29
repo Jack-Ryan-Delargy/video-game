@@ -29,7 +29,7 @@ static const FKeyRow& KeyRow(int32 i)
 		{TEXT("Sneak"), TEXT("Sneak, lie low or dive"), TEXT("Sneak"), 0.f, EKeys::LeftControl}, {TEXT("Interact"), TEXT("Catch, climb, pick locks"), TEXT("Interact"), 0.f, EKeys::E},
 		{TEXT("Fire"), TEXT("Shoot or shove"), TEXT("Fire"), 0.f, EKeys::LeftMouseButton}, {TEXT("Zoom"), TEXT("Scope"), TEXT("Zoom"), 0.f, EKeys::RightMouseButton},
 		{TEXT("Trick"), TEXT("Trick, trap or teleport"), TEXT("Trick"), 0.f, EKeys::Q}, {TEXT("Special"), TEXT("Freeze lava, or swap trick"), TEXT("SwitchTrick"), 0.f, EKeys::R},
-		{TEXT("Taunt"), TEXT("Taunt"), TEXT("Taunt"), 0.f, EKeys::G}, {TEXT("Spectate"), TEXT("Watch others when caged"), TEXT("Spectate"), 0.f, EKeys::F},
+		{TEXT("Taunt"), TEXT("Taunt, or smoke bomb"), TEXT("Taunt"), 0.f, EKeys::G}, {TEXT("Spectate"), TEXT("Watch others when caged"), TEXT("Spectate"), 0.f, EKeys::F},
 		{TEXT("Shop"), TEXT("Open the shop"), TEXT("Shop"), 0.f, EKeys::CapsLock}, {TEXT("Scores"), TEXT("Scores"), TEXT("Scores"), 0.f, EKeys::Tab},
 		{TEXT("Team"), TEXT("Choose a team"), TEXT("SwitchTeam"), 0.f, EKeys::T}};
 	return Rows[i];

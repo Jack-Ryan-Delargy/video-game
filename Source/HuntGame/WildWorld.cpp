@@ -262,7 +262,8 @@ UInstancedStaticMeshComponent* AWildWorld::AddInstances(FName Mesh, const TArray
 
 FVector AWildWorld::CageSpot(int32 Index) const
 {
-	return Ground(Camp.X - 990.f + 330.f * (Index % 7), Camp.Y - 850.f);
+	if (Index < 7) return Ground(Camp.X - 990.f + 330.f * FMath::Max(0, Index), Camp.Y - 850.f);
+	return Ground(Camp.X + (Index % 2 ? 1320.f : -1320.f), Camp.Y - (Index < 9 ? 850.f : 300.f));   // for big teams: two on each side
 }
 
 void AWildWorld::BuildCamp()
@@ -270,7 +271,7 @@ void AWildWorld::BuildCamp()
 	const float Cx = Camp.X, Cy = Camp.Y;
 	auto At = [&](float X, float Y, float Yaw, float Scale = 1.f) { return FTransform(FRotator(0, Yaw, 0), Ground(Cx + X, Cy + Y), FVector(Scale)); };
 	TArray<FTransform> Cages;
-	for (int32 i = 0; i < 7; ++i) Cages.Add(FTransform(FRotator(0, 90, 0), CageSpot(i)));
+	for (int32 i = 0; i < CageCount; ++i) Cages.Add(FTransform(FRotator(0, 90, 0), CageSpot(i)));
 	AddInstances("Cage", Cages, false, true, 0);
 	AddInstances("Tent", {At(-620, -150, 20), At(620, -120, 165)}, true, true, 0);
 	AddInstances("Campfire", {At(0, -150, 0)}, false, true, 0);
@@ -743,6 +744,8 @@ void AWildWorld::Tick(float DeltaSeconds)
 		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State == EAnimalState::Carried) At = It->GetActorLocation();
 		const FVector Cam = At + FRotator(0, Now * 25.f, 0).Vector() * 420.f + FVector(0, 0, 110);
 		Overview->SetWorldLocationAndRotation(Cam, (At - Cam).Rotation());
+		static const bool bCages = FParse::Param(FCommandLine::Get(), TEXT("HuntCages"));   // or of all the cages
+		if (bCages) { const FVector Mid = Ground(Camp.X, Camp.Y - 500.f, 60); Overview->SetWorldLocationAndRotation(Mid + FVector(0, 1300, Kind == EWild::Burrow ? 330 : 1100), FVector(0, -1300, Kind == EWild::Burrow ? -330 : -1100).Rotation()); Overview->SetFieldOfView(100.f); }
 	}
 	if (Kind == EWild::Burrow) TickBurrow(DeltaSeconds);
 	if (Now < NextTrackSweep) return;

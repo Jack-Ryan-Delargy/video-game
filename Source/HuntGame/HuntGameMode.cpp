@@ -198,7 +198,7 @@ void AHuntGameMode::BeginPlay()
 	bAutoStart = bWatchOnly || FParse::Param(Cmd, TEXT("HuntAuto"));
 
 	FString Teams, TestHunters, TestAnimals;
-	if (FParse::Value(Cmd, TEXT("HuntTeams="), Teams) && Teams.Split(TEXT("-"), &TestHunters, &TestAnimals)) PlayersWithBots = FMath::Clamp(FCString::Atoi(*TestHunters) + FCString::Atoi(*TestAnimals), 2, 8);
+	if (FParse::Value(Cmd, TEXT("HuntTeams="), Teams) && Teams.Split(TEXT("-"), &TestHunters, &TestAnimals)) PlayersWithBots = FMath::Clamp(FCString::Atoi(*TestHunters) + FCString::Atoi(*TestAnimals), 2, 12);
 	State()->PlayersWithBots = PlayersWithBots;
 	State()->Round = KeptRound;
 	if (!bListRead)
@@ -277,11 +277,11 @@ void AHuntGameMode::MatchBotCount()
 	const int32 Want = State()->bBots || Humans < 2 ? FMath::Max(0, PlayersWithBots - Humans) : 0;
 	Bots.RemoveAll([](const AHuntBot* B) { return !IsValid(B); });
 	while (Bots.Num() > Want) Bots.Pop()->Destroy();
-	static const TCHAR* Names[] = {TEXT("Acorn"), TEXT("Bramble"), TEXT("Clover"), TEXT("Hazel"), TEXT("Thistle"), TEXT("Rowan"), TEXT("Moss"), TEXT("Sorrel")};
+	static const TCHAR* Names[] = {TEXT("Acorn"), TEXT("Bramble"), TEXT("Clover"), TEXT("Hazel"), TEXT("Thistle"), TEXT("Rowan"), TEXT("Moss"), TEXT("Sorrel"), TEXT("Juniper"), TEXT("Nettle"), TEXT("Fern"), TEXT("Barley")};
 	while (Bots.Num() < Want)
 	{
 		AHuntBot* B = GetWorld()->SpawnActor<AHuntBot>();
-		B->PlayerState->SetPlayerName(FString::Printf(TEXT("%s (computer)"), Names[Bots.Num() % 8]));
+		B->PlayerState->SetPlayerName(FString::Printf(TEXT("%s (computer)"), Names[Bots.Num() % 12]));
 		GiveBack(B->PlayerState);
 		Bots.Add(B);
 	}
@@ -337,7 +337,6 @@ void AHuntGameMode::StartRound()
 	if (ALunch* Old = ALunch::Get(GetWorld())) Old->Destroy();
 	GetWorld()->SpawnActor<ALunch>(ALunch::Table(), FRotator::ZeroRotator);
 	State()->NewPurses(Hunters, Everyone.Num() - Hunters, RoundSeconds);
-	GrowFood(true);
 	static int32 Gift = -1;
 	if (Gift < 0) { Gift = 0; FParse::Value(FCommandLine::Get(), TEXT("HuntCoins="), Gift); }   // to test the shops
 	if (Gift) State()->HunterCoins = State()->AnimalCoins = Gift;
@@ -350,7 +349,7 @@ void AHuntGameMode::SpawnFor(AController* C, EHuntTeam Team, int32 Index, int32 
 {
 	const bool bHunter = Team == EHuntTeam::Hunters;
 	FVector Where;
-	if (bHunter) Where = AWildWorld::Ground(AWildWorld::Camp.X - 90.f + 180.f * Index, AWildWorld::Camp.Y + 250.f, 100.f);
+	if (bHunter) Where = AWildWorld::Ground(AWildWorld::Camp.X - 90.f + 180.f * (Index % 4), AWildWorld::Camp.Y + 250.f + 180.f * (Index / 4), 100.f);
 	else
 	{
 		// Spread along an arc in the southern half: near enough to camp that hiding well matters.
@@ -513,7 +512,7 @@ void AHuntGameMode::DartHit(AHuntCharacter* Hunter, AAnimalCharacter* Deer, EZon
 void AHuntGameMode::Catch(AHunterCharacter* Hunter, AAnimalCharacter* Deer)
 {
 	if (!Deer || (Deer->State != EAnimalState::Asleep && !Deer->IsTangled())) return;
-	Deer->TangledUntil = Deer->SlowUntil = Deer->LimpUntil = Deer->HotUntil = Deer->Heat = 0.f;
+	Deer->TangledUntil = Deer->SlowUntil = Deer->LimpUntil = Deer->HotUntil = Deer->Heat = Deer->Cough = Deer->DizzyUntil = 0.f;
 	Deer->SetStone(false);
 	Deer->bBush = false;
 	Deer->DropGun();
@@ -530,7 +529,7 @@ void AHuntGameMode::Catch(AHunterCharacter* Hunter, AAnimalCharacter* Deer)
 		TSet<int32> Used;
 		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State == EAnimalState::Caged) Used.Add(It->CageIndex);
 		Deer->CageIndex = 0;
-		for (int32 i : {3, 2, 4, 1, 5, 0, 6}) if (!Used.Contains(i)) { Deer->CageIndex = i; break; }
+		for (int32 i : {3, 2, 4, 1, 5, 0, 6, 7, 8, 9, 10}) if (!Used.Contains(i)) { Deer->CageIndex = i; break; }
 		Deer->State = EAnimalState::Caged;
 		Deer->Bolts = 0;
 		Deer->ChanceEnds = 0.f;
@@ -885,7 +884,7 @@ void AHuntGameMode::Tick(float Dt)
 			if (AHuntPlayerState* P = A->GetPlayerState<AHuntPlayerState>()) P->bSoup = true;
 			Remove(A, TEXT(" is soup now, and out for this round"), "S_Pot");
 		}
-		if (Now > NextFood) { NextFood = Now + 6.f; GrowFood(false); }
+		if (Now > NextFood && GS->Phase != EHuntPhase::Hide) { NextFood = Now + 6.f; GrowFood(false); }
 		if (Now > NextSecond)
 		{
 			// A point for every five seconds spent free, and coins for the hunters for every animal behind bars.
@@ -919,6 +918,10 @@ void AHuntGameMode::Tick(float Dt)
 		{
 			SetPhase(EHuntPhase::Hunt, FMath::Max(1.f, GS->RoundEnds - FinalPushSeconds - Now));
 			GS->Announce(TEXT("The hunt is on!"), "S_Horn");
+			// Hiding is only for hiding: food and other ways to earn coins appear now, and never beside an animal.
+			GrowFood(true);
+			NextFood = Now + 6.f;
+			GS->PotFixedAt = Now + ALunch::FirstServing - AHuntGameState::PotRest;
 			// For testing lock picking (-HuntCaged): start with one computer deer already caged.
 			const bool bCagePeople = FParse::Param(FCommandLine::Get(), TEXT("HuntCagePeople"));   // or every person who plays an animal
 			if (bCagePeople || FParse::Param(FCommandLine::Get(), TEXT("HuntCaged")))

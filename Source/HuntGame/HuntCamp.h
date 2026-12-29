@@ -20,11 +20,13 @@ public:
 	static FVector Table();
 	/** Far enough from the camp to eat in peace. */
 	static constexpr float SafeDistance = 3500.f, NextServing = 60.f;
+	/** Seconds into the hunt before there is anything to steal, so that nobody waits beside the table. */
+	static constexpr float FirstServing = 20.f;
 	UPROPERTY(Replicated) TObjectPtr<AAnimalCharacter> Thief;
-	UPROPERTY(Replicated) bool bServed = true;
+	UPROPERTY(Replicated) bool bServed = false;
 private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Visual;
-	float ServeAt = 0.f;
+	float ServeAt = -1.f;
 };
 
 /** After a round: the three best players on a stage, and the winner dances. Each PC makes its own, far above the map. */

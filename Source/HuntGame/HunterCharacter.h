@@ -41,6 +41,14 @@ public:
 	/** In the groundhogs' hill, R hammers planks over a hole instead. The hole within reach, or -1. */
 	int32 PlugSpot() const;
 	static constexpr float PlugRest = 22.f;
+	/** In the groundhogs' hill, G throws a smoke bomb into a small tunnel. */
+	void ThrowSmoke();
+	/** Is the hunter aiming at a small tunnel? Then this is where the bomb lands. */
+	bool SmokeSpot(FVector& Where) const;
+	float SmokeFraction() const;
+	void SmokeAt(const FVector& Where) { ServerSmoke(Where); }
+	UPROPERTY(Replicated) float SmokeReady = 0.f;
+	static constexpr float SmokeFar = 1500.f;
 	UPROPERTY(Replicated) float FreezeReady = 0.f;
 	static constexpr float FreezeSeconds = 35.f, FreezeFar = 3000.f;
 	/** Fell into lava: flies through the air with its robes on fire. */
@@ -97,6 +105,7 @@ protected:
 	UFUNCTION(Server, Reliable) void ServerPlaceTrap();
 	UFUNCTION(Server, Reliable) void ServerFreeze(FVector_NetQuantize Where);
 	UFUNCTION(Server, Reliable) void ServerPlug();
+	UFUNCTION(Server, Reliable) void ServerSmoke(FVector_NetQuantize Where);
 	UPROPERTY() TObjectPtr<class USpotLightComponent> Headlamp;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Flames;
 	UFUNCTION(Server, Reliable) void ServerBlink(float Yaw);

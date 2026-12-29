@@ -68,6 +68,9 @@ void ALunch::Tick(float Dt)
 	}
 	if (!bServed)
 	{
+		if (ServeAt < 0.f) ServeAt = Now + FirstServing;
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It && Now > ServeAt; ++It)   // not while one is waiting for it
+			if (!It->bDecoy && It->CanAct() && FVector::Dist2D(It->GetActorLocation(), Table()) < 1000.f) ServeAt = Now + 4.f;
 		if (Now > ServeAt) { bServed = true; GS->Announce(TEXT("Lunch is served at the camp"), "S_Tick"); }
 		return;
 	}

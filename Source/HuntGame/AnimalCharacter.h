@@ -142,6 +142,12 @@ public:
 	int32 HoleHere() const;
 	/** Host: dives in. */
 	void EnterHole();
+	/** Smoke in a small tunnel: at 1 it cannot stand it any longer, and tumbles out dizzy. */
+	UPROPERTY(Replicated) float Cough = 0.f;
+	static constexpr float CoughSeconds = 4.f, DizzySeconds = 2.5f;
+	bool IsDizzy() const { return ServerNow() < DizzyUntil; }
+	UPROPERTY(Replicated) float DizzyUntil = 0.f;
+	float NextCough = 0.f;
 	/** Host: out of the ground with a leap. */
 	void PopUp();
 

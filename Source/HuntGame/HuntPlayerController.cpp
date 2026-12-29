@@ -4,6 +4,7 @@
 #include "WildWorld.h"
 #include "WildBurrow.h"
 #include "HunterCharacter.h"
+#include "HuntItems.h"
 #include "HuntGameMode.h"
 #include "HideShow.h"
 #include "HuntCamp.h"
@@ -313,6 +314,29 @@ void AHuntPlayerController::TestDrive(float Dt)
 		if (Joker->bPicking) { if (FMath::Abs(Joker->PickMarker() - Joker->PickZone) < Joker->PickWidth() * .3f) Joker->InteractOn(); }
 		else if (T > 13.f && (Joker->CanSabotage() || Joker->FindInteractTarget()) && FMath::Fmod(T, 1.f) < Dt) Joker->InteractOn();
 		return;
+	}
+	static const bool bSmoke = FParse::Param(FCommandLine::Get(), TEXT("HuntSmoke"));   // hunters throw smoke at the nearest small tunnel, and a groundhog sits in it until it has to leave
+	if (bSmoke && AWildWorld::Kind == EWild::Burrow && GetWorld()->GetGameState<AHuntGameState>()->Phase == EHuntPhase::Hunt)
+	{
+		static float Began = Now;
+		const float T = FMath::Fmod(Now - Began, 16.f);
+		FVector In;
+		if (AHunterCharacter* Thrower = Cast<AHunterCharacter>(Me))
+		{
+			if (Burrow::Mouth(Thrower->GetActorLocation(), 1400.f, nullptr, In)) { SetControlRotation((In - Thrower->GetPawnViewLocation()).Rotation()); if (T > 3.f) Thrower->ThrowSmoke(); }
+			else Thrower->TeleportTo(AWildWorld::Ground(-1100, -5650, 100), FRotator::ZeroRotator);
+			return;
+		}
+		if (AAnimalCharacter* Hog = HasAuthority() ? Cast<AAnimalCharacter>(Me) : nullptr)
+		{
+			Hog->SafeUntil = Hog->ServerNow() + 5.f;
+			const FVector2D P(-2100, -5050);
+			if (T < Dt) for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) It->TeleportTo(AWildWorld::Ground(-1100, -5650, 100), FRotator::ZeroRotator);
+			if (T < Dt) { Hog->TeleportTo(AWildWorld::Ground(P.X, P.Y, 50), FRotator(0, 145, 0)); SetControlRotation(FRotator(-8, 145, 0)); }
+			else if (T > 1.f && T - Dt < 1.f && GetWorld()->GetGameState()->PlayerArray.Num() < 2)
+				if (ATunnelSmoke* Smoke = GetWorld()->SpawnActor<ATunnelSmoke>(AWildWorld::Ground(P.X + 200, P.Y - 140, 20), FRotator::ZeroRotator)) Smoke->From = Smoke->GetActorLocation() + FVector(500, -400, 100);
+			return;
+		}
 	}
 	static const bool bHog = FParse::Param(FCommandLine::Get(), TEXT("HuntHog"));   // through a small tunnel, a wall of loose dirt and a hole, and up under a hunter
 	if (AAnimalCharacter* Hog = bHog && HasAuthority() ? Cast<AAnimalCharacter>(Me) : nullptr; Hog && Hog->Kind == EWild::Burrow)

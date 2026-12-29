@@ -29,6 +29,8 @@ namespace Burrow
 	inline bool IsUnder(const FVector& P) { return P.Y < Edge; }
 	/** In a tunnel that only a groundhog fits through. */
 	bool IsSmall(const FVector& P);
+	/** A way into a small tunnel that can be seen from here, the one nearest to a place if there is one. In is just inside. */
+	bool Mouth(const FVector& From, float Reach, const FVector* To, FVector& In);
 	/** Is there room to stand here? Hunters do not fit into small tunnels. */
 	bool IsOpen(float X, float Y, bool bHunter, float Room = 40.f);
 	/** The nearest place with room. */

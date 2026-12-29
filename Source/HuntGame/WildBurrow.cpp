@@ -115,6 +115,31 @@ namespace Burrow
 
 	bool IsSmall(const FVector& P) { return IsUnder(P) && Side(P.X, P.Y, false, true) < 0.f && Side(P.X, P.Y, true, false) > 20.f; }
 
+	bool Mouth(const FVector& From, float Reach, const FVector* To, FVector& In)
+	{
+		float Best = 1e9f;
+		for (int32 i = 0; i < 40; ++i)
+		{
+			const FVector Dir = FRotator(0, i * 9.f, 0).Vector();
+			for (float Far = 80.f; Far < Reach; Far += 50.f)
+			{
+				const FVector P = From + Dir * Far;
+				if (!IsOpen(P.X, P.Y, false, 20.f)) break;
+				if (!IsSmall(P)) continue;
+				const float Score = To ? float(FVector::Dist2D(P, *To)) : Far;
+				if (Score < Best)
+				{
+					Best = Score;
+					FVector Q = P;
+					for (int32 k = 0; k < 6 && IsSmall(Q + Dir * 40.f); ++k) Q += Dir * 40.f;
+					In = FVector(Q.X, Q.Y, Height(Q.X, Q.Y) + 20.f);
+				}
+				break;
+			}
+		}
+		return Best < 1e8f;
+	}
+
 	bool IsOpen(float X, float Y, bool bHunter, float Room)
 	{
 		if (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) > AWildWorld::PlayHalfSize - 100.f) return false;
@@ -154,7 +179,7 @@ namespace Burrow
 	FVector Start(int32 Index)
 	{
 		static const FVector2D Places[] = {{-3800, 900}, {3800, 900}, {0, 2200}, {-7400, -400}, {7400, -400}, {0, -900}, {-4500, -2600}, {4500, -2600}};
-		const FVector2D P = Places[Index % 8] + FVector2D(FRotator(0, Index * 77.f, 0).Vector()) * (Index < 8 ? 160.f : 330.f);
+		const FVector2D P = Places[Index % 8] + FVector2D(FRotator(0, Index * 77.f + (Index < 8 ? 0.f : 180.f), 0).Vector()) * 160.f;   // two share a room in a big team
 		return AWildWorld::Ground(P.X, P.Y);
 	}
 

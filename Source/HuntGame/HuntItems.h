@@ -103,6 +103,30 @@ private:
 	float Thick() const;
 };
 
+/** A hunter's smoke bomb in the groundhogs' small tunnels. The smoke creeps along the tunnel, slower than a groundhog runs. */
+UCLASS()
+class ATunnelSmoke : public AActor
+{
+	GENERATED_BODY()
+public:
+	ATunnelSmoke();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+	/** Where it was thrown from, for the flight. */
+	UPROPERTY(Replicated) FVector_NetQuantize From;
+	/** The smoke around this place in a small tunnel, or null. */
+	static const ATunnelSmoke* At(const UWorld* World, const FVector& Where);
+	static constexpr float Seconds = 9.f, Flight = .6f, Creep = 330.f, Reach = 950.f;
+private:
+	/** How far the smoke has come. */
+	float Front() const;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Puffs;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Bomb;
+	TArray<FVector> Spots;
+	bool bBurst = false;
+};
+
 /** Lava that a wizard's spell turned into solid rock for a few seconds. */
 UCLASS()
 class AFrostRock : public AActor
