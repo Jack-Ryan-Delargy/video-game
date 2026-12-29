@@ -3,6 +3,7 @@
 #include "AIController.h"
 #include "HuntBot.generated.h"
 
+class AHuntCharacter;
 class AHunterCharacter;
 class AAnimalCharacter;
 
@@ -22,6 +23,9 @@ private:
 	void Steer(ACharacter* Me, const FVector& Goal, float Dt);
 	bool Trick(AAnimalCharacter* Me, const AHunterCharacter* Target, float Away);
 	float DiveUntil = 0.f, NextDive = 0.f;
+	/** Spends coins now and then on something that helps right now. */
+	bool Shop(AHuntCharacter* Me, int32 Index);
+	float NextShop = 0.f;
 	bool CanSee(const APawn* Me, const APawn* Them) const;
 	FVector RandomSpot(const FVector& Near, float Radius) const;
 

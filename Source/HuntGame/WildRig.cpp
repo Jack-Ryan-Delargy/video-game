@@ -72,6 +72,7 @@ const TArray<WildRig::FTarget>& WildRig::Targets(EWild Kind)
 		break;
 	case EWild::Swamp:
 		T = {{0, FVector(-20, 0, 0), FVector(24, 0, 4), 18}, {1, FVector(8, 0, 0), FVector(-26, 0, 0), 17}, {2, FVector(0, 0, 2), FVector(20, 0, 0), 14}, {3, FVector(0), FVector(-56, 0, 0), 7}};
+		for (int32 i = 4; i < 8; ++i) T.Add({i, FVector(0), FVector(3, 0, -20), 6});
 		break;
 	case EWild::Jungle:
 		T = {{0, FVector(0, 0, 2), FVector(8, 0, 36), 18}, {1, FVector(2, 0, 10), FVector(10, 0, 12), 18}, {2, FVector(0), FVector(-38, 0, 14), 5}};
@@ -79,6 +80,13 @@ const TArray<WildRig::FTarget>& WildRig::Targets(EWild Kind)
 		break;
 	}
 	return T;
+}
+
+EZone WildRig::Zone(EWild Kind, int32 Bone)
+{
+	const bool bOneNeck = Kind == EWild::Savanna || Kind == EWild::Jungle;
+	if (Bone == (bOneNeck ? 1 : 2)) return EZone::Head;
+	return Bone >= (Kind == EWild::Savanna ? 8 : 4) ? EZone::Foot : EZone::Body;
 }
 
 /** Deer and goats: four long legs. */

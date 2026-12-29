@@ -412,6 +412,66 @@ static bool Things(const FString& N, FLowPoly& M, FName& Mat)
 		}
 		M.Melt(1.2f, 1.f);
 	}
+	// ---- Food for each map's animal
+	else if (N == TEXT("Food0"))   // apple
+	{
+		const FColor Red(214, 52, 38), Leaf(98, 158, 52);
+		M.SoftBall(FVector(-5, 0, 0), FVector(15, 17, 16), Red); M.SoftBall(FVector(5, 0, 0), FVector(15, 17, 16), Red);
+		M.SoftBall(FVector(8, 0, 6), FVector(11, 11, 8), FColor(238, 142, 60)); M.AsPaint();
+		M.Melt(5.f, 1.3f);
+		M.Tube(FVector(0, 0, 13), FVector(3, 0, 25), 1.6f, 1.2f, 6, FColor(92, 58, 38));
+		M.Blob(FVector(3, 8, 22), FVector(4, 9, 1.6f), Leaf);
+	}
+	else if (N == TEXT("Food1"))   // a slice of melon
+	{
+		for (int32 i = 0; i < 9; ++i)
+		{
+			const float A0 = PI * i / 9.f, A1 = PI * (i + 1) / 9.f;
+			auto At = [](float A, float R, float Y) { return FVector(FMath::Cos(A) * R, Y, 12 - FMath::Sin(A) * R); };
+			for (int32 S = -1; S <= 1; S += 2) M.Quad(FVector(0, S * 5, 12), At(A0, 23, S * 5), At(A1, 23, S * 5), FVector(0, S * 5, 12), FVector(0, 0, 4), FColor(232, 66, 58));
+			for (int32 S = -1; S <= 1; S += 2) M.Quad(At(A0, 23, S * 5), At(A0, 28, S * 5), At(A1, 28, S * 5), At(A1, 23, S * 5), FVector(0, 0, 4), FColor(214, 232, 176));
+			M.Quad(At(A0, 28, -5), At(A0, 28, 5), At(A1, 28, 5), At(A1, 28, -5), FVector(0, 0, 4), FColor(66, 134, 56));
+		}
+		M.Quad(FVector(-28, -5, 12), FVector(28, -5, 12), FVector(28, 5, 12), FVector(-28, 5, 12), FVector(0, 0, 0), FColor(232, 66, 58));
+		for (int32 i = 0; i < 6; ++i) for (int32 S = -1; S <= 1; S += 2) { const float A = PI * (i + 1) / 7.f, R = i % 2 ? 11.f : 17.f; M.Blob(FVector(FMath::Cos(A) * R, S * 5, 12 - FMath::Sin(A) * R), FVector(1.5f, 1.1f, 2.6f), Black); }
+	}
+	else if (N == TEXT("Food2"))   // carrot
+	{
+		M.SoftTube(FVector(-16, 0, -14), FVector(10, 0, 9), 2.f, 9.f, FColor(240, 126, 34));
+		M.Melt(1.f, 1.2f);
+		for (int32 i = 0; i < 3; ++i) M.Tube(FVector(14, 0, 13), FVector(24 + i * 3, (i - 1) * 9, 26 - i * 2), 2.4f, 1.f, 6, FColor(92, 160, 58));
+	}
+	else if (N == TEXT("Food4"))   // bananas
+	{
+		const FColor Yellow(250, 206, 52);
+		for (int32 b = -1; b <= 1; ++b)
+			for (int32 i = 0; i < 6; ++i)
+			{
+				auto At = [&](int32 k) { const float A = k / 6.f * 1.9f - .3f; return FVector(FMath::Cos(A) * 24 - 10, b * (3 + k * 1.8f), FMath::Sin(A) * -24 + 14); };
+				M.SoftTube(At(i), At(i + 1), 5.2f - FMath::Abs(i - 2.5f) * .7f, 5.2f - FMath::Abs(i - 1.5f) * .7f, Yellow);
+			}
+		M.Melt(1.2f, 1.2f);
+		M.Tube(FVector(12, 0, 20), FVector(13, 0, 29), 5, 3, 7, FColor(126, 82, 52));
+	}
+	else if (N == TEXT("Puff"))   // one round piece of a cartoon cloud
+	{
+		const FColor Grey(206, 204, 214);
+		M.SoftBall(FVector(0), FVector(105, 105, 92), Grey);
+		for (int32 i = 0; i < 9; ++i) { const FVector Way = FRotator(-35 + (i % 3) * 38, i * 137.5f, 0).Vector(); M.SoftBall(Way * 74, FVector(48 + i % 3 * 9), FLowPoly::Shade(Grey, i % 2 ? 1.04f : .95f)); }
+		M.Melt(9.f, 9.f);
+	}
+	else if (N == TEXT("RainDrops"))   // moved by M_Snow, like the snowflakes
+	{
+		Mat = "M_Snow";
+		FRandomStream R(9);
+		for (int32 i = 0; i < 1900; ++i)
+		{
+			const FColor Place(R.RandRange(0, 255), R.RandRange(0, 255), R.RandRange(0, 255));
+			const FVector C = FVector(Place.R, Place.G, Place.B) / 255.f * 1800.f - 900.f, Side = FRotator(0, R.FRandRange(0, 360), 0).Vector() * .55f, Up(4.f, 2.f, R.FRandRange(18.f, 34.f));
+			for (int32 k = 0; k < 2; ++k)
+				M.Smooth({C - Side - Up, C + Side + Up, k ? C - Side + Up : C + Side - Up}, {FVector::UpVector, FVector::UpVector, FVector::UpVector}, {Place, Place, Place});
+		}
+	}
 	else if (N == TEXT("Splat"))
 	{
 		const FColor C(110, 66, 36);

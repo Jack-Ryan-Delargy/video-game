@@ -1,4 +1,5 @@
 #include "HuntBot.h"
+#include "HuntGameMode.h"
 #include "AnimalCharacter.h"
 #include "WildWorld.h"
 #include "HunterCharacter.h"
@@ -22,7 +23,17 @@ bool AHuntBot::CanSee(const APawn* Me, const APawn* Them) const
 {
 	FCollisionQueryParams Q(NAME_None, false, Me);
 	Q.AddIgnoredActor(Them);
-	return !GetWorld()->LineTraceTestByChannel(Me->GetPawnViewLocation(), Them->GetActorLocation() + FVector(0, 0, 30), ECC_Visibility, Q);
+	return !ASmoke::Blocks(GetWorld(), Me->GetActorLocation(), Them->GetActorLocation()) && !GetWorld()->LineTraceTestByChannel(Me->GetPawnViewLocation(), Them->GetActorLocation() + FVector(0, 0, 30), ECC_Visibility, Q);
+}
+
+bool AHuntBot::Shop(AHuntCharacter* Me, int32 Index)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	const AHuntPlayerState* P = GetPlayerState<AHuntPlayerState>();
+	if (Now < NextShop || !P || P->Coins < Ware(Cast<AHunterCharacter>(Me) != nullptr, Index).Price) return false;
+	NextShop = Now + FMath::FRandRange(6.f, 15.f);
+	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
+	return GM && GM->Buy(Me, Index);
 }
 
 FVector AHuntBot::RandomSpot(const FVector& Near, float Radius) const
@@ -169,7 +180,7 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 	// Two brave deer near the same lone hunter make a pack.
 	int32 Friends = 0;
 	if (Danger) for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
-		if (*It != Me && It->State == EAnimalState::Free && FVector::Dist2D(It->GetActorLocation(), Danger->GetActorLocation()) < 4000.f) ++Friends;
+		if (*It != Me && !It->bDecoy && It->State == EAnimalState::Free && FVector::Dist2D(It->GetActorLocation(), Danger->GetActorLocation()) < 4000.f) ++Friends;
 	const bool bFighter = Me->TrickFraction() >= 1.f && (Me->Trick == ETrick::DropKick || Me->Trick == ETrick::Ram || Me->Trick == ETrick::Fish);   // dares to go alone
 	if (Danger && (Friends > 0 || bFighter) && Now < BraveUntil && Closest < 3500.f && !Me->IsSlowed()
 		&& FVector2D::Distance(FVector2D(Danger->GetActorLocation()), AWildWorld::Camp) > 2300.f)
@@ -210,6 +221,7 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 			GoalUntil = Now + FMath::FRandRange(1.5f, 3.f);
 		}
 		Me->SetSprint(true);
+		if (Closest < 2000.f) Shop(Me, FMath::RandRange(int32(EAnimalWare::Decoy), int32(EAnimalWare::Smoke)));
 		if (Closest < 700.f && Trick(Me, Danger, Closest)) return;
 		if (Me->Kind == EWild::Jungle && Me->CanClimb()) { Me->Climb(); return; }
 		if (Me->IsSwimming() && Closest < 1500.f && Now > NextDive) { NextDive = Now + 6.f; DiveUntil = Now + 3.2f; }
@@ -234,7 +246,7 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 			if (It->State == EAnimalState::Caged)
 			{
 				if (Me->bIsCrouched) Me->UnCrouch();
-				if (Me->FindInteractTarget()) { Me->SetInteracting(true); if (FMath::FRand() < Dt * .14f) Me->ServerPickMiss(); return; }
+				if (Me->FindInteractTarget()) { if (!Me->bMasterKey) Shop(Me, int32(EAnimalWare::Key)); Me->SetInteracting(true); if (FMath::FRand() < Dt * .14f) Me->ServerPickMiss(); return; }
 				if (Me->bBush) Me->DoTrick();
 				Steer(Me, It->GetActorLocation() + FVector(0, 220, 0), Dt);
 				return;
@@ -261,6 +273,14 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 	}
 
 	if (Now < PauseUntil) return;
+	// A snack on the way.
+	for (TActorIterator<AFood> It(GetWorld()); It; ++It)
+		if (!bWantsTree && FVector::Dist2D(It->GetActorLocation(), Here) < 1600.f && FVector2D::Distance(FVector2D(It->GetActorLocation()), AWildWorld::Camp) > 3000.f)
+		{
+			if (Me->bIsCrouched) Me->UnCrouch();
+			Steer(Me, It->GetActorLocation(), Dt);
+			return;
+		}
 	if (Now > GoalUntil || FVector::Dist2D(Goal, Here) < 90.f)
 	{
 		if (bWantsTree && Me->CanClimb()) { bWantsTree = false; Me->Climb(); return; }
@@ -369,6 +389,10 @@ void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
 	}
 	else
 	{
+		if (Now - LastSeenTime > 12.f) Shop(Me, FMath::RandBool() ? int32(EHunterWare::Whistle) : int32(EHunterWare::Uav));
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
+			if (Me->ServerNow() < It->YelpUntil) { LastSeen = It->YelpAt; LastSeenTime = Now; }
+			else if (Me->ServerNow() < GetWorld()->GetGameState<AHuntGameState>()->UavUntil && It->State == EAnimalState::Free && Now - LastSeenTime > 4.f) { LastSeen = It->GetActorLocation(); LastSeenTime = Now; }
 		FVector Track;
 		if (Now - LastSeenTime < 4.f) { Goal = LastSeen; GoalUntil = Now + 1.f; }
 		else if (AWildWorld* F = AWildWorld::Get(this)) if (F->FindFreshTrack(Here, 2500.f, Track)) { Goal = Track; GoalUntil = Now + 2.f; }

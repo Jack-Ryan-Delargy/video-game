@@ -133,7 +133,7 @@ void AWildWorld::SetMood()
 	Sun->SetLightColor(M.SunColour);
 	Sky->SetIntensity(M.SkyBright);
 	Atmosphere->SetSkyLuminanceFactor(M.SkyColour);
-	FogThickness = M.Fog;
+	FogThickness = M.Fog; FogMost = M.MaxFog; FogColour = M.FogColour; SunBright = M.Bright;
 	Fog->SetFogDensity(M.Fog);
 	Fog->SetFogMaxOpacity(M.MaxFog);
 	Fog->SetFogHeightFalloff(M.Falloff);

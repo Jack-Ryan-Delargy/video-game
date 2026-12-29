@@ -90,6 +90,12 @@ void AAnimalCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AAnimalCharacter, State);
 	DOREPLIFETIME(AAnimalCharacter, SlowUntil);
+	DOREPLIFETIME(AAnimalCharacter, LimpUntil);
+	DOREPLIFETIME(AAnimalCharacter, BoostUntil);
+	DOREPLIFETIME(AAnimalCharacter, bMasterKey);
+	DOREPLIFETIME(AAnimalCharacter, bDecoy);
+	DOREPLIFETIME(AAnimalCharacter, YelpUntil);
+	DOREPLIFETIME(AAnimalCharacter, YelpAt);
 	DOREPLIFETIME(AAnimalCharacter, WakeAt);
 	DOREPLIFETIME(AAnimalCharacter, bInTree);
 	DOREPLIFETIME(AAnimalCharacter, ClimbFrom);
@@ -113,6 +119,8 @@ float AAnimalCharacter::SpeedFor(bool bSprint, bool bSneak) const
 	const FSpecies& Sp = Species();
 	float Base = bSneak ? Sp.Sneak : bBush ? 260.f : IsDressed() ? 230.f : bSprint ? Sp.Sprint : Sp.Walk;
 	if (IsSwimming()) Base = bSneak ? 560.f : bSprint ? 1180.f : 720.f;
+	if (IsLimping()) Base = FMath::Min(Base, IsSwimming() ? 420.f : 235.f);
+	else if (IsBoosted() && !bBush) Base *= 1.45f;
 	return IsSlowed() ? Base * .5f : Base;
 }
 
@@ -124,20 +132,25 @@ void AAnimalCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAction("Taunt", IE_Pressed, this, &AAnimalCharacter::Taunt);
 }
 
-bool AAnimalCharacter::DartTouches(const FVector& From, const FVector& To, float& Along) const
+bool AAnimalCharacter::DartTouches(const FVector& From, const FVector& To, float& Along, EZone* Zone) const
 {
 	Along = 2.f;
 	const float Forgive = IsDiving() ? 10.f : 4.f;   // a dart that brushes the fur counts; under water there are only bubbles to aim at
-	auto Test = [&](const USceneComponent* Part, const FVector& A, const FVector& B, float Radius)
+	auto Test = [&](const USceneComponent* Part, const FVector& A, const FVector& B, float Radius, EZone Where)
 	{
 		FVector OnDart, OnBody;
 		const FTransform& T = Part->GetComponentTransform();
 		FMath::SegmentDistToSegmentSafe(From, To, T.TransformPosition(A), T.TransformPosition(B), OnDart, OnBody);
 		if (FVector::DistSquared(OnDart, OnBody) < FMath::Square(Radius + Forgive))
-			Along = FMath::Min(Along, float(FVector::Dist(From, OnDart) / FMath::Max(1.f, FVector::Dist(From, To))));
+		{
+			const float Here = FVector::Dist(From, OnDart) / FMath::Max(1.f, FVector::Dist(From, To));
+			if (Here >= Along) return;
+			Along = Here;
+			if (Zone) *Zone = Where;
+		}
 	};
-	for (const WildRig::FTarget& T : WildRig::Targets(Kind)) Test(Limbs[T.Bone], T.A, T.B, T.Radius);
-	if (bBush) Test(BushCostume, FVector(-20, 0, 45), FVector(20, 0, 45), 80.f);
+	for (const WildRig::FTarget& T : WildRig::Targets(Kind)) Test(Limbs[T.Bone], T.A, T.B, T.Radius, IsDiving() ? EZone::Body : WildRig::Zone(Kind, T.Bone));
+	if (bBush) Test(BushCostume, FVector(-20, 0, 45), FVector(20, 0, 45), 80.f, EZone::Body);
 	return Along <= 1.f;
 }
 
@@ -188,7 +201,7 @@ bool AAnimalCharacter::CanClimb() const
 {
 	FVector Trunk, Spot;
 	const AWildWorld* F = AWildWorld::Get(this);
-	return F && (Kind == EWild::Forest || Kind == EWild::Jungle) && ServerNow() > ClimbAgainAt && !IsFrozen() && !bBush && !IsDressed() && !IsSlowed() && F->FindTree(GetActorLocation(), 190.f, Trunk, Spot);
+	return F && (Kind == EWild::Forest || Kind == EWild::Jungle) && ServerNow() > ClimbAgainAt && !IsFrozen() && !bBush && !IsDressed() && !bDecoy && !IsHurt() && F->FindTree(GetActorLocation(), 190.f, Trunk, Spot);
 }
 
 void AAnimalCharacter::Climb() { if (CanClimb()) ServerClimb(); }
@@ -386,7 +399,7 @@ void AAnimalCharacter::ServerStruggle_Implementation()
 
 bool AAnimalCharacter::StealGun()
 {
-	if (Gun || !CanAct() || bInTree || IsDiving()) return false;
+	if (Gun || bDecoy || !CanAct() || bInTree || IsDiving()) return false;
 	Gun = 2;
 	NextGun = GetWorld()->GetTimeSeconds() + .4f;
 	GunUntil = GetWorld()->GetTimeSeconds() + GunSeconds;
@@ -489,6 +502,19 @@ void AAnimalCharacter::MulticastTaunt_Implementation()
 	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, Noises[int32(Kind)], GetActorLocation(), 1.f, 9000.f, FMath::FRandRange(.92f, 1.1f));
 }
 
+void AAnimalCharacter::Yelp()
+{
+	YelpUntil = ServerNow() + YelpSeconds;
+	YelpAt = GetActorLocation();
+	MulticastYelp();
+}
+
+void AAnimalCharacter::MulticastYelp_Implementation()
+{
+	static const FName Noises[WildCount] = {"S_TauntDeer", "S_TauntRoo", "S_TauntGoat", "S_TauntOtter", "S_TauntMonkey"};
+	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, Noises[int32(Kind)], GetActorLocation(), 1.f, 9000.f, FMath::FRandRange(1.45f, 1.7f));
+}
+
 // ---- Lock picking
 
 void AAnimalCharacter::NewPin()
@@ -505,7 +531,7 @@ void AAnimalCharacter::InteractOn()
 		if (FMath::Abs(PickMarker() - PickZone) <= PickWidth() * .5f)
 		{
 			if (UHuntArt* Art = UHuntArt::Get(this)) Art->Play2D(this, "S_Tick", .8f);
-			if (++Pin >= Pins) { bPicking = false; ServerPickDone(); return; }
+			if (++Pin >= PinsNeeded()) { bPicking = false; ServerPickDone(); return; }
 		}
 		else
 		{
@@ -530,13 +556,24 @@ void AAnimalCharacter::ServerPickMiss_Implementation()
 
 void AAnimalCharacter::ServerPickDone_Implementation()
 {
-	if (AHuntCharacter* Cage = IsFrozen() ? nullptr : FindInteractTarget()) FinishInteract(Cage);
+	if (AHuntCharacter* Cage = IsFrozen() ? nullptr : FindInteractTarget()) { bMasterKey = false; FinishInteract(Cage); }
 }
 
 /** Things only the host decides, checked every frame. */
 void AAnimalCharacter::ServerRules(float Dt)
 {
 	const float Now = GetWorld()->GetTimeSeconds();
+	if (bDecoy)
+	{
+		// Run ahead in a wobbly line, turning away from anything in the way.
+		FCollisionQueryParams Q(NAME_None, false, this);
+		const FVector Dir = FRotator(0, DecoyYaw, 0).Vector(), P = GetActorLocation() + Dir * 420.f;
+		if (GetWorld()->SweepTestByChannel(GetActorLocation() + FVector(0, 0, 40), AWildWorld::Ground(P.X, P.Y, 125), FQuat::Identity, ECC_WorldStatic, FCollisionShape::MakeSphere(45.f), Q)) DecoyYaw += 200.f * Dt;
+		else DecoyYaw += FMath::Sin(Now * 1.7f) * 30.f * Dt;
+		HuntMove()->bWantsSprint = true;
+		AddMovementInput(Dir);
+		return;
+	}
 	static const bool bArmAll = FParse::Param(FCommandLine::Get(), TEXT("HuntArmed"));   // to test stolen guns
 	if (bArmAll && !Gun && Now > GunUntil + 8.f && GetWorld()->GetGameState<AHuntGameState>()->Phase == EHuntPhase::Hunt) StealGun();
 	if (Gun && Now > GunUntil && !bHeld)
@@ -600,13 +637,13 @@ void AAnimalCharacter::OnFootstep(float Speed)
 	const bool bWet = World && WaterDepth() > 12.f;
 	const bool bSnow = World && Kind == EWild::Mountain && World->Blizzard() < .4f;
 	if (bSnow && Speed > 40.f) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, false);   // snow shows even the slowest step
-	if (Speed < 270.f && !IsSlowed()) return;
+	if (Speed < 270.f && !IsHurt()) return;
 	if (bWet) { if (!IsDiving()) if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Splash", GetActorLocation(), IsLocallyControlled() ? .2f : .5f, 2200.f, FMath::FRandRange(.85f, 1.2f)); return; }
 	const bool bRun = Speed > 620.f;
 	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Hoof", GetActorLocation(), IsLocallyControlled() ? .3f : bRun ? .9f : .4f, bRun ? 3500.f : 1200.f, FMath::FRandRange(.85f, 1.15f));
 	// Only running, or bleeding tranquilizer, leaves something to follow.
 	if (!World) return;
-	if (IsSlowed()) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, true);
+	if (IsHurt()) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, true);
 	if (bRun && Kind != EWild::Mountain) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, false);
 }
 
@@ -701,6 +738,7 @@ void AAnimalCharacter::Animate(float Dt)
 		Tilt = FRotator(FMath::RadiansToDegrees(FMath::Atan2(-N.X, N.Z)) * Upright, 0, Kind == EWild::Mountain ? FMath::RadiansToDegrees(FMath::Atan2(N.Y, N.Z)) * .5f : 0.f);
 	}
 	Tilt.Roll += Gait.Sleep * 82.f;
+	if (IsLimping() && State == EAnimalState::Free) { const float Hop = FMath::Sin(Gait.Stride) * Gait.Walk; Tilt.Pitch -= 7.f * Hop; Tilt.Roll += 9.f * FMath::Max(0.f, Hop); }
 	Lie = FMath::RInterpTo(Lie, bDressed ? FRotator::ZeroRotator : Tilt, Dt, 8.f);
 	const FTransform Dance = WildRig::Dance(Kind, Gait);
 	Rig->SetRelativeRotation(Lie.Quaternion() * Dance.GetRotation());

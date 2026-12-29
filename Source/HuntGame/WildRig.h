@@ -40,6 +40,9 @@ struct FGait
 
 struct FBone { FName Mesh; int32 Parent; FVector At; };
 
+/** Where a dart hit. */
+enum class EZone : uint8 { Body, Head, Foot };
+
 namespace WildRig
 {
 	const FSpecies& Species(EWild Kind);
@@ -52,4 +55,5 @@ namespace WildRig
 	/** What a dart must touch: a thick line in the space of one part. */
 	struct FTarget { int32 Bone; FVector A, B; float Radius; };
 	const TArray<FTarget>& Targets(EWild Kind);
+	EZone Zone(EWild Kind, int32 Bone);
 }

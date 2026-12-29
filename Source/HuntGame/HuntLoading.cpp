@@ -13,7 +13,11 @@
 #include "Widgets/Text/STextBlock.h"
 
 static const TCHAR* Tips[] = {
-	TEXT("Two darts put an animal to sleep. Reach it before it wakes up."),
+	TEXT("A dart in the head puts an animal to sleep at once. In the body it takes two."),
+	TEXT("A dart in the foot makes an animal limp for a while."),
+	TEXT("Animals: food is worth coins, and the best of it grows near the hunters' camp."),
+	TEXT("Hunters earn coins for as long as an animal sits in a cage."),
+	TEXT("Spend your coins with the keys 1 to 4."),
 	TEXT("Darts fly straight to the crosshair, but a running animal needs you to aim ahead of it."),
 	TEXT("A lone hunter is easy prey: two animals together can knock them flat."),
 	TEXT("Hunters who get knocked down drop everything they carry."),

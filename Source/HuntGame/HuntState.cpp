@@ -6,6 +6,15 @@
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 
+const FWare& Ware(bool bHunter, int32 Index)
+{
+	static const FWare Hunters[WareCount] = {
+		{EIcon::Whistle, TEXT("Whistle"), 10}, {EIcon::Net, TEXT("Extra trap"), 15}, {EIcon::Drone, TEXT("UAV"), 30}, {EIcon::Reload, TEXT("Fast reload"), 20}};
+	static const FWare Animals[WareCount] = {
+		{EIcon::Key, TEXT("One-pin lock"), 20}, {EIcon::Decoy, TEXT("Decoy"), 15}, {EIcon::Bolt, TEXT("Speed boost"), 10}, {EIcon::Smoke, TEXT("Smoke bomb"), 15}};
+	return (bHunter ? Hunters : Animals)[FMath::Clamp(Index, 0, WareCount - 1)];
+}
+
 void AHuntPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
@@ -13,6 +22,7 @@ void AHuntPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AHuntPlayerState, Wish);
 	DOREPLIFETIME(AHuntPlayerState, DeerTrick);
 	DOREPLIFETIME(AHuntPlayerState, Points);
+	DOREPLIFETIME(AHuntPlayerState, Coins);
 	DOREPLIFETIME(AHuntPlayerState, Catches);
 	DOREPLIFETIME(AHuntPlayerState, Rescues);
 	DOREPLIFETIME(AHuntPlayerState, bOut);
@@ -27,6 +37,7 @@ void AHuntGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AHuntGameState, Round);
 	DOREPLIFETIME(AHuntGameState, AnimalsFree);
 	DOREPLIFETIME(AHuntGameState, AnimalsTotal);
+	DOREPLIFETIME(AHuntGameState, UavUntil);
 	DOREPLIFETIME(AHuntGameState, Winner);
 	DOREPLIFETIME(AHuntGameState, bBots);
 	DOREPLIFETIME(AHuntGameState, PlayersWithBots);

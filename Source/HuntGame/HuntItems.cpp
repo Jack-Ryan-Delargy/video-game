@@ -190,3 +190,122 @@ void ANetTrap::Tick(float Dt)
 			return;
 		}
 }
+
+// ---- Food
+
+AFood::AFood()
+{
+	bReplicates = true;
+	bAlwaysRelevant = true;
+	NetUpdateFrequency = 2.f;   // it only ever appears and goes away
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
+	Visual = CreateDefaultSubobject<UStaticMeshComponent>("Visual");
+	Visual->SetupAttachment(RootComponent);
+	Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+void AFood::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AFood, Worth);
+}
+
+AFood* AFood::Grow(UWorld* World, bool bNearCamp)
+{
+	const AWildWorld* W = AWildWorld::Get(World);
+	if (!W) return nullptr;
+	const float Limit = AWildWorld::PlayHalfSize - 900.f;
+	for (int32 Try = 0; Try < 40; ++Try)
+	{
+		const FVector2D P = bNearCamp ? AWildWorld::Camp + FVector2D(FRotator(0, FMath::FRandRange(0.f, 360.f), 0).Vector()) * FMath::FRandRange(1300.f, 2700.f)
+			: FVector2D(FMath::FRandRange(-Limit, Limit), FMath::FRandRange(-Limit, Limit));
+		if (FMath::Max(FMath::Abs(P.X), FMath::Abs(P.Y)) > Limit) continue;
+		const float Away = FVector2D::Distance(P, AWildWorld::Camp);
+		if (!bNearCamp && Away < 3000.f) continue;
+		if (AWildWorld::GroundNormal(P.X, P.Y).Z < .8f || (AWildWorld::Kind != EWild::Swamp && AWildWorld::Depth(P.X, P.Y) > 5.f)) continue;
+		bool bFree = true;
+		for (const FVector& O : W->Obstacles) if (FVector2D::DistSquared(P, FVector2D(O.X, O.Y)) < FMath::Square(O.Z + 110.f)) { bFree = false; break; }
+		for (TActorIterator<AFood> It(World); It && bFree; ++It) if (FVector2D::Distance(P, FVector2D(It->GetActorLocation())) < 700.f) bFree = false;
+		if (!bFree) continue;
+		AFood* F = World->SpawnActor<AFood>(AWildWorld::Surface(P.X, P.Y), FRotator::ZeroRotator);
+		if (F) F->Worth = bNearCamp ? 6 : Away < 6000.f ? 3 : 2;
+		return F;
+	}
+	return nullptr;
+}
+
+void AFood::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	const float Now = GetWorld()->GetTimeSeconds() + GetActorLocation().X * .01f;
+	if (!Visual->GetStaticMesh())
+		if (UHuntArt* Art = UHuntArt::Get(this)) Visual->SetStaticMesh(Art->Mesh(AWildWorld::Kind == EWild::Swamp ? FName("Fish") : FName(*FString::Printf(TEXT("Food%d"), int32(AWildWorld::Kind)))));
+	Visual->SetRelativeScale3D(FVector(Worth > 5 ? 2.1f : 1.3f));
+	Visual->SetRelativeLocationAndRotation(FVector(0, 0, 42 + 7 * FMath::Sin(Now * 2.4f)), FRotator(0, Now * 70.f, 0));
+	if (!HasAuthority()) return;
+	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
+		if (!It->bDecoy && It->CanAct() && !It->bInTree && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 130.f)
+		{
+			if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->Eat(*It, Worth);
+			Destroy();
+			return;
+		}
+}
+
+// ---- Smoke
+
+ASmoke::ASmoke()
+{
+	bReplicates = true;
+	bAlwaysRelevant = true;
+	PrimaryActorTick.bCanEverTick = true;
+	InitialLifeSpan = Seconds;
+	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
+	for (int32 i = 0; i < 26; ++i)
+	{
+		UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Puff%d"), i));
+		C->SetupAttachment(RootComponent);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(false);
+		Puffs.Add(C);
+	}
+}
+
+void ASmoke::BeginPlay()
+{
+	Super::BeginPlay();
+	UHuntArt* Art = UHuntArt::Get(this);
+	if (!Art) return;
+	for (UStaticMeshComponent* C : Puffs) C->SetStaticMesh(Art->Mesh("Puff"));
+	Art->PlayAt(this, "S_Poof", GetActorLocation(), 1.f, 5000.f);
+}
+
+/** Grows quickly, then thins out at the end. */
+float ASmoke::Thick() const
+{
+	const float Age = GetGameTimeSinceCreation();
+	return FMath::Clamp(Age / .5f, 0.f, 1.f) * FMath::Clamp((Seconds - Age) / 1.8f, 0.f, 1.f);
+}
+
+void ASmoke::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const bool bAnimal = PC && Cast<AAnimalCharacter>(PC->GetPawn());
+	const float Size = Thick(), Age = GetGameTimeSinceCreation();
+	for (int32 i = 0; i < Puffs.Num(); ++i)
+	{
+		const float Out = FMath::Sqrt((i + .5f) / Puffs.Num()) * (Radius - 130.f), Turn = i * 137.5f + Age * (i % 2 ? 9.f : -7.f);
+		const FVector Side = FRotator(0, Turn, 0).Vector() * Out * FMath::Min(1.f, Size + .25f);
+		Puffs[i]->SetRelativeLocationAndRotation(Side + FVector(0, 0, 60 + (i * 53) % 190 + Age * 9.f), FRotator(0, i * 67.f + Age * 12.f, 0));
+		Puffs[i]->SetRelativeScale3D(FVector(FMath::Max(.01f, Size * (bAnimal ? .3f : 1.25f + (i % 4) * .16f))));
+	}
+}
+
+bool ASmoke::Blocks(const UWorld* World, const FVector& A, const FVector& B)
+{
+	for (TActorIterator<ASmoke> It(World); It; ++It)
+		if (It->Thick() > .5f && FMath::PointDistToSegment(It->GetActorLocation() + FVector(0, 0, 80), A, B) < Radius * .75f) return true;
+	return false;
+}

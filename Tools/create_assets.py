@@ -222,8 +222,9 @@ finish(m)
 m = material("M_Snow")
 m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
 m.set_editor_property("two_sided", True)
-white = mel.create_material_expression(m, unreal.MaterialExpressionConstant3Vector, -300, 0)
-white.set_editor_property("constant", unreal.LinearColor(.86, .9, 1, 1))
+white = mel.create_material_expression(m, unreal.MaterialExpressionVectorParameter, -300, 0)
+white.set_editor_property("parameter_name", "Colour")
+white.set_editor_property("default_value", unreal.LinearColor(.86, .9, 1, 1))
 mel.connect_material_property(white, "", P.MP_EMISSIVE_COLOR)
 blow = custom(m, ("T", "C", "O", "X", "Wind", "Size"), 3, -300, 400, """float S = 1800;
 float3 rel = X - O - (C * S - S / 2);

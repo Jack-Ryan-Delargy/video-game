@@ -23,12 +23,12 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Text/STextBlock.h"
 
-static const FLinearColor Ink(.02f, .01f, .006f), Cream(1.f, .87f, .66f), Tan(.72f, .52f, .34f), Orange(1.f, .3f, .05f), Green(.36f, .72f, .14f);
+static const FLinearColor MenuInk(.02f, .01f, .006f), MenuCream(1.f, .87f, .66f), Tan(.72f, .52f, .34f), Orange(1.f, .3f, .05f), Green(.36f, .72f, .14f);
 
 static FSlateFontInfo Fat(int32 Size, int32 Outline = 2)
 {
 	FSlateFontInfo F = FCoreStyle::GetDefaultFontStyle("Black", Size);
-	F.OutlineSettings = FFontOutlineSettings(Outline, Ink);
+	F.OutlineSettings = FFontOutlineSettings(Outline, MenuInk);
 	return F;
 }
 
@@ -77,7 +77,7 @@ void AMenuPlayerController::BeginPlay()
 		return SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).MinDesiredWidth(108).HeightOverride(46)[SNew(SBorder).BorderImage(Art->Brush("T_Key", .36f)).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(14, 0, 14, 5))
 				[SNew(STextBlock).Text(FText::FromString(Key)).Font(FCoreStyle::GetDefaultFontStyle("Black", 13)).ColorAndOpacity(FLinearColor(.06f, .025f, .012f))]]]
-			+ SHorizontalBox::Slot().VAlign(VAlign_Center).Padding(14, 0, 0, 4)[SNew(STextBlock).Text(FText::FromString(What)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(Cream)];
+			+ SHorizontalBox::Slot().VAlign(VAlign_Center).Padding(14, 0, 0, 4)[SNew(STextBlock).Text(FText::FromString(What)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(MenuCream)];
 	};
 	auto Controls = [&](const TCHAR* Title, EIcon Icon, FLinearColor Color, const TCHAR* Goal, TArray<TPair<const TCHAR*, const TCHAR*>> Lines)
 	{
@@ -104,7 +104,7 @@ void AMenuPlayerController::BeginPlay()
 		SNew(SBox).WidthOverride(480)
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Join a friend"), 26, Cream)]
+			+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Join a friend"), 26, MenuCream)]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 16)[SNew(STextBlock).AutoWrapText(true).Text(FText::FromString(bSteam ? TEXT("Steam friends who are hosting show up here by themselves. You can also type the code from the host's lobby.") : TEXT("Steam is not open. Start Steam, sign in, and then open this game again."))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(Tan)]
 			+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Hosts, SVerticalBox)]
 			+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Address, SEditableTextBox).Font(FCoreStyle::GetDefaultFontStyle("Bold", 20)).HintText(FText::FromString(TEXT("ABCD-2345"))).Padding(FMargin(16, 12))]
@@ -122,8 +122,8 @@ void AMenuPlayerController::BeginPlay()
 		SNew(SBox).WidthOverride(560)
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Settings"), 26, Cream)]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 22, 0, 8)[SNew(STextBlock).Font(Fat(18)).ColorAndOpacity(Cream).Text_Lambda([] { return FText::FromString(FString::Printf(TEXT("Mouse speed: %.2f"), AHuntPlayerController::Sensitivity())); })]
+			+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Settings"), 26, MenuCream)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 22, 0, 8)[SNew(STextBlock).Font(Fat(18)).ColorAndOpacity(MenuCream).Text_Lambda([] { return FText::FromString(FString::Printf(TEXT("Mouse speed: %.2f"), AHuntPlayerController::Sensitivity())); })]
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				SNew(SBox).HeightOverride(44)
@@ -137,7 +137,7 @@ void AMenuPlayerController::BeginPlay()
 	SettingsBoard->SetVisibility(FParse::Param(FCommandLine::Get(), TEXT("HuntSettings")) ? EVisibility::Visible : EVisibility::Collapsed);
 
 	// One card for each map: its picture, its name and its animal.
-	TSharedRef<SVerticalBox> Cards = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[SAssignNew(MapTitle, STextBlock).Font(Fat(26)).ColorAndOpacity(Cream)];
+	TSharedRef<SVerticalBox> Cards = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[SAssignNew(MapTitle, STextBlock).Font(Fat(26)).ColorAndOpacity(MenuCream)];
 	for (int32 i = 0; i < WildCount; ++i)
 	{
 		const FSpecies& Sp = WildRig::Species(EWild(i));

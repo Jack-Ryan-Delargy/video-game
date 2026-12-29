@@ -32,7 +32,9 @@ private:
 	void Turning(float Step);
 	void TurnFaster() { Turning(.05f); }
 	void TurnSlower() { Turning(-.05f); }
-	template <int32 N> void MapKey() { PickMap(N); }
+	/** 1 to 5: a map while the pause board is open, otherwise the shop. */
+	template <int32 N> void MapKey() { if (bAskLeave) PickMap(N); else if (N < 4) ServerBuy(N); }
+	UFUNCTION(Server, Reliable) void ServerBuy(int32 Index);
 	void PickMap(int32 Index);
 	void NextWatched() { ++WatchIndex; }
 	void ScoresOn() { bShowScores = true; }

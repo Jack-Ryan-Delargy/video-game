@@ -217,8 +217,20 @@ i = Icon(); i.poly((8, 22), (34, 12), (34, 78), (8, 88)).poly((38, 12), (62, 22)
 i = Icon(); i.line((10, 30), (36, 30), (62, 70), (80, 70), w=9).line((10, 70), (36, 70), (62, 30), (80, 30), w=9).poly((76, 14), (98, 30), (76, 46)).poly((76, 54), (98, 70), (76, 86)); icons["shuffle"] = i
 i = Icon(); i.arc(50, 4, 60, 30, 150, 8).poly((92, 14), (98, 44), (74, 36)); icons["swing"] = i
 i = Icon(); i.line((50, 8), (50, 60), w=12).poly((24, 54), (76, 54), (50, 94)); icons["drop"] = i
+i = Icon(); i.dot(50, 50, 44).dot(50, 50, 33, on=0).dot(50, 50, 27); i.line((50, 34), (50, 66), w=9, on=0); icons["coin"] = i
+i = Icon(); i.dot(36, 58, 30).box(36, 28, 94, 52, 5).dot(36, 58, 13, on=0).box(52, 24, 64, 34, 2, on=0); i.line((14, 20), (6, 8), w=6).line((30, 16), (28, 4), w=6); icons["whistle"] = i
+i = Icon(); i.line((20, 30), (80, 70), w=8).line((80, 30), (20, 70), w=8).box(34, 36, 66, 64, 8).dot(50, 50, 8, on=0)
+for x in (18, 82):
+    for y in (28, 72): i.arc(x, y, 16, 0, 360, 7)
+icons["drone"] = i
+i = Icon(); i.dot(28, 62, 24).dot(54, 42, 28).dot(76, 64, 21).dot(50, 72, 22).dot(28, 28, 11).dot(84, 28, 8); icons["smoke"] = i
+i = Icon(); i.arc(26, 50, 22, 0, 360, 11).line((46, 50), (94, 50), w=11).line((72, 50), (72, 70), w=10).line((89, 50), (89, 76), w=10); icons["key"] = i
+i = deer(Icon(), 0, 12, .68); i.d = i.d; deer(i, 40, 0, .6); icons["decoy"] = i
+i = Icon(); i.dot(34, 58, 26, 30).dot(62, 58, 27, 30).line((49, 34), (56, 10), w=7).dot(72, 18, 15, 7); i.dot(28, 50, 6, 9, on=0); icons["food"] = i
+i = Icon(); i.arc(50, 52, 36, -50, 230, 11).poly((82, 6), (90, 40), (58, 30)).line((50, 32), (50, 54), w=9).line((50, 54), (66, 62), w=9); icons["reload"] = i
 ORDER = ["deer", "hunter", "clock", "dart", "net", "bush", "bounce", "taunt", "lock", "tree", "star", "bolt", "paw", "eye", "aim", "friends",
-         "kangaroo", "goat", "otter", "monkey", "kick", "ram", "fish", "poop", "map", "shuffle", "swing", "drop"]
+         "kangaroo", "goat", "otter", "monkey", "kick", "ram", "fish", "poop", "map", "shuffle", "swing", "drop",
+         "coin", "whistle", "drone", "smoke", "key", "decoy", "food", "reload"]
 sheet = Image.new("RGBA", (1024, 256 * math.ceil(len(ORDER) / 4)))   # IconRows in LowPoly.h is the number of rows
 for n, name in enumerate(ORDER):
     shape = grow(icons[name].m.resize((400, 400), Image.Resampling.LANCZOS), 5)

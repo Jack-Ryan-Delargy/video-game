@@ -37,6 +37,11 @@ void AHuntPlayerController::PickMap(int32 Index)
 	if (bAskLeave && GM && IsLocalController()) GM->GoToMap(EWild(Index));
 }
 
+void AHuntPlayerController::ServerBuy_Implementation(int32 Index)
+{
+	if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->Buy(Cast<AHuntCharacter>(GetPawn()), Index);
+}
+
 void AHuntPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
@@ -118,7 +123,7 @@ void AHuntPlayerController::PlayerTick(float Dt)
 	if (GS && GS->Phase != EHuntPhase::Lobby)
 	{
 		TArray<AActor*> Choices;
-		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State != EAnimalState::Caged) Choices.Add(*It);
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State != EAnimalState::Caged && !It->bDecoy) Choices.Add(*It);
 		if (Choices.Num()) Target = Watching && Choices.Contains(Watching) && WatchIndex == 0 ? Watching.Get() : Choices[(Choices.IndexOfByKey(Watching) + 1) % Choices.Num()];
 		WatchIndex = 0;
 	}
@@ -144,6 +149,8 @@ void AHuntPlayerController::TestDrive(float Dt)
 	AHuntCharacter* Me = Cast<AHuntCharacter>(GetPawn());
 	if (!Me) return;
 	const float Now = GetWorld()->GetTimeSeconds();
+	static const bool bShop = FParse::Param(FCommandLine::Get(), TEXT("HuntShop"));   // buys everything in turn
+	if (bShop && FMath::Fmod(Now, 6.f) < Dt) ServerBuy(int32(Now / 6.f) % WareCount);
 	if (AAnimalCharacter* Picker = Cast<AAnimalCharacter>(Me))
 		if (Picker->bPicking)
 		{

@@ -10,9 +10,9 @@ class UMaterialInterface;
 enum class ELeaf : uint8 { Maple, Oval, Pine, Grass, Fern, Litter, Reeds };
 
 /** The small pictures in T_Icons, in the order Tools/make_ui.py draws them. */
-enum class EIcon : uint8 { Deer, Hunter, Clock, Dart, Net, Bush, Bounce, Taunt, Lock, Tree, Star, Bolt, Paw, Eye, Aim, Friends, Kangaroo, Goat, Otter, Monkey, Kick, Ram, Fish, Poop, Map, Shuffle, Swing, Drop };
+enum class EIcon : uint8 { Deer, Hunter, Clock, Dart, Net, Bush, Bounce, Taunt, Lock, Tree, Star, Bolt, Paw, Eye, Aim, Friends, Kangaroo, Goat, Otter, Monkey, Kick, Ram, Fish, Poop, Map, Shuffle, Swing, Drop, Coin, Whistle, Drone, Smoke, Key, Decoy, Food, Reload };
 /** The icon picture has this many rows of four. */
-static constexpr int32 IconRows = 7;
+static constexpr int32 IconRows = 9;
 
 /** Builds smooth, vertex-coloured meshes from simple solids. All of the game's art is made with this. */
 struct FLowPoly

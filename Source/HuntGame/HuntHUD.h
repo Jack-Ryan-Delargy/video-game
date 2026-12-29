@@ -31,6 +31,12 @@ private:
 	void DrawAim(const class AHunterCharacter* Hunter);
 	void DrawLobby();
 	void DrawPause();
+	/** Coins, and what they buy with the keys 1 to 4. */
+	void DrawShop(const class AHuntCharacter* Me);
+	/** The whole map from above, while a UAV is in the air. */
+	void DrawUav(const class AHunterCharacter* Hunter);
+	int32 CoinsSeen = -1, CoinsMore = 0;
+	float CoinsAt = -10.f;
 	void DrawTurning(float Y);
 	/** An icon and a distance over a place. It stays at the edge of the screen when the place is out of view. */
 	void Marker(const FVector& Where, EIcon Which, const FString& Name, FLinearColor Color);

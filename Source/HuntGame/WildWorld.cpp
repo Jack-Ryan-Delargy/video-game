@@ -47,15 +47,29 @@ FVector AWildWorld::GroundNormal(float X, float Y)
 
 UPrimitiveComponent* AWildWorld::GroundBody() const { return GroundMesh; }
 
-float AWildWorld::Blizzard() const
+float AWildWorld::Weather() const
 {
+	static const bool bAlways = FParse::Param(FCommandLine::Get(), TEXT("HuntStorm"));   // for test pictures
+	if (bAlways) return 1.f;
 	const AGameStateBase* GS = GetWorld()->GetGameState();
-	if (Kind != EWild::Mountain || !GS) return 0.f;
+	if (!GS) return 0.f;
 	const float T = FMath::Fmod(float(GS->GetServerWorldTimeSeconds()), 90.f);
 	return FMath::SmoothStep(58.f, 64.f, T) * (1.f - FMath::SmoothStep(80.f, 86.f, T));
 }
 
-float AWildWorld::Clearness() const { return Kind == EWild::Swamp ? .7f : 1.f - .62f * Blizzard(); }
+float AWildWorld::Clearness() const { return Kind == EWild::Swamp ? .7f - .35f * Weather() : 1.f - .62f * Weather(); }
+
+const TCHAR* AWildWorld::WeatherName()
+{
+	static const TCHAR* Names[WildCount] = {TEXT("Thick fog! Hunters can hardly see"), TEXT("Dust storm! Hunters can hardly see"), TEXT("Blizzard! Footprints are gone"), TEXT("The fog is closing in"), TEXT("Heavy rain! Tracks are washed away")};
+	return Names[int32(Kind)];
+}
+
+const TCHAR* AWildWorld::WeatherNews()
+{
+	static const TCHAR* News[WildCount] = {TEXT("Fog is rolling in"), TEXT("A dust storm!"), TEXT("A blizzard! It covers every footprint"), TEXT("The swamp fog is getting thicker"), TEXT("Heavy rain! It washes the tracks away")};
+	return News[int32(Kind)];
+}
 
 AWildWorld::AWildWorld()
 {
@@ -164,13 +178,16 @@ void AWildWorld::BeginPlay()
 		Herd = GetWorld()->SpawnActor<AHerd>();
 		Herd->Join(this);
 	}
-	if (Kind == EWild::Mountain)
-		for (int32 i = 0; i < 2; ++i)   // light snow all the time, and the blizzard
+	const bool bRain = Kind == EWild::Jungle, bDust = Kind == EWild::Savanna;
+	if (Kind == EWild::Mountain || bRain || bDust)
+		for (int32 i = Kind == EWild::Mountain ? 0 : 1; i < 2; ++i)   // light snow all the time in the mountains, and the storm
 		{
 			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
-			C->SetStaticMesh(UHuntArt::Get(this)->Mesh("SnowFlakes"));
+			C->SetStaticMesh(UHuntArt::Get(this)->Mesh(bRain ? "RainDrops" : "SnowFlakes"));
 			UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(0);
-			M->SetVectorParameterValue("Wind", i ? FLinearColor(1500, 700, -520) : FLinearColor(60, 35, -120));
+			M->SetVectorParameterValue("Wind", bRain ? FLinearColor(280, 140, -2100) : bDust ? FLinearColor(1900, 800, 60) : i ? FLinearColor(1500, 700, -520) : FLinearColor(60, 35, -120));
+			if (bRain) M->SetVectorParameterValue("Colour", FLinearColor(.42f, .5f, .56f));
+			if (bDust) M->SetVectorParameterValue("Colour", FLinearColor(.62f, .4f, .2f));
 			M->SetScalarParameterValue("Size", i ? 0.f : .8f);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetCastShadow(false);
@@ -514,15 +531,26 @@ void AWildWorld::Tick(float DeltaSeconds)
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/shot%02d.png"), ShotNumber++), true, false);
 		if (Photo > 0) bNextPhoto = true;
 	}
-	if (Kind == EWild::Mountain && Snow[0])
+	// Hunters get the worst of it; an animal knows its own home.
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const float Force = Weather(), Seen = Force * (PC && Cast<AAnimalCharacter>(PC->GetPawn()) ? .4f : 1.f);
+	if (Seen > 0.f || WeatherSeen > 0.f || Kind == EWild::Mountain)
 	{
-		const float Force = Blizzard();
-		if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
-			if (PC->PlayerCameraManager) for (UStaticMeshComponent* C : Snow) C->SetWorldLocation(PC->PlayerCameraManager->GetCameraLocation());
-		Storm->SetScalarParameterValue("Size", Force * 1.6f);
-		Snow[1]->SetVisibility(Force > .01f);
-		Fog->SetFogDensity(FMath::Lerp(FogThickness, .16f, Force));
-		Fog->SetFogMaxOpacity(FMath::Lerp(.75f, .97f, Force));
+		struct FStorm { float Thick, Most, Sun; FLinearColor Colour; };
+		static const FStorm Storms[WildCount] = {
+			{.24f, .985f, .5f, FLinearColor(.5f, .54f, .56f)}, {.3f, .985f, .6f, FLinearColor(.62f, .38f, .17f)}, {.16f, .97f, 1.f, FLinearColor(.5f, .58f, .7f)},
+			{.75f, .99f, .7f, FLinearColor(.3f, .36f, .27f)}, {.17f, .96f, .3f, FLinearColor(.24f, .31f, .33f)}};
+		const FStorm& W = Storms[int32(Kind)];
+		WeatherSeen = Seen;
+		for (UStaticMeshComponent* C : Snow) if (C && PC && PC->PlayerCameraManager) C->SetWorldLocation(PC->PlayerCameraManager->GetCameraLocation());
+		if (Storm) { Storm->SetScalarParameterValue("Size", Seen * (Kind == EWild::Jungle ? 1.f : 1.6f)); Snow[1]->SetVisibility(Seen > .01f); }
+		Fog->SetFogDensity(FMath::Lerp(FogThickness, W.Thick, Seen));
+		Fog->SetFogMaxOpacity(FMath::Lerp(FogMost, W.Most, Seen));
+		Fog->SetFogInscatteringColor(FMath::Lerp(FogColour, W.Colour, Seen));
+		Sun->SetIntensity(SunBright * FMath::Lerp(1.f, W.Sun, Seen));
+	}
+	if (Kind == EWild::Mountain || Kind == EWild::Jungle)
+	{
 		if (Force > .7f && !bSwept) { bSwept = true; ClearTracks(); }
 		if (Force < .1f) bSwept = false;
 	}

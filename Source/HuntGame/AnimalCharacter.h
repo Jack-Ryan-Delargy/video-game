@@ -31,22 +31,43 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual float SpeedFor(bool bSprint, bool bSneak) const override;
-	virtual float LeapBoost() const override { return IsSlowed() || bBush || IsDressed() ? 0.f : Species().Leap; }
+	virtual float LeapBoost() const override { return IsHurt() || bBush || IsDressed() ? 0.f : Species().Leap; }
 	virtual bool IsFrozen() const override { return State != EAnimalState::Free || bInTree || IsTangled() || Super::IsFrozen(); }
 	virtual void Jump() override;
 	/** Awake, not tangled, and the round is on. Also true up in a tree. */
 	bool CanAct() const { return State == EAnimalState::Free && !IsTangled() && !AHuntCharacter::IsFrozen(); }
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 	virtual AHuntCharacter* FindInteractTarget() const override;
-	virtual float InteractSeconds() const override { return 9.f; }   // computer players only; people pick the lock
+	virtual float InteractSeconds() const override { return bMasterKey ? 3.f : 9.f; }   // computer players only; people pick the lock
 	virtual void FinishInteract(AHuntCharacter* Target) override;
 	/** For test pictures: stays in this pose. */
 	void HoldPose(const FGait& G) { Gait = G; bHeld = true; }
 	bool IsSlowed() const { return ServerNow() < SlowUntil; }
+	/** A dart in the foot: no running, climbing or leaping for a while. */
+	bool IsLimping() const { return ServerNow() < LimpUntil; }
+	bool IsHurt() const { return IsSlowed() || IsLimping(); }
+	UPROPERTY(Replicated) float LimpUntil = 0.f;
+	static constexpr float LimpSeconds = 12.f;
+
+	// ---- Bought with coins
+	bool IsBoosted() const { return ServerNow() < BoostUntil; }
+	UPROPERTY(Replicated) float BoostUntil = 0.f;
+	static constexpr float BoostSeconds = 5.f;
+	/** The next lock needs only one pin. */
+	UPROPERTY(Replicated) bool bMasterKey = false;
+	int32 PinsNeeded() const { return bMasterKey ? 1 : Pins; }
+	/** Not a player: a copy that runs away to fool the hunters. */
+	UPROPERTY(Replicated) bool bDecoy = false;
+	float DecoyYaw = 0.f;
+	/** Host: a hunter's whistle makes it yelp. Hunters see where for a moment. */
+	void Yelp();
+	UPROPERTY(Replicated) float YelpUntil = 0.f;
+	UPROPERTY(Replicated) FVector_NetQuantize YelpAt;
+	static constexpr float YelpSeconds = 3.f;
 
 	virtual void InteractOn() override;
 	/** Does this stretch of a dart's flight touch the body as drawn? Along is how far down the stretch, 0 to 1. */
-	bool DartTouches(const FVector& From, const FVector& To, float& Along) const;
+	bool DartTouches(const FVector& From, const FVector& To, float& Along, EZone* Zone = nullptr) const;
 
 	// ---- Quick shove (the deer's headbutt)
 	void Headbutt();
@@ -153,6 +174,7 @@ protected:
 	UFUNCTION(Server, Reliable) void ServerUseGun(FVector_NetQuantizeNormal Aim);
 	UFUNCTION(Server, Reliable) void ServerTaunt();
 	UFUNCTION(NetMulticast, Unreliable) void MulticastTaunt();
+	UFUNCTION(NetMulticast, Unreliable) void MulticastYelp();
 	UFUNCTION(Server, Reliable) void ServerStruggle();
 	UFUNCTION(Server, Reliable) void ServerPickDone();
 	void LeapFrom(float Yaw);

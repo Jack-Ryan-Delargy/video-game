@@ -3,6 +3,7 @@
 #include "HunterCharacter.generated.h"
 
 enum class EHuntItem : uint8;
+enum class EZone : uint8;
 
 UCLASS()
 class AHunterCharacter : public AHuntCharacter
@@ -52,10 +53,17 @@ public:
 	void SetZoom(bool bOn) { bZoom = bOn; }
 	/** 1 just after a dart of ours hit an animal, fading to 0. */
 	float HitMarker() const { return FMath::Clamp(1.f - (GetWorld()->GetTimeSeconds() - LastHit) / .45f, 0.f, 1.f); }
-	UFUNCTION(Client, Unreliable) void ClientHit();
+	/** 1 just after a headshot, fading to 0. */
+	float HeadMarker() const { return FMath::Clamp(1.f - (GetWorld()->GetTimeSeconds() - LastHead) / 1.4f, 0.f, 1.f); }
+	UFUNCTION(Client, Unreliable) void ClientHit(bool bHead);
 	/** Does this stretch of a flight touch the hunter? Along is how far down the stretch, 0 to 1. */
 	bool DartTouches(const FVector& From, const FVector& To, float& Along) const;
 	static constexpr float ReloadSeconds = 2.6f;
+	/** Fast hands, bought with coins. */
+	bool IsQuick() const { return ServerNow() < QuickUntil; }
+	UPROPERTY(Replicated) float QuickUntil = 0.f;
+	static constexpr float QuickSeconds = 40.f;
+	static constexpr int32 MostTraps = 5;
 	static constexpr float DartSpeed = 15000.f;
 
 protected:
@@ -71,7 +79,7 @@ protected:
 
 	bool bZoom = false;
 	float LastShot = -100.f;
-	float LastHit = -100.f;
+	float LastHit = -100.f, LastHead = -100.f;
 	float Kick = 0.f;
 	float FallBlend = 0.f, WoozyBlend = 0.f;
 	UPROPERTY() TObjectPtr<USceneComponent> Rig;
@@ -104,7 +112,7 @@ public:
 	UPROPERTY(Replicated) bool bWild = false;
 	static constexpr int32 MaxBounces = 4;
 private:
-	void Struck(AHuntCharacter* Who);
+	void Struck(AHuntCharacter* Who, EZone Zone);
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Visual;
 	int32 Bounces = 0;
 	float Age = 0.f;

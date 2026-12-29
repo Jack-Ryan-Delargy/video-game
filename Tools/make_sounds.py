@@ -67,3 +67,9 @@ def hoot(t):
         if start <= t < start + long: return buzz(sweep(a, b, t - start, long), 5) * math.sin(math.pi * (t - start) / long) ** .6
     return 0
 save("S_TauntMonkey", 1.65, hoot)
+# Shops, coins and weather
+save("S_Coin", .4, lambda t: note(t, 0, 988, 16) + note(t, .07, 1319, 9))
+wh = lowpass(.6); save("S_Whistle", .9, lambda t: (tone(2300 + 90 * math.sin(2 * math.pi * 28 * t), t) + .35 * wh(noise())) * min(1, t * 40) * (.35 if .36 < t < .46 else 1) * min(1, (.9 - t) * 8))
+dr = lowpass(.3); save("S_Drone", 2.6, lambda t: dr(buzz(150 * t + .8 * math.sin(2.4 * t), 14)) * (.7 + .3 * tone(23, t)) * min(1, t * 1.5) * min(1, (2.6 - t) * 1.2))
+pf = lowpass(.2); save("S_Poof", .8, lambda t: pf(noise()) * min(1, t * 60) * math.exp(-t * 6) + .4 * tone(130 - 80 * t, t) * math.exp(-t * 12))
+rn = lowpass(.7); save("S_Rain", 6.0, lambda t: (rn(noise()) * .5 + (noise() if random.random() < .02 else 0)) * min(1, t / 1.5) * min(1, (6 - t) / 2))

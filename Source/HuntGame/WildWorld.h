@@ -32,8 +32,12 @@ public:
 	static float Depth(float X, float Y);
 	/** Ground, or the top of the water. */
 	static FVector Surface(float X, float Y, float Up = 0.f) { return FVector(X, Y, Height(X, Y) + Depth(X, Y) + Up); }
-	/** 0 in clear weather, 1 in the middle of a blizzard. The same on every PC. */
-	float Blizzard() const;
+	/** 0 on a clear day, 1 when the map's bad weather is at its worst: fog, dust, a blizzard or rain. The same on every PC. */
+	float Weather() const;
+	float Blizzard() const { return Kind == EWild::Mountain ? Weather() : 0.f; }
+	/** What to call it, and its sound. */
+	static const TCHAR* WeatherName();
+	static const TCHAR* WeatherNews();
 	/** How far animals and hunters can see here and now, compared with a clear day. */
 	float Clearness() const;
 	static FVector Ground(float X, float Y, float Up = 0.f) { return FVector(X, Y, Height(X, Y) + Up); }
@@ -86,7 +90,8 @@ private:
 	TArray<FTrack> Tracks;
 	int32 NextTrack[2] = {0, 0};
 	float NextTrackSweep = 0.f;
-	float FogThickness = .01f;
+	float FogThickness = .01f, FogMost = .7f, SunBright = 7.f, WeatherSeen = 0.f;
+	FLinearColor FogColour = FLinearColor::White;
 	bool bSwept = false;
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Snow[2];
 	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Storm;

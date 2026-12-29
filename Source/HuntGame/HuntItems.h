@@ -67,3 +67,36 @@ public:
 private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Visual;
 };
+
+/** Something tasty. Animals eat it for coins. The best food is near the hunters' camp. */
+UCLASS()
+class AFood : public AActor
+{
+	GENERATED_BODY()
+public:
+	AFood();
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+	UPROPERTY(Replicated) int32 Worth = 2;
+	/** Host: puts a piece somewhere that an animal can reach. */
+	static AFood* Grow(UWorld* World, bool bNearCamp);
+private:
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Visual;
+};
+
+/** A cloud that nobody can see through. Animals see only thin puffs, so they still find their way. */
+UCLASS()
+class ASmoke : public AActor
+{
+	GENERATED_BODY()
+public:
+	ASmoke();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	/** Is there smoke between these two places? */
+	static bool Blocks(const UWorld* World, const FVector& A, const FVector& B);
+	static constexpr float Seconds = 9.f, Radius = 620.f;
+private:
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Puffs;
+	float Thick() const;
+};

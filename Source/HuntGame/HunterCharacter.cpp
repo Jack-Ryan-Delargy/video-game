@@ -86,7 +86,7 @@ bool AHunterCharacter::IsFrozen() const
 	return Super::IsFrozen() || (GS && GS->Phase == EHuntPhase::Hide) || IsDazed();
 }
 
-float AHunterCharacter::ReloadFraction() const { return FMath::Clamp((GetWorld()->GetTimeSeconds() - LastShot) / ReloadSeconds, 0.f, 1.f); }
+float AHunterCharacter::ReloadFraction() const { return FMath::Clamp((GetWorld()->GetTimeSeconds() - LastShot) / (ReloadSeconds * (IsQuick() ? .45f : 1.f)), 0.f, 1.f); }
 
 void AHunterCharacter::Fire()
 {
@@ -111,7 +111,7 @@ void AHunterCharacter::ServerFire_Implementation(FVector_NetQuantize From, FVect
 	MulticastFired();
 }
 
-void AHunterCharacter::ClientHit_Implementation() { LastHit = GetWorld()->GetTimeSeconds(); }
+void AHunterCharacter::ClientHit_Implementation(bool bHead) { LastHit = GetWorld()->GetTimeSeconds(); if (bHead) LastHead = LastHit; }
 
 void AHunterCharacter::MulticastFired_Implementation() { if (!IsLocallyControlled()) ShotEffects(); }
 
@@ -131,6 +131,7 @@ void AHunterCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AHunterCharacter, SpinUntil);
 	DOREPLIFETIME(AHunterCharacter, SplatUntil);
 	DOREPLIFETIME(AHunterCharacter, WoozyUntil);
+	DOREPLIFETIME(AHunterCharacter, QuickUntil);
 }
 
 void AHunterCharacter::MulticastShoved_Implementation()
@@ -267,14 +268,14 @@ void ADart::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimePro
 }
 
 /** Host: a dart hit somebody. */
-void ADart::Struck(AHuntCharacter* Who)
+void ADart::Struck(AHuntCharacter* Who, EZone Zone)
 {
 	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
 	AHuntCharacter* Shooter = Cast<AHuntCharacter>(GetInstigator());
 	if (!GM || !Shooter) return;
 	if (AHunterCharacter* Hunter = Cast<AHunterCharacter>(Who)) GM->Drug(Shooter, Hunter);
-	else GM->DartHit(Shooter, CastChecked<AAnimalCharacter>(Who));
-	if (AHunterCharacter* H = Cast<AHunterCharacter>(Shooter)) H->ClientHit();
+	else GM->DartHit(Shooter, CastChecked<AAnimalCharacter>(Who), Zone);
+	if (AHunterCharacter* H = Cast<AHunterCharacter>(Shooter)) H->ClientHit(Zone == EZone::Head);
 }
 
 void ADart::BeginPlay()
@@ -299,11 +300,13 @@ void ADart::Tick(float Dt)
 
 	AHuntCharacter* Body = nullptr;
 	float First = 2.f;
+	EZone Zone = EZone::Body;
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 	{
 		float Along;
+		EZone Where = EZone::Body;
 		if (bWild && !Bounces && *It == GetInstigator()) continue;   // after a bounce it can hit whoever fired it
-		if (It->State != EAnimalState::Caged && It->DartTouches(From, To, Along) && Along < First) { First = Along; Body = *It; }
+		if (It->State != EAnimalState::Caged && It->DartTouches(From, To, Along, &Where) && Along < First) { First = Along; Body = *It; Zone = Where; }
 	}
 	if (bWild) for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It)
 	{
@@ -337,5 +340,5 @@ void ADart::Tick(float Dt)
 	SetActorLocation(Body ? FMath::Lerp(From, To, First) : To);
 	if (!bLanded || !HasAuthority()) return;
 	SetLifeSpan(Body ? .05f : 2.5f);
-	if (Body) Struck(Body);
+	if (Body) Struck(Body, Zone);
 }

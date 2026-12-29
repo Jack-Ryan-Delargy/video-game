@@ -27,7 +27,11 @@ public:
 	void Drug(class AHuntCharacter* Shooter, AHunterCharacter* Hunter);
 	/** A thrown dart gun hit a hunter on the head. */
 	void Clonk(AAnimalCharacter* Animal, AHunterCharacter* Hunter);
-	void DartHit(class AHuntCharacter* Shooter, AAnimalCharacter* Deer);
+	void DartHit(class AHuntCharacter* Shooter, AAnimalCharacter* Deer, EZone Zone);
+	/** Pays for something in the shop and uses it at once. */
+	bool Buy(class AHuntCharacter* Who, int32 Index);
+	/** An animal found food. */
+	void Eat(AAnimalCharacter* Animal, int32 Worth);
 	void Catch(AHunterCharacter* Hunter, AAnimalCharacter* Deer);
 	/** An animal ran into, kicked, slapped or landed on a hunter. Can knock down a hunter who is alone. */
 	void HitHunter(AAnimalCharacter* Animal, AHunterCharacter* Hunter, EHit Hit);
@@ -57,12 +61,13 @@ private:
 	void ClearPawns();
 	void CountAnimals();
 	void MatchBotCount();
+	void GrowFood(bool bAll);
 	void SpawnFor(AController* C, EHuntTeam Team, int32 Index, int32 TeamSize);
 
 	/** Computer players only, with this PC watching. Used for unattended tests. */
 	bool bWatchOnly = false;
 	bool bAutoStart = false;
-	float NextSecond = 0.f;
+	float NextSecond = 0.f, NextFood = 0.f;
 	bool bStorm = false;
 	int32 PlayersJoined = 0;
 	UPROPERTY() TArray<TObjectPtr<class AHuntBot>> Bots;
