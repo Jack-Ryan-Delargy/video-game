@@ -31,11 +31,11 @@ void AHuntGameState::NewPurses(int32 Hunters, int32 Animals, float Seconds)
 	DigRest = FMath::Clamp(.3f + .35f * Ratio, .4f, 1.2f);
 	SmokeRest = 45.f * FMath::Clamp(1.f / Ratio, 1.f, 2.5f);
 	// A small group finds less food, so each piece is worth more to it.
-	// The third more is for the hiding time, in which there is nothing to find.
-	FoodRate = 1.35f * AnimalHelp * FMath::Max(1.f, FMath::Sqrt(4.f / AnimalsAtStart));
+	// Doubled, because the hiding time has nothing to find and the best food is beside the camp.
+	FoodRate = 2.f * AnimalHelp * FMath::Max(1.f, FMath::Sqrt(4.f / AnimalsAtStart));
 	HunterMost = FMath::Max(50, FMath::RoundToInt(15.f * HunterRate * Long) * 10);
 	AnimalMost = FMath::Max(40, FMath::RoundToInt(12.f * AnimalHelp * Long) * 10);
-	HunterRate *= FMath::Clamp(4.5f / AnimalsAtStart, .4f, 1.f);   // many animals mean many hits and catches
+	HunterRate *= FMath::Clamp(3.2f / AnimalsAtStart, .3f, .8f);   // many animals mean many hits and catches
 	HunterCoins = AnimalCoins = HunterEarned = AnimalEarned = 0;
 	Part[0] = Part[1] = 0.f;
 	UE_LOG(LogHunt, Log, TEXT("Coins: %d hunters can earn %d (rate %.2f), %d animals can earn %d (food %.2f)"), Hunters, HunterMost, HunterRate, Animals, AnimalMost, FoodRate);
