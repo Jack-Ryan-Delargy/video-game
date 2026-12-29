@@ -1,7 +1,7 @@
-// Models for the dragon ruins: the dragon, its wizards, broken castles and crystals.
+// Models for the volcano: the dragon, its wizards, broken castles, black rock and the mountain itself.
 #include "LowPoly.h"
 
-static const FColor Scale1(150, 124, 196), Scale2(112, 90, 164), DragonBelly(242, 214, 150), Spike(244, 150, 66), Web(222, 112, 116), Robe(56, 76, 172), RobeTrim(240, 196, 84), Stone(142, 134, 150);
+static const FColor Scale1(150, 124, 196), Scale2(112, 90, 164), DragonBelly(242, 214, 150), Spike(244, 150, 66), Web(222, 112, 116), Robe(56, 76, 172), RobeTrim(240, 196, 84), Stone(86, 77, 80);
 
 /** A thin flap of skin, seen from both sides. */
 static void Flap(FLowPoly& M, TFunctionRef<FVector(float, float)> Shape, FColor Color)
@@ -24,7 +24,7 @@ static void Bricks(FLowPoly& M, const FVector& Foot, float Yaw, float Wide, floa
 	for (float Z = Low; Z < High; Z += Row)
 	{
 		const float Tall = FMath::Min(Row, High - Z), Moss = R.FRand();
-		const FColor C = Moss < .14f ? FColor(112, 128, 96) : FLowPoly::Shade(Stone, R.FRandRange(-.16f, .1f));
+		const FColor C = Moss < .14f ? FColor(104, 66, 54) : FLowPoly::Shade(Stone, R.FRandRange(-.16f, .1f));
 		M.Box(Foot + FVector(0, 0, Z + Tall * .5f), FVector(Deep * R.FRandRange(.92f, 1.08f), Wide - 1.2f, Tall * .5f - 1.2f), C, FRotator(0, Yaw, 0));
 	}
 	M.Solid(First, 8.f);
@@ -168,7 +168,7 @@ bool BuildRuinsMesh(const FString& N, FLowPoly& M, FName& Material)
 	else if (N.StartsWith(TEXT("Pillar")))
 	{
 		const bool bTall = N.EndsWith(TEXT("0"));
-		const FColor Pale(172, 162, 176);
+		const FColor Pale(108, 97, 98);
 		M.Box(FVector(0, 0, -20), FVector(56, 56, 44), FLowPoly::Shade(Pale, -.12f)); M.Solid(0, 8.f);
 		const int32 First = M.Verts.Num();
 		const float Top = bTall ? 420.f : 170.f;
@@ -180,7 +180,7 @@ bool BuildRuinsMesh(const FString& N, FLowPoly& M, FName& Material)
 	else if (N.StartsWith(TEXT("Crystal")))
 	{
 		const int32 V = FCString::Atoi(*N.Mid(7));
-		const FColor Colours[3] = {FColor(170, 96, 240), FColor(86, 200, 232), FColor(240, 110, 190)};
+		const FColor Colours[3] = {FColor(255, 112, 40), FColor(236, 62, 44), FColor(255, 176, 66)};
 		FRandomStream R(V + 51);
 		for (int32 i = 0; i < 6; ++i)
 		{
@@ -196,6 +196,122 @@ bool BuildRuinsMesh(const FString& N, FLowPoly& M, FName& Material)
 				M.Tri(Edge(k, Long, Fat), Edge(k + 1, Long, Fat), Way * (Long + Fat * 1.7f), Way * Long * .5f, FLowPoly::Shade(C, .16f));
 			}
 			M.Solid(First, 6.f);
+		}
+	}
+	else if (N.StartsWith(TEXT("Basalt")))   // six-sided black columns, broken off at different heights
+	{
+		FRandomStream R(N.EndsWith(TEXT("1")) ? 67 : 61);
+		const float Rad = 44.f;
+		for (int32 i = 0; i < 7; ++i)
+		{
+			const int32 First = M.Verts.Num();
+			const FVector Foot = i ? FRotator(0, i * 60 + 30, 0).Vector() * Rad * 1.75f : FVector(0);
+			const float High = (i ? R.FRandRange(60, 260) : 330.f) * (N.EndsWith(TEXT("1")) ? .62f : 1.f);
+			for (int32 k = 0; k < 6; ++k)
+			{
+				auto Edge = [&](int32 j, float Z, float Wide) { return Foot + FRotator(0, j * 60, 0).Vector() * Wide + FVector(0, 0, Z); };
+				const FColor C = FLowPoly::Shade(FColor(66, 58, 62), -.12f + .3f * FMath::Frac(k * .37f + i * .23f));
+				M.Quad(Edge(k, -70, Rad), Edge(k + 1, -70, Rad), Edge(k + 1, High, Rad), Edge(k, High, Rad), Foot + FVector(0, 0, High * .5f), C);
+				M.Quad(Edge(k, High, Rad), Edge(k + 1, High, Rad), Edge(k + 1, High + 7, Rad - 8), Edge(k, High + 7, Rad - 8), Foot, FColor(112, 98, 98));
+				M.Tri(Edge(k, High + 7, Rad - 8), Edge(k + 1, High + 7, Rad - 8), Foot + FVector(0, 0, High + 7), Foot, FColor(98, 86, 88));
+			}
+			M.Solid(First, 6.f);
+		}
+	}
+	else if (N == TEXT("Ember"))   // a small stone with a glowing crack
+	{
+		M.Blob(FVector(0, 0, 4), FVector(15, 13, 9), FColor(62, 54, 56), .2f, 3); M.Blob(FVector(17, 8, 2), FVector(8, 9, 6), FColor(72, 62, 62), .2f, 4);
+	}
+	else if (N == TEXT("Bridge"))   // an arch of black slabs; Y runs across the river
+	{
+		FRandomStream R(9);
+		const float Half = 640.f;
+		const int32 Count = 11;
+		auto Top = [&](float Y) { return 100.f * (1.f - FMath::Square(Y / Half)); };
+		for (int32 i = 0; i < Count; ++i)
+		{
+			const float Y0 = -Half + 2 * Half * i / Count, Y1 = -Half + 2 * Half * (i + 1) / Count, Mid = (Y0 + Y1) * .5f, Z = (Top(Y0) + Top(Y1)) * .5f;
+			const float Tilt = FMath::RadiansToDegrees(FMath::Atan2(Top(Y1) - Top(Y0), Y1 - Y0));
+			int32 First = M.Verts.Num();
+			M.Box(FVector(0, Mid, Z - 24), FVector(135, (Y1 - Y0) * .5f + 4, 24), FLowPoly::Shade(Stone, R.FRandRange(-.1f, .12f)), FRotator(0, 0, -Tilt));
+			M.Solid(First, 6.f);
+			if (i % 2 == 0) for (int32 S = -1; S <= 1; S += 2)
+			{
+				First = M.Verts.Num();
+				M.Box(FVector(S * 122, Mid, Z + 24), FVector(15, 30, R.FRandRange(26, 40)), FLowPoly::Shade(Stone, R.FRandRange(-.18f, .05f)));
+				M.Solid(First, 6.f);
+			}
+		}
+	}
+	else if (N == TEXT("FrostRock"))   // lava that a spell turned to stone, white with frost
+	{
+		const int32 First = M.Verts.Num(), Sides = 18;
+		FRandomStream R(5);
+		TArray<float> Far;
+		for (int32 i = 0; i < Sides; ++i) Far.Add(R.FRandRange(345, 400));
+		auto Rim = [&](int32 i, float Size, float Z) { return FRotator(0, i * 360.f / Sides, 0).Vector() * Far[i % Sides] * Size + FVector(0, 0, Z); };
+		for (int32 i = 0; i < Sides; ++i)
+		{
+			const FColor Ice = FLowPoly::Shade(FColor(104, 186, 240), R.FRandRange(-.16f, .1f)), Rock = FLowPoly::Shade(FColor(92, 98, 116), R.FRandRange(-.14f, .12f));
+			M.Quad(Rim(i, 1.02f, -40), Rim(i + 1, 1.02f, -40), Rim(i + 1, .97f, 11), Rim(i, .97f, 11), FVector(0, 0, -10), Rock);
+			M.Quad(Rim(i, .97f, 11), Rim(i + 1, .97f, 11), Rim(i + 1, .6f, 14), Rim(i, .6f, 14), FVector(0, 0, -200), Ice);
+			M.Tri(Rim(i, .6f, 14), Rim(i + 1, .6f, 14), FVector(0, 0, 16), FVector(0, 0, -200), i % 3 ? FLowPoly::Shade(Ice, .06f) : Rock);
+		}
+		M.Solid(First, 8.f);
+		for (int32 i = 0; i < 12; ++i)   // icicles that shot up around the edge
+		{
+			const FVector Foot = Rim(i * 3 / 2, .94f, 0);
+			M.Tube(Foot, Foot * 1.05f + FVector(0, 0, R.FRandRange(34, 78)), R.FRandRange(9, 15), .4f, 3, FColor(150, 214, 255));
+		}
+	}
+	else if (N == TEXT("EmberTrack")) { Material = "M_Glow"; M.Blob(FVector(-5, 0, 3), FVector(15, 12, 6), FColor(255, 116, 24)); for (int32 i = -1; i <= 1; ++i) M.Tube(FVector(6, i * 7, 4), FVector(22, i * 10, 4), 4.6f, 1.f, 5, FColor(255, 176, 50)); }
+	else if (N.StartsWith(TEXT("Volcano")))   // 13 kilometres of cartoon mountain, squeezed into 260 metres
+	{
+		const float High = 13500.f;
+		auto Slope = [&](float A, float V)
+		{
+			const float Ridge = FMath::Sin(A * 7.f + 2.f * FMath::Sin(A * 2.f)) * .6f + FMath::Sin(A * 17.f + 1.f) * .25f + FMath::PerlinNoise2D(FVector2D(FMath::Cos(A) * 2.f + V * 3.f, FMath::Sin(A) * 2.f + 7.f));
+			const float Rad = 1750.f + 14800.f * FMath::Pow(1.f - V, 1.75f) + Ridge * 900.f * FMath::Sin(FMath::Clamp(V * 1.05f, 0.f, 1.f) * PI);
+			const float Rim = V > .9f ? FMath::Sin(A * 3.f + 1.f) * 420.f * (V - .9f) * 10.f : 0.f;   // one side of the crater is broken down
+			return FVector(FMath::Cos(A) * Rad, FMath::Sin(A) * Rad, High * V + Rim);
+		};
+		if (N == TEXT("Volcano"))
+		{
+			M.Sheet([&](float U, float V) { return Slope(U * 2 * PI, V); }, 120, 48, FVector(0, 0, High * .3f), [&](float U, float V)
+			{
+				const float Grain = FMath::PerlinNoise2D(FVector2D(U * 60.f, V * 22.f));
+				return FLowPoly::Shade(V > .86f ? FColor(96, 46, 36) : FColor(56, 45, 48), Grain * .4f + (V > .86f ? 0.f : V * .12f));
+			});
+			// The inside of the crater, seen where the rim is low
+			M.Sheet([&](float U, float V) { const FVector P = Slope(U * 2 * PI, 1.f); return FMath::Lerp(P, FVector(0, 0, High - 1500.f), V); }, 60, 6, FVector(0, 0, High + 90000.f), [](float, float V) { return FLowPoly::Shade(FColor(190, 62, 22), -V * .2f); });
+		}
+		else if (N == TEXT("VolcanoGlow"))
+		{
+			Material = "M_Glow";
+			M.Blob(FVector(0, 0, High - 420), FVector(1650, 1650, 420), FColor(255, 128, 28), .12f, 3);
+			const float Starts[] = {.35f, 1.35f, 2.3f, 3.5f, 4.4f, 5.4f}, Ends[] = {.2f, .5f, .12f, .4f, .16f, .34f};
+			for (int32 i = 0; i < 6; ++i)   // rivers of lava down the sides
+			{
+				FVector Last = Slope(Starts[i], .995f);
+				for (float V = .97f; V > Ends[i]; V -= .025f)
+				{
+					const FVector P = Slope(Starts[i] + .1f * FMath::Sin(V * 19.f + i * 2.f), V);
+					const float Fat = FMath::Lerp(300.f, 130.f, V) * (.8f + .3f * FMath::Sin(V * 40.f + i));
+					M.Tube(Last, P, Fat, Fat, 4, V > .7f ? FColor(255, 150, 40) : V > .4f ? FColor(255, 98, 20) : FColor(214, 54, 14));
+					Last = P;
+				}
+			}
+		}
+		else   // smoke, lit red from below
+		{
+			for (int32 i = 0; i < 46; ++i)
+			{
+				const float T = i / 45.f, Wide = 900.f + 3600.f * T;
+				const FVector Way = FRotator(0, i * 137.5f, 0).Vector() * Wide * .75f * FMath::Frac(i * .618f);
+				const FVector P(Way.X + 5200.f * T * T, Way.Y + 2600.f * T * T, High - 300.f + 9800.f * T);
+				const float Size = (900.f + 1900.f * T) * (.75f + .5f * FMath::Frac(i * .37f));
+				M.Blob(P, FVector(Size, Size, Size * .8f), T < .16f ? FColor(176, 66, 34) : FLowPoly::Shade(FColor(92, 72, 72), .2f * FMath::Frac(i * .53f) - T * .12f), .16f, i);
+			}
 		}
 	}
 	else if (N == TEXT("Food5"))   // a drumstick

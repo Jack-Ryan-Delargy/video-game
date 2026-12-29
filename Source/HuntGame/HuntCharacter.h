@@ -58,7 +58,8 @@ protected:
 	virtual bool CanJumpInternal_Implementation() const override;
 	virtual void OnJumped_Implementation() override;
 	virtual void OnFootstep(float Speed) {}
-	virtual float StrideLength() const { return 150.f; }
+	/** Counts up each time a foot lands. */
+	virtual int32 StepCount() const { return 0; }
 	virtual float SprintSeconds() const { return 5.f; }
 	UStaticMeshComponent* AddPart(FName Name, USceneComponent* Parent, const FVector& Where);
 	void LoadParts();
@@ -78,8 +79,7 @@ protected:
 	bool bSprintHeld = false;
 	bool bInteracting = false;
 	float LookScale = 1.f;
-	float Stride = 0.f;       // walking animation phase
-	float StepDistance = 0.f;
+	int32 LastStep = 0;
 	FVector LastSpot = FVector::ZeroVector;
 
 	/** Mesh name for each visual part, filled in by the constructor. */

@@ -1,4 +1,6 @@
 #include "HuntCharacter.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "HuntGame.h"
 #include "HuntState.h"
 #include "HuntPlayerController.h"
@@ -113,7 +115,8 @@ FString AHuntCharacter::PlayerLabel() const { return GetPlayerState() ? GetPlaye
 bool AHuntCharacter::IsFrozen() const
 {
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
-	return GS && !GS->IsRoundRunning();
+	static const bool bParade = FParse::Param(FCommandLine::Get(), TEXT("HuntParade"));   // a test of the animations
+	return !bParade && GS && !GS->IsRoundRunning();
 }
 
 UStaticMeshComponent* AHuntCharacter::AddPart(FName Name, USceneComponent* Parent, const FVector& Where)
@@ -199,7 +202,8 @@ void AHuntCharacter::Tick(float Dt)
 	LastSpot = Now;
 	if (Moved < 300.f && !GetCharacterMovement()->IsFalling())
 	{
-		StepDistance += Moved;
-		if (StepDistance > StrideLength()) { StepDistance = 0.f; OnFootstep(Speed); }
+		const int32 Count = StepCount();   // in time with the feet
+		if (Count != LastStep && Speed > 60.f) OnFootstep(Speed);
+		LastStep = Count;
 	}
 }

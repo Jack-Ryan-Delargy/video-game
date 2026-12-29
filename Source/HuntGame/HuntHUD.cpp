@@ -436,6 +436,24 @@ void AHuntHUD::DrawRound()
 		}
 		Slot(W - 300, 904, EIcon::Dart, KeyFor(EAct::Fire), TEXT("Dart"), Hunter->bArmed ? Hunter->ReloadFraction() : 0.f, Blue);
 		Slot(W - 160, 904, EIcon::Net, KeyFor(EAct::Trick), TEXT("Net trap"), 1.f, HudCream, Hunter->Traps);
+		if (AWildWorld::HasLava())
+		{
+			FVector Spot;
+			const bool bSpot = Hunter->bArmed && !Hunter->Carried && Hunter->FreezeSpot(Spot);
+			Slot(W - 440, 904, EIcon::Freeze, KeyFor(EAct::Special), TEXT("Freeze lava"), Hunter->bArmed ? Hunter->FreezeFraction() : 0.f, bSpot ? Blue : HudCream);
+			if (bSpot && Hunter->FreezeFraction() >= 1.f)
+			{
+				const FVector P = Project(Spot);
+				if (P.Z > 0) Icon(EIcon::Freeze, P.X / S, P.Y / S, 46, Blue.CopyWithNewOpacity(.75f));
+			}
+			if (Hunter->IsBurning())
+			{
+				const float Beat = .16f + .05f * FMath::Sin(GetWorld()->GetTimeSeconds() * 21.f);
+				Shade(0, 0, W, H, FLinearColor(1.f, .2f, .02f, Beat));
+				for (int32 i = 0; i < 13; ++i) Icon(EIcon::Flame, W * (i + .5f) / 13.f, H - 40 - 46 * FMath::Abs(FMath::Sin(GetWorld()->GetTimeSeconds() * (5.f + i % 4) + i * 1.7f)), 230, FLinearColor(1.f, i % 2 ? .22f : .38f, .02f, .8f));
+				Banner(TEXT("Your robes are on fire!"), 600, 30, HuntOrange, EIcon::Flame);
+			}
+		}
 		if (const AWildWorld* World = AWildWorld::Get(this))
 		{
 			int32 Caged = 0;
@@ -504,7 +522,16 @@ void AHuntHUD::DrawRound()
 		if (GS->Phase == EHuntPhase::Hide && Deer->Kind == EWild::Forest) Prompt(KeyFor(EAct::Special), Deer->Trick == ETrick::Bush ? TEXT("Swap your trick for the mega bounce") : TEXT("Swap your trick for the bush costume"), 300);
 		Slot(W - 160, 904, TrickIcons[int32(Deer->Trick)], KeyFor(EAct::Trick), Deer->bBush ? TEXT("Take it off") : Tricks[int32(Deer->Trick)], Deer->bBush ? 1.f : Deer->TrickFraction(), DeerGreen);
 		if (Deer->bPicking) DrawLock(Deer);
-		if (Deer->State == EAnimalState::Free && Deer->IsTangled()) Prompt(KeyFor(EAct::Jump), TEXT("Tangled in a net! Tap fast to get out"), 700, HuntOrange);
+		if (Deer->State == EAnimalState::Free && Deer->IsTangled()) Prompt(KeyFor(EAct::Jump), Deer->bStone ? TEXT("Stuck in the rock! Tap fast to wiggle free") : TEXT("Tangled in a net! Tap fast to get out"), 700, HuntOrange);
+		else if (Deer->State == EAnimalState::Free && Deer->IsHot()) Banner(TEXT("Your tail is on fire! Wizards can follow your glowing prints"), 700, 22, HuntOrange, EIcon::Flame);
+		if (Deer->Heat > .02f && Deer->State == EAnimalState::Free)
+		{
+			const bool bHotter = Deer->IsInLava();
+			const float Beat = Deer->Heat > .7f && bHotter ? .5f + .5f * FMath::Sin(GetWorld()->GetTimeSeconds() * 14.f) : 1.f;
+			Icon(EIcon::Flame, Mid - 178, 778, 60, FMath::Lerp(HudCream, HuntOrange, Beat));
+			Bar(Mid - 140, 762, 300, 32, Deer->Heat, FMath::Lerp(Gold, FLinearColor(1.f, .07f, .01f), Deer->Heat));
+			if (bHotter) Banner(FString::Printf(TEXT("Too hot in %d"), FMath::CeilToInt((1.f - Deer->Heat) * AAnimalCharacter::HeatSeconds)), 826, 22, HudCream, EIcon::Flame);
+		}
 		if (Deer->bInTree && Deer->Kind == EWild::Jungle)
 		{
 			Prompt(KeyFor(EAct::Jump), Deer->CanSwing() ? FString::Printf(TEXT("Swing to the next tree (%d left)"), AAnimalCharacter::MaxSwings - Deer->Swings) : FString(Deer->Swings >= AAnimalCharacter::MaxSwings ? TEXT("Your arms are tired! Leap") : TEXT("Leap out of the tree")), 800);

@@ -34,7 +34,8 @@ public:
 private:
 	void Start();
 	void SwitchTeam();
-	void SwitchTrick() { ServerSwitchTrick(); }
+	/** Before the hunt it swaps a deer's trick. A wizard freezes lava with the same key. */
+	void SwitchTrick();
 	void ToggleBots();
 	void NextMap();
 	/** Esc closes whatever is on top, or opens the pause board. */

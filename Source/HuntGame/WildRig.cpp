@@ -4,12 +4,12 @@
 const FSpecies& WildRig::Species(EWild Kind)
 {
 	static const FSpecies All[WildCount] = {
-		{TEXT("Forest"), TEXT("Autumn forest"), TEXT("Deer hide in bushes and up trees"), TEXT("Deer"), EIcon::Deer, 42, 68, 43, 200, 480, 960, 5, 640, 260, 420, 2600, 8, .25f, 52, 95, 34, 72, 125, TEXT("Hoofprint"), TEXT("Headbutt"), TEXT("headbutted"), TEXT("Lie low")},
-		{TEXT("Savanna"), TEXT("Savanna"), TEXT("Kangaroos vanish into tall grass and wild herds"), TEXT("Kangaroo"), EIcon::Kangaroo, 40, 74, 50, 190, 470, 980, 6, 820, 330, 1500, 12000, 16, .9f, 52, 100, 26, 52, 200, TEXT("Rooprint"), TEXT("Punch"), TEXT("punched"), TEXT("Graze")},
-		{TEXT("Mountain"), TEXT("Snowy mountain"), TEXT("Goats climb cliffs, but leave footprints until a blizzard"), TEXT("Mountain goat"), EIcon::Goat, 40, 62, 42, 200, 470, 900, 6, 760, 240, 560, 3600, 9, .35f, 84, 90, 32, 64, 120, TEXT("Snowprint"), TEXT("Headbutt"), TEXT("headbutted"), TEXT("Lie low")},
-		{TEXT("Swamp"), TEXT("Foggy swamp"), TEXT("Otters race through water, which hides their tracks"), TEXT("Otter"), EIcon::Otter, 32, 36, 32, 190, 430, 780, 5, 600, 220, 720, 4200, 9, .4f, 58, 80, 24, 44, 100, TEXT("Pawprint"), TEXT("Tackle"), TEXT("tackled"), TEXT("Dive")},
-		{TEXT("Jungle"), TEXT("Jungle"), TEXT("Monkeys swing from tree to tree, armed with poop"), TEXT("Monkey"), EIcon::Monkey, 32, 50, 36, 180, 390, 730, 5, 700, 240, 720, 4200, 9, .5f, 56, 90, 26, 46, 105, TEXT("Pawprint"), TEXT("Slap"), TEXT("slapped"), TEXT("Lie low")},
-		{TEXT("Ruins"), TEXT("Dragon ruins"), TEXT("Dragons glide and breathe smoke. Wizards hunt them by magic"), TEXT("Dragon"), EIcon::Dragon, 42, 66, 44, 190, 460, 920, 5, 820, 260, 480, 3000, 9, .6f, 52, 100, 34, 72, 125, TEXT("Pawprint"), TEXT("Tail whip"), TEXT("whipped"), TEXT("Curl up")},
+		{TEXT("Forest"), TEXT("Autumn forest"), TEXT("Deer hide in bushes and up trees"), TEXT("Deer"), EIcon::Deer, 42, 68, 43, 200, 480, 960, 5, 640, 260, 420, 2600, 8, .25f, 52, 95, 2.5f, 2.7f, .5f, .29f, TEXT("Hoofprint"), TEXT("Headbutt"), TEXT("headbutted"), TEXT("Lie low")},
+		{TEXT("Savanna"), TEXT("Savanna"), TEXT("Kangaroos vanish into tall grass and wild herds"), TEXT("Kangaroo"), EIcon::Kangaroo, 40, 74, 50, 190, 470, 980, 6, 820, 330, 1500, 12000, 16, .9f, 52, 100, 2.1f, 2.5f, .38f, .28f, TEXT("Rooprint"), TEXT("Punch"), TEXT("punched"), TEXT("Graze")},
+		{TEXT("Mountain"), TEXT("Snowy mountain"), TEXT("Goats climb cliffs, but leave footprints until a blizzard"), TEXT("Mountain goat"), EIcon::Goat, 40, 62, 42, 200, 470, 900, 6, 760, 240, 560, 3600, 9, .35f, 84, 90, 2.6f, 2.8f, .48f, .28f, TEXT("Snowprint"), TEXT("Headbutt"), TEXT("headbutted"), TEXT("Lie low")},
+		{TEXT("Swamp"), TEXT("Foggy swamp"), TEXT("Otters race through water, which hides their tracks"), TEXT("Otter"), EIcon::Otter, 32, 36, 32, 190, 430, 780, 5, 600, 220, 720, 4200, 9, .4f, 58, 80, 3.6f, 4.4f, .5f, .35f, TEXT("Pawprint"), TEXT("Tackle"), TEXT("tackled"), TEXT("Dive")},
+		{TEXT("Jungle"), TEXT("Jungle"), TEXT("Monkeys swing from tree to tree, armed with poop"), TEXT("Monkey"), EIcon::Monkey, 32, 50, 36, 180, 390, 730, 5, 700, 240, 720, 4200, 9, .5f, 56, 90, 2.9f, 3.4f, .5f, .32f, TEXT("Pawprint"), TEXT("Slap"), TEXT("slapped"), TEXT("Lie low")},
+		{TEXT("Ruins"), TEXT("Volcano"), TEXT("Dragons bathe in lava. Wizards freeze it, or fly"), TEXT("Dragon"), EIcon::Dragon, 42, 66, 44, 190, 460, 920, 5, 820, 260, 480, 3000, 9, .6f, 52, 100, 2.5f, 2.7f, .5f, .29f, TEXT("Pawprint"), TEXT("Tail whip"), TEXT("whipped"), TEXT("Curl up")},
 	};
 	return All[int32(Kind)];
 }
@@ -101,31 +101,122 @@ EZone WildRig::Zone(EWild Kind, int32 Bone)
 	return Bone >= (Kind == EWild::Savanna ? 8 : 4) ? EZone::Foot : EZone::Body;
 }
 
-/** Deer and goats: four long legs. */
+// ---- Stepping
+
+void WildRig::Move(FGait& G, const FPace& Pace, const FVector& Velocity, float Yaw, bool bAir, float Dt)
+{
+	Dt = FMath::Min(Dt, .05f);
+	if (Dt <= 0.f) return;
+	const FVector V = FRotator(0, Yaw, 0).UnrotateVector(Velocity);
+	const FVector2D Flat(V.X, V.Y);
+	const float Speed = Flat.Size();
+	if (G.bFresh) { G.bFresh = false; G.LastYaw = Yaw; G.LastSpeed = FVector2D(Velocity.X, Velocity.Y); }
+	if (Speed > 30.f)
+	{
+		const FVector2D To = Flat / Speed, Mix = FMath::Lerp(G.Way, To, FMath::Min(1.f, Dt * 14.f));
+		G.Way = Mix.Size() > .15f ? Mix.GetSafeNormal() : To;
+	}
+	G.Turn = FMath::FInterpTo(G.Turn, FMath::Clamp(FMath::FindDeltaAngleDegrees(G.LastYaw, Yaw) / Dt, -420.f, 420.f), Dt, 9.f);
+	G.LastYaw = Yaw;
+	G.Pivot = FMath::FInterpTo(G.Pivot, Speed < 50.f && FMath::Abs(G.Turn) > 35.f && !bAir ? 1.f : 0.f, Dt, 8.f);
+
+	// Steps. How far a foot goes back follows from the speed, so that it never slides.
+	const float Fast = FMath::Clamp((Speed - Pace.Walk) / (Pace.Run - Pace.Walk), 0.f, 1.f), Slow = FMath::Clamp(Speed / Pace.Walk, 0.f, 1.f);
+	const float Hz = Slow < 1.f ? Pace.HzWalk * FMath::Lerp(.5f, 1.f, Slow) : FMath::Lerp(Pace.HzWalk, Pace.HzRun, Fast) * FMath::Max(1.f, Speed / Pace.Run);
+	G.Duty = Slow < 1.f ? FMath::Lerp(.68f, Pace.DutyWalk, Slow) : FMath::Lerp(Pace.DutyWalk, Pace.DutyRun, Fast);
+	const float Reach = Speed * G.Duty / Hz;
+	G.Reach = FMath::FInterpTo(FMath::Max(0.f, G.Reach), Reach, Dt, Reach > G.Reach ? 22.f : 9.f);
+	if (!bAir && (Speed > 8.f || G.Reach > 5.f || G.Pivot > .1f)) G.Stride += Hz * 2.f * PI * Dt;
+
+	// Weight.
+	const FVector2D World(Velocity.X, Velocity.Y);
+	const FVector Push = FRotator(0, Yaw, 0).UnrotateVector(FVector((World - G.LastSpeed) / Dt, 0));
+	G.LastSpeed = World;
+	const FVector Capped = Push.GetClampedToMaxSize(4000.f);
+	G.LastPush = FMath::Lerp(G.LastPush, FVector2D(Capped.X, Capped.Y), FMath::Min(1.f, Dt * 9.f));
+	G.Nod = FMath::FInterpTo(G.Nod, bAir ? 0.f : FMath::Clamp(float(G.LastPush.X) / 260.f, -9.f, 9.f), Dt, 8.f);
+	G.Lean = FMath::FInterpTo(G.Lean, bAir ? 0.f : FMath::Clamp(float(V.X) * FMath::DegreesToRadians(G.Turn) / 980.f * 24.f, -17.f, 17.f), Dt, 8.f);
+	if (bAir && !G.bWasAir && Velocity.Z > 100.f) G.SinkSpeed -= 110.f;                                    // stretches as it takes off
+	if (!bAir && G.bWasAir) G.SinkSpeed += FMath::Clamp(-G.LastRise * .55f, 0.f, 560.f);      // and lands on bent legs
+	G.bWasAir = bAir;
+	if (bAir) G.LastRise = Velocity.Z;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		G.SinkSpeed += (-170.f * G.Sink - 16.f * G.SinkSpeed) * Dt * .5f;
+		G.Sink = FMath::Clamp(G.Sink + G.SinkSpeed * Dt * .5f, -8.f, 34.f);
+	}
+}
+
+/** What to use when nobody called Move: pictures, the puppet show. */
+static float ReachOf(const FGait& G) { return G.Reach >= 0.f ? G.Reach : FMath::Lerp(74.f * G.Walk, 100.f, G.Run); }
+static float DutyOf(const FGait& G) { return G.Reach >= 0.f ? G.Duty : FMath::Lerp(.5f, .3f, G.Run); }
+
+FVector WildRig::Foot(const FGait& G, float Late, float Lift, float* StandingFor)
+{
+	const float P = FMath::Frac(FMath::Frac(G.Stride / (2.f * PI) - Late) + 1.f), Duty = DutyOf(G), Reach = ReachOf(G);
+	if (StandingFor) *StandingFor = P < Duty ? P / Duty : 1.f + (P - Duty) / (1.f - Duty);
+	float S, Up = 0.f;
+	if (P < Duty) S = .5f - P / Duty;
+	else
+	{
+		// It leaves the ground backwards and touches it backwards too, or it would skid.
+		const float T = (P - Duty) / (1.f - Duty), Pull = -FMath::Min(1.6f, (1.f - Duty) / Duty), T2 = T * T, T3 = T2 * T;
+		S = -.5f * (2 * T3 - 3 * T2 + 1) + .5f * (-2 * T3 + 3 * T2) + Pull * ((T3 - 2 * T2 + T) + (T3 - T2));
+		Up = FMath::Sin(PI * FMath::Pow(T, .85f)) * Lift * FMath::Clamp(FMath::Max(Reach / 45.f, G.Pivot * .5f), 0.f, 1.f);
+	}
+	return FVector(G.Way.X * S * Reach, G.Way.Y * S * Reach, Up);
+}
+
+void WildRig::Leg(const FVector& Want, const FVector& Upper, const FVector& Lower, float Bend, FQuat& OutUpper, FQuat& OutLower)
+{
+	const FQuat Aside(FVector::XAxisVector, FMath::Clamp(FMath::Atan2(Want.Y, FMath::Max(-Want.Z, 14.)), -.8, .8));
+	const FVector P = Aside.UnrotateVector(Want);
+	const float A = Upper.Size(), B = Lower.Size(), Far = FMath::Clamp(FVector2D(P.X, P.Z).Size(), FMath::Abs(A - B) + 4.f, A + B - .25f);
+	const float To = FMath::Atan2(P.Z, P.X);
+	const float AtHip = FMath::Acos(FMath::Clamp((A * A + Far * Far - B * B) / (2 * A * Far), -1.f, 1.f)), AtFoot = FMath::Acos(FMath::Clamp((B * B + Far * Far - A * A) / (2 * B * Far), -1.f, 1.f));
+	const float First = FMath::RadiansToDegrees(To + Bend * AtHip - FMath::Atan2(Upper.Z, Upper.X)), Second = FMath::RadiansToDegrees(To - Bend * AtFoot - FMath::Atan2(Lower.Z, Lower.X));
+	OutUpper = Aside * FRotator(First, 0, 0).Quaternion();
+	OutLower = FRotator(Second - First, 0, 0).Quaternion();
+}
+
+static FQuat Tip(float Pitch) { return FRotator(Pitch, 0, 0).Quaternion(); }
+
+/** How much lower a body must be so that legs this long can reach that far. */
+static float Crouch(const FGait& G, float Length) { const float Half = FMath::Min(ReachOf(G) * .5f, Length * .75f); return (Length - FMath::Sqrt(Length * Length - Half * Half)) * .85f + 2.f; }
+
+/** Deer, goats and dragons: four long legs. */
 static void PoseHoofed(const FGait& G, TArray<FTransform>& Out, float Sink, float Fall)
 {
 	auto Turn = [&](int32 Bone, float Pitch, float Yaw = 0.f) { Out[Bone].SetRotation(FRotator(Pitch, Yaw, 0).Quaternion()); };
-	const float Bob = FMath::Sin(G.Stride * (G.Run > .5f ? 1.f : 2.f)) * FMath::Lerp(1.5f * G.Walk, 11.f, G.Run);
-	Out[0].AddToTranslation(FVector(0, 0, Bob - G.Low * Sink - G.Sleep * Fall));
-	const float Rock = FMath::Sin(G.Stride + .9f) * 9.f * G.Run + G.Air * FMath::Clamp(G.Rise / 25.f, -20.f, 20.f);
-	Turn(0, Rock);
+	const FVector Middle = Out[0].GetTranslation();
+	const float Length = Middle.Z + Out[4].GetTranslation().Z, Awake = 1.f - G.Sleep;
+	const float Slow = 1.f - FMath::Clamp((ReachOf(G) - 62.f) / 22.f, 0.f, 1.f), Ground = 1.f - G.Air;
+	// A walk goes one leg at a time, a trot two and two, a gallop back pair and front pair.
+	const float Late[4] = {0.f, FMath::Lerp(.5f, .13f, G.Run), FMath::Lerp(FMath::Lerp(.5f, .75f, Slow), .52f, G.Run), FMath::Lerp(FMath::Lerp(0.f, .25f, Slow), .64f, G.Run)};
+	const float Trot = FMath::Cos(2.f * (G.Stride - PI * .5f)) * -3.2f * G.Walk, Gallop = FMath::Cos(G.Stride - 2.75f) * 10.f;
+	const float Breathe = FMath::Sin(G.Time * 1.9f) * .9f * (1.f - G.Walk);
+	Out[0].AddToTranslation(FVector(0, 0, (FMath::Lerp(Trot, Gallop, G.Run) - Crouch(G, Length) + Breathe) * Ground * Awake - G.Sink * Awake - G.Low * Sink - G.Sleep * Fall));
+	const float Rock = (FMath::Cos(G.Stride - .95f) * -8.5f * G.Run + G.Nod * (1.f - G.Low)) * Ground + G.Air * FMath::Clamp(G.Rise / 24.f, -20.f, 22.f);
+	Out[0].SetRotation(FRotator(Rock, 0, (G.Lean + FMath::Sin(G.Stride) * 2.f * G.Walk * (1.f - G.Run) + FMath::Sin(G.Time * .6f) * 1.2f * (1.f - G.Walk)) * Awake).Quaternion());
+	const float Up = FMath::Clamp(G.Rise / 450.f, -1.f, 1.f) * .5f + .5f;
 	for (int32 i = 0; i < 4; ++i)
 	{
 		const bool bFront = i < 2;
-		const float WalkPhase = G.Stride + (bFront ? 0.f : PI * .5f) + (i % 2 ? PI : 0.f);         // four separate steps
-		const float RunPhase = G.Stride + (bFront ? 0.f : PI * .9f) + (i % 2 ? .45f : 0.f);        // front pair, then back pair
-		const float S = FMath::Lerp(FMath::Sin(WalkPhase) * 24.f * G.Walk, FMath::Sin(RunPhase) * 50.f, G.Run);
-		const float Lift = FMath::Lerp(FMath::Max(0.f, FMath::Cos(WalkPhase)) * 34.f * G.Walk, FMath::Max(0.f, FMath::Cos(RunPhase)) * 70.f, G.Run);
-		float Upper = S, Lower = bFront ? -Lift : Lift * -.6f;
-		Upper = FMath::Lerp(Upper, bFront ? 58.f : -52.f, G.Air);
-		Lower = FMath::Lerp(Lower, bFront ? -75.f : -12.f, G.Air);
-		Turn(4 + i, Upper + G.Low * (bFront ? 55.f : 62.f));
-		Turn(8 + i, Lower - G.Low * (bFront ? 118.f : 122.f));
+		const FVector Hip = Out[4 + i].GetTranslation(), Upper = Out[8 + i].GetTranslation(), Lower(0, 0, -(Length + Upper.Z));
+		const FVector Home(Middle.X + Hip.X, Hip.Y * 1.05f, G.Slope[i]);
+		FQuat A, B;
+		WildRig::Leg(Out[0].InverseTransformPosition(Home + WildRig::Foot(G, Late[i], FMath::Lerp(17.f, 34.f, G.Run))) - Hip, Upper, Lower, bFront ? 1.f : -1.f, A, B);
+		// In the air they tuck on the way up and reach for the ground on the way down.
+		const FQuat AirA = Tip(bFront ? FMath::Lerp(26.f, 62.f, Up) : FMath::Lerp(8.f, -56.f, Up)), AirB = Tip(bFront ? FMath::Lerp(-14.f, -92.f, Up) : FMath::Lerp(20.f, 10.f, Up));
+		A = FQuat::Slerp(FQuat::Slerp(A, AirA, G.Air), Tip(bFront ? 24.f : -14.f), G.Sleep);
+		B = FQuat::Slerp(FQuat::Slerp(B, AirB, G.Air), Tip(bFront ? -40.f : 34.f), G.Sleep);
+		Out[4 + i].SetRotation(A);
+		Out[8 + i].SetRotation(B);
 	}
-	const float Look = FMath::Sin(G.Time * .7f) * 14.f * (1.f - G.Walk), Butt = FMath::Max(G.Shove, G.Trick);
+	const float Look = FMath::Sin(G.Time * .7f) * 14.f * (1.f - G.Walk) + FMath::Clamp(G.Turn * .13f, -26.f, 26.f), Butt = FMath::Max(G.Shove, G.Trick);
 	Turn(1, -Rock * .7f - G.Run * 24.f - G.Low * 48.f - G.Sleep * 50.f - Butt * 75.f, Look);
 	Turn(2, G.Run * 18.f + G.Low * 44.f + FMath::Sin(G.Time * 1.3f) * 3.f, Look);
-	Turn(3, G.Run * -55.f + FMath::Sin(G.Time * 9.f) * 6.f * (1.f - G.Run));
+	Turn(3, G.Run * -55.f + FMath::Sin(G.Time * 9.f) * 6.f * (1.f - G.Run) - G.Nod * 1.5f + G.SinkSpeed * .06f, FMath::Clamp(G.Turn * -.12f, -30.f, 30.f));
 	if (G.Upright > .001f)
 	{
 		// Standing like a person: the back legs carry everything, the front ones wave about for balance.
@@ -148,15 +239,15 @@ static void PoseDragon(const FGait& G, TArray<FTransform>& Out)
 {
 	FGait Legs = G;
 	Legs.Shove = Legs.Trick = 0.f;
-	PoseHoofed(Legs, Out, 40.f, 74.f);
+	PoseHoofed(Legs, Out, 38.f, 74.f);
 	auto Add = [&](int32 Bone, float Pitch, float Yaw = 0.f, float Roll = 0.f) { Out[Bone].SetRotation(Out[Bone].GetRotation() * FRotator(Pitch, Yaw, Roll).Quaternion()); };
 	Out[0].SetRotation(FRotator(0, -360.f * G.Shove, 0).Quaternion() * Out[0].GetRotation());   // whips its tail all the way round
 	// Breathing: the head goes back, then forward.
 	const float Breath = FMath::Sin(FMath::Clamp(1.f - G.Trick, 0.f, 1.f) * PI) * (G.Trick > 0.f);
 	Add(1, -26.f * Breath); Add(2, 14.f * Breath);
 	const float Lazy = FMath::Sin(G.Time * 2.2f), Awake = 1.f - G.Sleep;
-	Out[3].SetRotation(FRotator(-8.f * G.Run + 6.f * Lazy * Awake + G.Low * -10.f, FMath::Sin(G.Time * 1.6f + G.Stride * .5f) * 18.f * Awake, 0).Quaternion());
-	Out[12].SetRotation(FRotator(-12.f - 6.f * Lazy, FMath::Sin(G.Time * 1.6f + G.Stride * .5f - .9f) * 26.f * Awake + G.Low * 40.f, 0).Quaternion());
+	Out[3].SetRotation(FRotator(-8.f * G.Run + 6.f * Lazy * Awake + G.Low * -10.f, (FMath::Sin(G.Time * 1.6f + G.Stride * .5f) * 18.f - FMath::Clamp(G.Turn * .13f, -28.f, 28.f)) * Awake, 0).Quaternion());
+	Out[12].SetRotation(FRotator(-12.f - 6.f * Lazy, (FMath::Sin(G.Time * 1.6f + G.Stride * .5f - .9f) * 26.f - FMath::Clamp(G.Turn * .16f, -34.f, 34.f)) * Awake + G.Low * 40.f, 0).Quaternion());
 	// Wings: folded against the body, wide open in the air.
 	const float Open = FMath::Clamp(FMath::Max3(G.Air, G.Dance, .75f * Breath), 0.f, 1.f), Fast = G.Dance > .1f ? 24.f : G.Rise > 40.f ? 19.f : 6.f;
 	const float Beat = FMath::Sin(G.Time * Fast) * (G.Dance > .1f || G.Rise > 40.f ? 38.f : 8.f) + 10.f;
@@ -172,30 +263,35 @@ static void PoseRoo(const FGait& G, TArray<FTransform>& Out)
 {
 	auto Turn = [&](int32 Bone, float Pitch, float Yaw = 0.f, float Roll = 0.f) { Out[Bone].SetRotation(FRotator(Pitch, Yaw, Roll).Quaternion()); };
 	// Both feet together: push off, fly, land.
-	const float Hop = G.Walk * (1.f - G.Air), Up = FMath::Max(0.f, FMath::Sin(G.Stride)), Push = FMath::Cos(G.Stride);
+	float At;
+	const FVector Swing = WildRig::Foot(G, 0.f, FMath::Lerp(16.f, 30.f, G.Run), &At);
+	const float Hop = FMath::Clamp(FMath::Max(ReachOf(G) / 60.f, G.Pivot * .4f), 0.f, 1.f) * (1.f - G.Air), Fly = FMath::Max(0.f, At - 1.f), Stand = FMath::Min(At, 1.f);
+	const float Up = At > 1.f ? 4.f * Fly * (1.f - Fly) : 0.f, Press = At <= 1.f ? FMath::Sin(Stand * PI) : 0.f, Push = At > 1.f ? 1.f - 2.f * Fly : 2.f * Stand - 1.f;
 	const float Kick = FMath::Clamp(G.Trick * 1.6f, 0.f, 1.f), Upright = 1.f - Kick;
-	Out[0].AddToTranslation(FVector(0, 0, Up * Hop * FMath::Lerp(16.f, 46.f, G.Run) - (1.f - Up) * Hop * 5.f - G.Low * 15.f - G.Sleep * 58.f));
-	const float Lean = (-(Hop * 12.f + G.Run * 20.f) - Push * Hop * 6.f - G.Low * 62.f + G.Air * FMath::Clamp(G.Rise / 40.f, -14.f, 10.f)) * Upright + Kick * 48.f;
-	Turn(0, Lean);
-	const float Look = FMath::Sin(G.Time * .8f) * 22.f * (1.f - G.Walk) * (1.f - G.Low), Munch = FMath::Sin(G.Time * 7.f) * 3.f * G.Low;
+	const float High = Up * Hop * FMath::Lerp(20.f, 50.f, G.Run);
+	Out[0].AddToTranslation(FVector(0, 0, High - Press * Hop * 11.f - Hop * 4.f - G.Sink - G.Low * 15.f - G.Sleep * 58.f + FMath::Sin(G.Time * 1.9f) * (1.f - G.Walk)));
+	const float Lean = (-(Hop * 12.f + G.Run * 20.f) - Push * Hop * 7.f + G.Nod - G.Low * 62.f + G.Air * FMath::Clamp(G.Rise / 40.f, -14.f, 10.f)) * Upright + Kick * 48.f;
+	Turn(0, Lean, 0.f, G.Lean * 1.2f);
+	const float Look = FMath::Sin(G.Time * .8f) * 22.f * (1.f - G.Walk) * (1.f - G.Low) + FMath::Clamp(G.Turn * .1f, -24.f, 24.f), Munch = FMath::Sin(G.Time * 7.f) * 3.f * G.Low;
 	Turn(1, -Lean * .75f - G.Low * 34.f + Munch - Kick * 10.f, Look);
-	Turn(2, -Lean * .55f + Push * Hop * 13.f - G.Low * 8.f + G.Air * -14.f, FMath::Sin(G.Time * 1.1f) * 5.f);
-	Turn(3, -Lean * .2f + Push * Hop * 10.f - G.Air * 10.f, FMath::Sin(G.Time * 1.1f - .7f) * 8.f);
-	const float Leg = -Push * Hop * FMath::Lerp(26.f, 46.f, G.Run), Reach = FMath::Max(0.f, Push) * Hop;
-	// How the legs stand, measured from the ground up, so that the feet are flat on it and the heels rise last.
-	const float Thigh = Leg + G.Low * 16.f, Shin = Thigh + Reach * 34.f - G.Low * 30.f, Foot = -Reach * 42.f;
-	auto At = [](FVector V, float Pitch) { return FRotator(Pitch, 0, 0).RotateVector(V).Z; };
-	const float Heel = At(FVector(-2, 0, -4), Lean) + At(FVector(30, 0, -24), Thigh) + At(FVector(-36, 0, -36), Shin);
-	const float Lowest = Out[0].GetTranslation().Z + Heel + FMath::Min3(-5.5, At(FVector(12, 0, -14), Foot), At(FVector(46, 0, -15), Foot));
-	const float Hopping = Up * Hop * FMath::Lerp(16.f, 46.f, G.Run);
-	Out[0].AddToTranslation(FVector(0, 0, (Hopping - Lowest) * (1.f - G.Air) * Upright * (1.f - G.Sleep)));
+	Turn(2, -Lean * .55f + Push * Hop * 13.f - G.Low * 8.f + G.Air * -14.f + G.SinkSpeed * .05f, FMath::Sin(G.Time * 1.1f) * 5.f - FMath::Clamp(G.Turn * .12f, -30.f, 30.f));
+	Turn(3, -Lean * .2f + Push * Hop * 10.f - G.Air * 10.f, FMath::Sin(G.Time * 1.1f - .7f) * 8.f - FMath::Clamp(G.Turn * .12f, -30.f, 30.f));
+	// The heel comes up first, the toes leave last, and it lands on the whole foot.
+	const float Heel = Hop * (At <= 1.f ? 46.f * FMath::SmoothStep(.45f, 1.f, Stand) : FMath::Lerp(62.f, -8.f, FMath::SmoothStep(0.f, 1.f, Fly)));
+	const FVector Upper(30, 0, -24), Lower(-36, 0, -36), Sole(46, 0, -15);
 	for (int32 i = 0; i < 2; ++i)
 	{
 		const float Side = i ? 1.f : -1.f, Boxing = i ? FMath::Clamp(G.Shove * 2.f - 1.f, 0.f, 1.f) : FMath::Clamp(1.f - FMath::Abs(G.Shove * 2.f - .9f), 0.f, 1.f) * (G.Shove > .02f);
-		Turn(4 + i, 18.f - Lean * .5f + FMath::Sin(G.Stride) * Hop * 14.f + G.Low * 20.f + Boxing * 85.f + Kick * 20.f, -Side * 8.f, Side * -6.f);
-		Turn(6 + i, FMath::Lerp(FMath::Lerp(Thigh - Lean, -26.f - Lean, G.Air), -4.f, Kick));
-		Turn(8 + i, FMath::Lerp(FMath::Lerp(Shin - Thigh, 30.f, G.Air), 101.f, Kick));
-		Turn(10 + i, FMath::Lerp(FMath::Lerp(Foot - Shin, -44.f, G.Air), -65.f, Kick));
+		Turn(4 + i, 18.f - Lean * .5f + FMath::Sin(G.Stride) * Hop * 14.f - G.SinkSpeed * .05f + G.Low * 20.f + Boxing * 85.f + Kick * 20.f, -Side * 8.f, Side * -6.f);
+		const FVector Hip = Out[6 + i].GetTranslation(), Toes = FVector(38.f, Side * 20.f, G.Slope[i]) + Swing + FVector(0, 0, High * .8f);
+		const FVector Ankle = Toes - FRotator(-Heel, 0, 0).RotateVector(Sole);
+		FQuat A, B;
+		WildRig::Leg(Out[0].InverseTransformPosition(Ankle) - Hip, Upper, Lower, 1.f, A, B);
+		const FQuat C = (Out[0].GetRotation() * A * B).Inverse() * FRotator(-Heel, 0, 0).Quaternion();
+		const float Rising = FMath::Clamp(G.Rise / 500.f, -1.f, 1.f) * .5f + .5f, Rest = FMath::Max(G.Air, G.Sleep);
+		Out[6 + i].SetRotation(FQuat::Slerp(FQuat::Slerp(A, Tip(FMath::Lerp(14.f, -36.f, Rising) - Lean), Rest), Tip(-4.f), Kick));
+		Out[8 + i].SetRotation(FQuat::Slerp(FQuat::Slerp(B, Tip(FMath::Lerp(4.f, 34.f, Rising)), Rest), Tip(101.f), Kick));
+		Out[10 + i].SetRotation(FQuat::Slerp(FQuat::Slerp(C, Tip(FMath::Lerp(-6.f, -58.f, Rising)), Rest), Tip(-65.f), Kick));
 	}
 }
 
@@ -204,18 +300,20 @@ static void PoseOtter(const FGait& G, TArray<FTransform>& Out)
 	auto Turn = [&](int32 Bone, float Pitch, float Yaw = 0.f, float Roll = 0.f) { Out[Bone].SetRotation(FRotator(Pitch, Yaw, Roll).Quaternion()); };
 	const float Land = 1.f - G.Swim, Wave = FMath::Sin(G.Stride), Flow = FMath::Sin(G.Time * FMath::Lerp(3.f, 11.f, G.Walk));
 	const float Bound = FMath::Lerp(6.f * G.Walk, 24.f, G.Run) * Land;
-	Out[0].AddToTranslation(FVector(0, 0, (Wave * Bound * .35f + G.Run * 5.f) * Land - G.Low * 14.f * Land - G.Sleep * 12.f));
+	Out[0].AddToTranslation(FVector(0, 0, (Wave * Bound * .35f + G.Run * 5.f) * Land - G.Low * 14.f * Land - (G.Sink * .5f + 6.f * G.Walk * (1.f - G.Run)) * Land - G.Sleep * 12.f));
 	const float Slap = FMath::Sin(G.Trick * PI) * 1.f, Sweep = G.Trick > 0.f ? FMath::Sin((1.f - G.Trick) * 2.f * PI) * 95.f : 0.f;
-	Turn(0, Wave * Bound + G.Air * FMath::Clamp(G.Rise / 22.f, -25.f, 25.f) + Slap * 26.f - G.Low * G.Swim * 14.f, Flow * 5.f * G.Swim + Sweep * .35f);
-	Turn(1, -Wave * Bound * 1.7f - Slap * 26.f, -Flow * 9.f * G.Swim - Sweep * .35f);
+	Turn(0, Wave * Bound + G.Air * FMath::Clamp(G.Rise / 22.f, -25.f, 25.f) + Slap * 26.f - G.Low * G.Swim * 14.f, Flow * 5.f * G.Swim + Sweep * .35f + FMath::Clamp(G.Turn * .06f, -14.f, 14.f), G.Lean * FMath::Lerp(1.f, 1.8f, G.Swim));
+	Turn(1, -Wave * Bound * 1.7f - Slap * 26.f, -Flow * 9.f * G.Swim - Sweep * .35f - FMath::Clamp(G.Turn * .13f, -30.f, 30.f));
 	const float Idle = (1.f - G.Walk) * Land;
-	Turn(2, -Wave * Bound * .6f + 8.f * Idle + FMath::Sin(G.Time * 1.4f) * 4.f + G.Swim * (1.f - G.Low) * 14.f, FMath::Sin(G.Time * .9f) * 20.f * Idle + Sweep * .7f);
+	Turn(2, -Wave * Bound * .6f + 8.f * Idle + FMath::Sin(G.Time * 1.4f) * 4.f + G.Swim * (1.f - G.Low) * 14.f, FMath::Sin(G.Time * .9f) * 20.f * Idle + Sweep * .7f + FMath::Clamp(G.Turn * .12f, -26.f, 26.f));
 	Turn(3, Wave * Bound * .8f + FMath::Sin(G.Time * 5.f) * 5.f * Idle, -Flow * 20.f * G.Swim + FMath::Sin(G.Time * 2.f) * 10.f * Land);
 	for (int32 i = 0; i < 4; ++i)
 	{
 		const bool bFront = i < 2;
-		const float Phase = FMath::Lerp(G.Stride * 1.f + (bFront ? 0.f : PI) + (i % 2 ? PI : 0.f), G.Stride + (bFront ? 0.f : 2.4f) + (i % 2 ? .4f : 0.f), G.Run);
-		const float Step = FMath::Sin(Phase) * FMath::Lerp(30.f * G.Walk, 56.f, G.Run);
+		const float Late = FMath::Lerp((bFront ? 0.f : .5f) + (i % 2 ? .5f : 0.f), (bFront ? 0.f : .45f) + (i % 2 ? .08f : 0.f), G.Run);
+		const FVector Swing = WildRig::Foot(G, Late, 9.f);
+		const float Step = FMath::Clamp(FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(float(Swing.X) / 27.f, -.95f, .95f))), -58.f, 58.f);
+		Out[4 + i].AddToTranslation(FVector(0, 0, Swing.Z * Land));
 		const float Paddle = bFront ? -62.f + Flow * 12.f : -78.f + FMath::Sin(G.Time * 13.f + i * PI) * 24.f * G.Walk;
 		Turn(4 + i, FMath::Lerp(FMath::Lerp(Step, bFront ? 60.f : -60.f, G.Air), Paddle, G.Swim), 0.f, (i % 2 ? -1.f : 1.f) * G.Low * Land * 50.f);
 	}
@@ -226,35 +324,45 @@ static void PoseOtter(const FGait& G, TArray<FTransform>& Out)
 static void PoseMonkey(const FGait& G, TArray<FTransform>& Out)
 {
 	auto Turn = [&](int32 Bone, float Pitch, float Yaw = 0.f, float Roll = 0.f) { Out[Bone].SetRotation(FRotator(Pitch, Yaw, Roll).Quaternion()); };
-	const float Perch = G.Tree * (1.f - G.Swing), Four = FMath::Clamp(G.Walk * .5f + G.Run, 0.f, 1.f) * (1.f - G.Tree) * (1.f - G.Air);
+	const float Perch = G.Tree * (1.f - G.Swing), Four = FMath::Clamp(FMath::Max(G.Run * 1.6f, (ReachOf(G) - 52.f) / 14.f), 0.f, 1.f) * (1.f - G.Tree) * (1.f - G.Air) * (1.f - G.Low);
 	const float Wave = FMath::Sin(G.Stride);
-	Out[0].AddToTranslation(FVector(0, 0, -Four * 6.f + Wave * G.Run * 8.f - G.Low * 22.f - G.Sleep * 36.f - Perch * 12.f));
-	const float Lean = -8.f * G.Walk - Four * 52.f - Wave * G.Run * 10.f - G.Low * 48.f + G.Swing * 14.f + G.Trick * 14.f;
-	Turn(0, Lean);
-	const float Look = FMath::Sin(G.Time * 1.2f) * 26.f * (1.f - G.Walk) * (1.f - G.Swing);
+	Out[0].AddToTranslation(FVector(0, 0, -Four * 12.f + Wave * G.Run * 6.f - (Crouch(G, 50.f) * (1.f - Four) + G.Sink) * (1.f - G.Tree) * (1.f - G.Air) * (1.f - G.Sleep) - G.Low * 22.f - G.Sleep * 36.f - Perch * 12.f));
+	const float Lean = -8.f * G.Walk - Four * 62.f - Wave * G.Run * 8.f + G.Nod - G.Low * 48.f + G.Swing * 14.f + G.Trick * 14.f;
+	Turn(0, Lean, 0.f, (G.Lean * 1.2f + FMath::Sin(G.Stride) * 5.f * G.Walk * (1.f - Four)) * (1.f - G.Tree));
+	const float Look = FMath::Sin(G.Time * 1.2f) * 26.f * (1.f - G.Walk) * (1.f - G.Swing) + FMath::Clamp(G.Turn * .1f, -24.f, 24.f);
 	Turn(1, -Lean * .85f + FMath::Sin(G.Time * 2.1f) * 4.f, Look, FMath::Sin(G.Time * .9f) * 7.f);
-	Turn(2, -Lean * .5f - 24.f + FMath::Sin(G.Time * 2.3f) * 9.f, FMath::Sin(G.Time * 1.7f) * 14.f);
-	Turn(3, -34.f + FMath::Sin(G.Time * 2.3f - .8f) * 14.f, FMath::Sin(G.Time * 1.7f - .8f) * 18.f);
+	Turn(2, -Lean * .5f - 24.f + FMath::Sin(G.Time * 2.3f) * 9.f, FMath::Sin(G.Time * 1.7f) * 14.f - FMath::Clamp(G.Turn * .14f, -36.f, 36.f));
+	Turn(3, -34.f + FMath::Sin(G.Time * 2.3f - .8f) * 14.f, FMath::Sin(G.Time * 1.7f - .8f) * 18.f - FMath::Clamp(G.Turn * .14f, -36.f, 36.f));
 	for (int32 i = 0; i < 2; ++i)
 	{
-		const float Side = i ? 1.f : -1.f, Phase = G.Stride + i * PI * (1.f - G.Run * .8f);
+		const float Side = i ? 1.f : -1.f, Phase = G.Stride + i * PI;
 		const float Step = FMath::Sin(Phase) * FMath::Lerp(28.f * G.Walk, 52.f, G.Run);
 		const float Throw = i ? G.Trick : 0.f, Slap = i ? 0.f : G.Shove;
-		float Arm = FMath::Lerp(8.f + Step * .8f, -Lean + Step, Four), Hand = 14.f + FMath::Max(0.f, FMath::Cos(Phase)) * 34.f * G.Walk;
+		float Arm = 8.f + Step * .8f, Hand = 14.f + FMath::Max(0.f, FMath::Cos(Phase)) * 34.f * G.Walk;
+		const float Busy = FMath::Max3(Throw, Slap, G.Low);
 		Arm = FMath::Lerp(Arm, 120.f, G.Air); Hand = FMath::Lerp(Hand, 30.f, G.Air);
 		if (Perch > 0.f) { Arm = FMath::Lerp(Arm, i ? 48.f : 165.f, Perch); Hand = FMath::Lerp(Hand, i ? 60.f : 18.f, Perch); }   // one hand on the branch above
 		Arm = FMath::Lerp(Arm, 172.f - Lean - i * 26.f, G.Swing); Hand = FMath::Lerp(Hand, 6.f, G.Swing);
 		Arm = FMath::Lerp(Arm, 200.f - (1.f - Throw) * 170.f, FMath::Clamp(Throw * 4.f, 0.f, 1.f));
 		Arm = FMath::Lerp(Arm, 95.f, Slap);
-		Turn(4 + i, Arm + G.Low * 55.f, 0.f, Side * -(6.f + Slap * 20.f));
-		Turn(6 + i, Hand);
-		const float Back = FMath::Sin(Phase + PI * FMath::Lerp(1.f, .85f, G.Run)) * FMath::Lerp(30.f * G.Walk, 54.f, G.Run);
-		float Thigh = -Lean * Four + Back + Four * 14.f, Shin = -Four * 22.f - FMath::Max(0.f, FMath::Cos(Phase + PI)) * 40.f * G.Walk;
-		Thigh = FMath::Lerp(Thigh, 40.f, G.Air); Shin = FMath::Lerp(Shin, -70.f, G.Air);
-		Thigh = FMath::Lerp(Thigh, 92.f, Perch); Shin = FMath::Lerp(Shin, -100.f, Perch);
-		Thigh = FMath::Lerp(Thigh, 38.f + i * 24.f, G.Swing); Shin = FMath::Lerp(Shin, -58.f, G.Swing);
-		Turn(8 + i, Thigh + G.Low * 118.f, 0.f, Side * -8.f);
-		Turn(10 + i, Shin - G.Low * 125.f);
+		FQuat A = FRotator(Arm + G.Low * 55.f, 0.f, Side * -(6.f + Slap * 20.f)).Quaternion(), B = Tip(Hand);
+		if (Four > .01f)   // hands on the ground
+		{
+			const FVector Shoulder = Out[4 + i].GetTranslation(), Home(Out[0].TransformPosition(Shoulder).X + 6.f, Side * 17.f, G.Slope[i]);
+			FQuat C, D;
+			WildRig::Leg(Out[0].InverseTransformPosition(Home + WildRig::Foot(G, i * FMath::Lerp(.5f, .12f, G.Run), 16.f)) - Shoulder, FVector(0, 0, -28), FVector(0, 0, -30), -1.f, C, D);
+			A = FQuat::Slerp(A, C, Four * (1.f - Busy)); B = FQuat::Slerp(B, D, Four * (1.f - Busy));
+		}
+		Out[4 + i].SetRotation(A); Out[6 + i].SetRotation(B);
+		const FVector Hip = Out[8 + i].GetTranslation(), Home(0.f, Side * 13.f, G.Slope[2 + i]);
+		WildRig::Leg(Out[0].InverseTransformPosition(Home + WildRig::Foot(G, FMath::Lerp(i ? 0.f : .5f, .55f + i * .12f, G.Run), 14.f)) - Hip, FVector(0, 0, -24), FVector(0, 0, -27), 1.f, A, B);
+		auto Mix = [&](float Thigh, float Shin, float How) { A = FQuat::Slerp(A, Tip(Thigh), How); B = FQuat::Slerp(B, Tip(Shin), How); };
+		const float Rising = FMath::Clamp(G.Rise / 450.f, -1.f, 1.f) * .5f + .5f;
+		Mix(FMath::Lerp(30.f, 64.f, Rising), FMath::Lerp(-28.f, -96.f, Rising), G.Air);
+		Mix(92.f, -100.f, Perch);
+		Mix(38.f + i * 24.f, -58.f, G.Swing);
+		Mix(20.f, -40.f, G.Sleep);
+		Out[8 + i].SetRotation(A); Out[10 + i].SetRotation(B);
 	}
 }
 

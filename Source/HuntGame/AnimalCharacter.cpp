@@ -60,6 +60,14 @@ AAnimalCharacter::AAnimalCharacter(const FObjectInitializer& Init, EWild InKind)
 	HeldGun = AddPart("Rifle", GetMesh(), FVector::ZeroVector);
 	HeldGun->SetVisibility(false);
 	for (const FBone& B : WildRig::Bones(Kind)) Limbs.Add(AddPart(B.Mesh, B.Parent < 0 ? Rig.Get() : static_cast<USceneComponent*>(Limbs[B.Parent].Get()), B.At));
+	if (Kind == EWild::Ruins)
+		for (int32 i = 0; i < 3; ++i)   // for when it gets too hot
+		{
+			UStaticMeshComponent* Flame = AddPart("Flame", Limbs[0], FVector(-46 - i * 7, (i - 1) * 15, 8 + (i == 1) * 8));
+			Flame->SetCastShadow(false);
+			Flame->SetVisibility(false);
+			Flames.Add(Flame);
+		}
 	if (Kind == EWild::Forest)
 	{
 		Vest = AddPart("DeerVest", Limbs[0], FVector::ZeroVector);
@@ -116,6 +124,9 @@ void AAnimalCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AAnimalCharacter, Gun);
 	DOREPLIFETIME(AAnimalCharacter, TrickReady);
 	DOREPLIFETIME(AAnimalCharacter, TangledUntil);
+	DOREPLIFETIME(AAnimalCharacter, Heat);
+	DOREPLIFETIME(AAnimalCharacter, HotUntil);
+	DOREPLIFETIME(AAnimalCharacter, bStone);
 }
 
 float AAnimalCharacter::SpeedFor(bool bSprint, bool bSneak) const
@@ -123,6 +134,7 @@ float AAnimalCharacter::SpeedFor(bool bSprint, bool bSneak) const
 	const FSpecies& Sp = Species();
 	float Base = bSneak ? Sp.Sneak : bBush ? 260.f : IsDressed() ? 230.f : bSprint ? Sp.Sprint : Sp.Walk;
 	if (IsSwimming()) Base = bSneak ? 560.f : bSprint ? 1180.f : 720.f;
+	if (IsInLava()) Base *= .8f;
 	if (IsLimping()) Base = FMath::Min(Base, IsSwimming() ? 420.f : 235.f);
 	else if (IsBoosted() && !bBush) Base *= 1.45f;
 	return IsSlowed() ? Base * .5f : Base;
@@ -327,7 +339,26 @@ void AAnimalCharacter::MoveLifted()
 
 // ---- Water
 
-float AAnimalCharacter::WaterDepth() const { const FVector P = GetActorLocation(); return AWildWorld::Depth(P.X, P.Y); }
+float AAnimalCharacter::WaterDepth() const { const FVector P = GetActorLocation(); return AWildWorld::HasLava() && !IsInLava() ? 0.f : AWildWorld::Depth(P.X, P.Y); }
+
+bool AAnimalCharacter::IsInLava() const { return Kind == EWild::Ruins && !bStone && AWildWorld::InLava(GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight())); }
+
+void AAnimalCharacter::SetStone(bool bOn)
+{
+	if (bStone == bOn) return;
+	bStone = bOn;
+	if (bOn && bIsCrouched) UnCrouch();
+	if (bOn) GetCharacterMovement()->StopMovementImmediately();
+	PassRocks();
+	ForceNetUpdate();
+}
+
+void AAnimalCharacter::PassRocks()
+{
+	if (bStone) for (TActorIterator<AFrostRock> It(GetWorld()); It; ++It) GetCapsuleComponent()->IgnoreActorWhenMoving(*It, true);
+	else if (bPassing) GetCapsuleComponent()->ClearMoveIgnoreActors();
+	bPassing = bStone;
+}
 
 void AAnimalCharacter::LeapFrom(float Yaw) { LeaveTree(FRotator(0, Yaw, 0).Vector() * 700.f + FVector(0, 0, 330)); }
 void AAnimalCharacter::ServerLeaveTree_Implementation(float Yaw) { if (bInTree && ServerNow() - ClimbStart > ClimbSeconds) { LeapFrom(Yaw); bPouncing = true; } }
@@ -641,6 +672,25 @@ void AAnimalCharacter::ServerRules(float Dt)
 		if (!IsValid(Carrier) || Carrier->Carried != this) GM->LetGo(this, TEXT(" got away!"));
 		return;
 	}
+	if (Kind == EWild::Ruins && (State == EAnimalState::Free || State == EAnimalState::Asleep))
+	{
+		if (bStone && (!AFrostRock::At(GetWorld(), GetActorLocation(), 200.f) || (State == EAnimalState::Free && !IsTangled())))
+		{
+			// Out of the rock with a jump, or back in the lava when the rock is gone.
+			TangledUntil = 0.f;
+			if (const AFrostRock* Rock = AFrostRock::At(GetWorld(), GetActorLocation(), 200.f))
+			{
+				FVector P = GetActorLocation();
+				P.Z = Rock->GetActorLocation().Z + 24.f + Species().Half;
+				SetActorLocation(P);
+				LaunchCharacter(GetActorForwardVector() * 300.f + FVector(0, 0, 620), true, true);
+				MulticastSound("S_Boing", 3500.f);
+			}
+			SetStone(false);
+		}
+		Heat = FMath::Clamp(Heat + (IsInLava() ? Dt / HeatSeconds : -Dt / CoolSeconds), 0.f, 1.f);
+		if (Heat >= 1.f) GM->Overheat(this);
+	}
 	const bool bFalling = bPouncing && GetVelocity().Z < -200.f;
 	if (Now < HitUntil || bFalling)
 	{
@@ -695,15 +745,16 @@ void AAnimalCharacter::OnFootstep(float Speed)
 	AWildWorld* World = AWildWorld::Get(this);
 	const bool bWet = World && WaterDepth() > 12.f;
 	const bool bSnow = World && Kind == EWild::Mountain && World->Blizzard() < .4f;
-	if (bSnow && Speed > 40.f) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, false);   // snow shows even the slowest step
+	if (bSnow && Speed > 40.f) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, 0);   // snow shows even the slowest step
+	if (IsHot() && World) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, 2);   // even when it walks
 	if (Speed < 270.f && !IsHurt()) return;
-	if (bWet) { if (!IsDiving()) if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Splash", GetActorLocation(), IsLocallyControlled() ? .2f : .5f, 2200.f, FMath::FRandRange(.85f, 1.2f)); return; }
+	if (bWet) { if (!IsDiving()) if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, Kind == EWild::Ruins ? "S_Sizzle" : "S_Splash", GetActorLocation(), IsLocallyControlled() ? .2f : .5f, 2200.f, FMath::FRandRange(.85f, 1.2f)); return; }
 	const bool bRun = Speed > 620.f;
 	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Hoof", GetActorLocation(), IsLocallyControlled() ? .3f : bRun ? .9f : .4f, bRun ? 3500.f : 1200.f, FMath::FRandRange(.85f, 1.15f));
 	// Only running, or bleeding tranquilizer, leaves something to follow.
 	if (!World) return;
-	if (IsHurt()) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, true);
-	if (bRun && Kind != EWild::Mountain) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, false);
+	if (IsHurt()) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, 1);
+	if (bRun && Kind != EWild::Mountain) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, 0);
 }
 
 void AAnimalCharacter::OnJumped_Implementation()
@@ -757,7 +808,14 @@ void AAnimalCharacter::Animate(float Dt)
 		HeldGun->SetWorldRotation(GunAim() + FRotator(Gun == 1 ? GunKick * 60.f : 0.f, 0, 0));
 		HeldGun->SetWorldLocation(Limbs[0]->GetComponentLocation() + GetActorRotation().RotateVector(FVector(Sp.Radius * .8f, Sp.Radius * .8f, 4.f)));
 	}
-	NetWrap->SetVisibility(State == EAnimalState::Free && IsTangled());
+	NetWrap->SetVisibility(State == EAnimalState::Free && IsTangled() && !bStone);
+	if (bStone || bPassing) PassRocks();
+	Ease(SinkDown, bStone ? Species().Half * .62f : IsInLava() && !GetCharacterMovement()->IsFalling() ? 14.f : 0.f, 9.f);
+	for (int32 i = 0; i < Flames.Num(); ++i)
+	{
+		Flames[i]->SetVisibility(IsHot());
+		if (IsHot()) Flames[i]->SetRelativeScale3D(FVector(.4f, .4f, .5f + .16f * FMath::Sin(Gait.Time * (17.f + i * 3.f) + i * 2.f)));
+	}
 	for (int32 i = 0; i < Limbs.Num(); ++i) Limbs[i]->SetVisibility(!bBush && !bDive);
 	if (Bubbles)
 	{
@@ -782,7 +840,29 @@ void AAnimalCharacter::Animate(float Dt)
 	if (IsLifted()) { Gait.Stride += Dt * 13.f; SpeedBlend = 150.f; }   // legs going nowhere
 	Gait.Walk = FMath::Clamp(SpeedBlend / 300.f, 0.f, 1.f);
 	Gait.Run = FMath::Clamp((SpeedBlend - Sp.Walk) / ((Sp.Sprint - Sp.Walk) * .8f), 0.f, 1.f);
-	Gait.Stride += Speed * Dt / FMath::Lerp(Sp.StrideWalk, Sp.StrideRun, Gait.Run);
+	WildRig::Move(Gait, WildRig::PaceOf(Sp), IsLifted() || bInTree ? FVector::ZeroVector : GetVelocity(), GetActorRotation().Yaw, bAir && !bInTree, Dt);
+	if (IsLifted()) Gait.Reach = 60.f;
+	// Feet follow the bumps in the ground.
+	{
+		const FVector Me = GetActorLocation();
+		const float Feet = Me.Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), Under = AWildWorld::Height(Me.X, Me.Y);
+		const bool bOnGround = !bAir && !bInTree && !bSwim && !IsLifted() && FMath::Abs(Feet - Under) < 14.f;
+		const int32 First = Kind == EWild::Savanna ? 6 : 4;
+		for (int32 i = 0; i < 4 && Kind != EWild::Swamp; ++i)
+		{
+			float To = 0.f;
+			if (bOnGround)
+			{
+				FVector Home = Placed.IsValidIndex(First + i) ? Placed[0].GetTranslation() + Placed[First + i].GetTranslation() : FVector::ZeroVector;
+				if (Kind == EWild::Savanna) Home.X = 38.f;
+				if (Kind == EWild::Jungle && i > 1) Home.X = 0.f;
+				Home.Z = 0.f;
+				const FVector Spot = Rig->GetComponentTransform().TransformPosition(Home);
+				To = FMath::Clamp(AWildWorld::Height(Spot.X, Spot.Y) - Under + Feet - Spot.Z, -20.f, 24.f);
+			}
+			Ease(Gait.Slope[i], To, 18.f);
+		}
+	}
 	Ease(Gait.Low, bIsCrouched ? 1.f : 0.f, 9.f);
 	Ease(Gait.Sleep, State == EAnimalState::Asleep ? 1.f : 0.f, 5.f);
 	Ease(Gait.Air, bAir ? 1.f : 0.f, 10.f);
@@ -811,7 +891,7 @@ void AAnimalCharacter::Animate(float Dt)
 	Lie = FMath::RInterpTo(Lie, bDressed ? FRotator::ZeroRotator : Tilt, Dt, 8.f);
 	const FTransform Dance = WildRig::Dance(Kind, Gait);
 	Rig->SetRelativeRotation(Lie.Quaternion() * Dance.GetRotation());
-	Rig->SetRelativeLocation(FVector(0, 0, FloatUp) + Dance.GetTranslation());
+	Rig->SetRelativeLocation(FVector(0, 0, FloatUp - SinkDown) + Dance.GetTranslation());
 
 	WildRig::Pose(Kind, Gait, Placed);
 	for (int32 i = 0; i < Limbs.Num(); ++i) Limbs[i]->SetRelativeTransform(Placed[i]);

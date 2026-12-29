@@ -151,6 +151,19 @@ public:
 	bool IsTangled() const { return ServerNow() < TangledUntil; }
 	UPROPERTY(Replicated) float TangledUntil = 0.f;
 
+	// ---- Lava (dragons)
+	/** 0 is cool. At 1 it shoots out of the lava with its tail on fire. */
+	UPROPERTY(Replicated) float Heat = 0.f;
+	static constexpr float HeatSeconds = 10.f, CoolSeconds = 9.f, HotSeconds = 15.f;
+	bool IsInLava() const;
+	/** Too hot: it leaves glowing prints. */
+	bool IsHot() const { return ServerNow() < HotUntil; }
+	UPROPERTY(Replicated) float HotUntil = 0.f;
+	/** Stuck up to its neck in lava that a spell turned to rock. */
+	UPROPERTY(Replicated) bool bStone = false;
+	/** Host: starts or ends that. */
+	void SetStone(bool bOn);
+
 	// ---- Lock picking (runs on the player's own PC, which tells the host about misses and success)
 	static constexpr int32 Pins = 3;
 	bool bPicking = false;
@@ -200,6 +213,11 @@ protected:
 	float LastWriggle = 0.f, NextBubble = 0.f;
 	void Animate(float Dt);
 
+	/** The rock holds a dragon without pushing it out. */
+	void PassRocks();
+	bool bPassing = false;
+	float SinkDown = 0.f;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Flames;
 	float NextButt = 0.f, HitUntil = 0.f, ButtBlend = 0.f, TrickBlend = 0.f, PickStart = 0.f, NextRustle = 0.f;
 	EHit HitKind = EHit::Shove;
 	float NextGun = 0.f, GunUntil = 0.f, NextTaunt = 0.f, TauntEnds = 0.f, GunKick = 0.f;
@@ -212,7 +230,7 @@ protected:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> NetWrap;
 	virtual void OnFootstep(float Speed) override;
 	virtual void OnJumped_Implementation() override;
-	virtual float StrideLength() const override { return Species().Step; }
+	virtual int32 StepCount() const override { return FMath::FloorToInt(Gait.Stride / (Kind == EWild::Savanna ? 2.f * PI : PI)); }
 	virtual float SprintSeconds() const override { return Species().SprintSeconds; }
 
 	FGait Gait;

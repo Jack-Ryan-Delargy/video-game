@@ -1,4 +1,5 @@
 #include "HunterCharacter.h"
+#include "WildRig.h"
 #include "HuntGame.h"
 #include "Herd.h"
 #include "AnimalCharacter.h"
@@ -32,6 +33,14 @@ AHunterCharacter::AHunterCharacter(const FObjectInitializer& Init) : Super(Init)
 
 	Rig = CreateDefaultSubobject<USceneComponent>("Rig");
 	Rig->SetupAttachment(GetMesh());
+	for (int32 i = 0; i < 4; ++i)   // robes on fire
+	{
+		UStaticMeshComponent* Flame = AddPart("Flame", GetMesh(), FVector(i < 2 ? -14 : 12, i % 2 ? 17 : -17, 34 + i * 17));
+		Flame->SetOwnerNoSee(true);
+		Flame->SetCastShadow(false);
+		Flame->SetVisibility(false);
+		Flames.Add(Flame);
+	}
 	Stars = AddPart("Stars", GetMesh(), FVector(0, 0, 70));
 	Stars->SetVisibility(false);
 	Torso = AddPart("HunterTorso", Rig, FVector(0, 0, 90));
@@ -133,6 +142,8 @@ void AHunterCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AHunterCharacter, SplatUntil);
 	DOREPLIFETIME(AHunterCharacter, WoozyUntil);
 	DOREPLIFETIME(AHunterCharacter, QuickUntil);
+	DOREPLIFETIME(AHunterCharacter, FreezeReady);
+	DOREPLIFETIME(AHunterCharacter, BurnUntil);
 }
 
 void AHunterCharacter::MulticastShoved_Implementation()
@@ -160,6 +171,45 @@ void AHunterCharacter::PlaceTrap()
 {
 	if (IsFrozen() || Carried || Traps <= 0) return;
 	if (AWildWorld::Kind == EWild::Ruins) ServerBlink(GetBaseAimRotation().Yaw); else ServerPlaceTrap();
+}
+
+bool AHunterCharacter::FreezeSpot(FVector& Where) const
+{
+	if (!AWildWorld::HasLava()) return false;
+	const FVector Eye = GetPawnViewLocation(), Look = GetBaseAimRotation().Vector();
+	const float Z = AWildWorld::WaterZ();
+	// Walk along the view until it dips into the lava. Looking over it is good enough.
+	FVector Best;
+	bool bFound = false;
+	for (float Far = 150.f; Far < FreezeFar; Far += 60.f)
+	{
+		const FVector P = Eye + Look * Far;
+		if (AWildWorld::Depth(P.X, P.Y) > 25.f) { Best = P; bFound = true; }
+		if (P.Z < FMath::Max(AWildWorld::Height(P.X, P.Y), Z)) break;
+	}
+	if (!bFound) return false;
+	// The whole patch lies in the river, so that people can cross on it.
+	Best.Y = FMath::Clamp(Best.Y, AWildWorld::LavaMiddle(Best.X) - 60.f, AWildWorld::LavaMiddle(Best.X) + 60.f);
+	Where = FVector(Best.X, Best.Y, Z);
+	FCollisionQueryParams Q(NAME_None, false, this);
+	return !GetWorld()->LineTraceTestByObjectType(Eye, Where + FVector(0, 0, 60), FCollisionObjectQueryParams(ECC_WorldStatic), Q);
+}
+
+void AHunterCharacter::CastFreeze()
+{
+	FVector Where;
+	if (!IsFrozen() && bArmed && !Carried && FreezeFraction() >= 1.f && FreezeSpot(Where)) ServerFreeze(Where);
+}
+
+void AHunterCharacter::ServerFreeze_Implementation(FVector_NetQuantize Where)
+{
+	if (IsFrozen() || !bArmed || Carried || FreezeFraction() < .98f || !AWildWorld::HasLava() || FVector::Dist2D(Where, GetActorLocation()) > FreezeFar + 300.f || AWildWorld::Depth(Where.X, Where.Y) < 10.f) return;
+	if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>())
+	{
+		FreezeReady = ServerNow() + FreezeSeconds;
+		GM->Freeze(this, Where);
+		MulticastFired();
+	}
 }
 
 void AHunterCharacter::ServerBlink_Implementation(float Yaw)
@@ -220,7 +270,7 @@ void AHunterCharacter::OnFootstep(float Speed)
 {
 	if (Speed < 250.f) return;   // sneaking is silent
 	const bool bRun = Speed > 520.f;
-	if (AWildWorld::Depth(GetActorLocation().X, GetActorLocation().Y) > 15.f)
+	if (!AWildWorld::HasLava() && AWildWorld::Depth(GetActorLocation().X, GetActorLocation().Y) > 15.f)
 	{
 		if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Splash", GetActorLocation(), IsLocallyControlled() ? .3f : .8f, 3000.f, FMath::FRandRange(.7f, .9f));
 		return;
@@ -233,32 +283,64 @@ void AHunterCharacter::Tick(float Dt)
 	Super::Tick(Dt);
 	const float Speed = GetVelocity().Size2D();
 	Highest = GetCharacterMovement()->IsFalling() ? FMath::Max(Highest, float(GetActorLocation().Z)) : float(GetActorLocation().Z);
+	if (HasAuthority() && GetWorld()->GetTimeSeconds() > LavaAgainAt && AWildWorld::InLava(GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight())))
+		if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->Burn(this);
+	const bool bBurning = IsBurning();
+	for (int32 i = 0; i < Flames.Num(); ++i)
+	{
+		Flames[i]->SetVisibility(bBurning);
+		if (bBurning) Flames[i]->SetRelativeScale3D(FVector(.42f, .42f, .5f + .16f * FMath::Sin(GetWorld()->GetTimeSeconds() * (17.f + i * 3.f) + i * 2.f)));
+	}
 	Mess->SetVisibility(ServerNow() < SplatUntil);
 	if (IsLocallyControlled() && Controller && ServerNow() < SpinUntil) Controller->SetControlRotation(Controller->GetControlRotation() + FRotator(0, 900.f * Dt * (SpinUntil - ServerNow()), 0));
-	Stride += Speed * Dt / 46.f;
+	const bool bAir = GetCharacterMovement()->IsFalling();
+	static const FPace Pace{440.f, 690.f, 2.4f, 2.9f, .42f, .32f};
+	WildRig::Move(Gait, Pace, GetVelocity(), GetActorRotation().Yaw, bAir, Dt);
+	const float Stride = Gait.Stride;
 	const float Swing = FMath::Clamp(Speed / 440.f, 0.f, 1.3f) * 30.f, Bend = bIsCrouched ? 1.f : 0.f;
 	Kick = FMath::FInterpTo(Kick, 0.f, Dt, 7.f);
 	WoozyBlend = FMath::FInterpTo(WoozyBlend, IsWoozy() ? 1.f : 0.f, Dt, 3.f);
 	const float Clock = GetWorld()->GetTimeSeconds(), Reel = WoozyBlend * FMath::Sin(Clock * 2.6f);
 	const bool bDazed = IsDazed();
+	const float Flail = bBurning ? FMath::Sin(Clock * 19.f) : 0.f;   // arms and legs everywhere
 	FallBlend = FMath::FInterpTo(FallBlend, bDazed ? 1.f : 0.f, Dt, bDazed ? 9.f : 4.f);
-	Rig->SetRelativeLocationAndRotation(FVector(-60.f, 0, 22.f) * FallBlend, FRotator(86.f * FallBlend, 0, Reel * 14.f));
+	Rig->SetRelativeLocationAndRotation(FVector(-60.f, 0, 22.f) * FallBlend, FRotator(86.f * FallBlend, bBurning && GetCharacterMovement()->IsFalling() ? Clock * 420.f : 0.f, Reel * 14.f + Flail * 9.f));
 	Stars->SetVisibility(bDazed || GetWorld()->GetTimeSeconds() < SparkUntil);
 	if (HasAuthority() && AWildWorld::Kind == EWild::Ruins && Traps < FreeBlinks && GetWorld()->GetTimeSeconds() > NextBlink) { ++Traps; NextBlink = GetWorld()->GetTimeSeconds() + BlinkSeconds; }
 	Stars->SetRelativeRotation(FRotator(0, GetWorld()->GetTimeSeconds() * 220.f, 0));
 	HeldRifle->SetVisibility(bArmed);
+	AirBlend = FMath::FInterpTo(AirBlend, bAir ? 1.f : 0.f, Dt, 11.f);
+	const float Ground = 1.f - AirBlend, Go = FMath::Clamp(Gait.Reach / 60.f, 0.f, 1.f), Quick = FMath::Clamp((Speed - 440.f) / 250.f, 0.f, 1.f);
+	// The hips turn the way it walks, so that nobody slides sideways.
+	float Side = FMath::RadiansToDegrees(FMath::Atan2(Gait.Way.Y, Gait.Way.X));
+	if (FMath::Abs(Side) > 100.f) Side -= 180.f * FMath::Sign(Side);
+	HipYaw = FMath::FInterpTo(HipYaw, Side * .6f * Go, Dt, 9.f);
+	const float Legs = 88.f, Half = FMath::Min(Gait.Reach * .5f, 60.f), Down = ((Legs - FMath::Sqrt(Legs * Legs - Half * Half)) * .8f + 2.f + FMath::Cos(2.f * Stride - 1.7f) * FMath::Lerp(2.f, 4.5f, Quick) * Go) * Ground + Gait.Sink + Bend * 34.f - (bBurning || bDazed ? 0.f : FMath::Sin(Clock * 1.8f) * .7f * (1.f - Go));
+	const FVector Hips(0, 0, 90.f - Down);
+	const FVector Feet = GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	const float Under = AWildWorld::Height(Feet.X, Feet.Y), Rising = FMath::Clamp(float(GetVelocity().Z) / 400.f, -1.f, 1.f) * .5f + .5f;
+	const FQuat Twist = FRotator(0, HipYaw, 0).Quaternion();
 	for (int32 i = 0; i < 2; ++i)
 	{
-		const float S = FMath::Sin(Stride + i * PI);
-		Thigh[i]->SetRelativeRotation(FRotator(S * Swing + Bend * 62.f, 0, WoozyBlend * FMath::Sin(Clock * 7.f + i * 2.f) * 16.f));
-		Shin[i]->SetRelativeRotation(FRotator(-FMath::Max(0.f, FMath::Cos(Stride + i * PI)) * Swing * 1.5f - Bend * 105.f, 0, 0));
-		Thigh[i]->SetRelativeLocation(FVector(0, i ? 11 : -11, 88 - Bend * 34.f));
+		const FVector Hip = Hips + Twist.RotateVector(FVector(0, i ? 11 : -11, -2));
+		FVector Home = Twist.RotateVector(FVector(i ? -3 : 4, i ? 13 : -13, 0));
+		const FVector Spot = GetActorTransform().TransformVectorNoScale(Home) + Feet;
+		FootLift[i] = FMath::FInterpTo(FootLift[i], !bAir && FMath::Abs(Feet.Z - Under) < 14.f ? FMath::Clamp(float(AWildWorld::Height(Spot.X, Spot.Y)) - Under, -16.f, 20.f) : 0.f, Dt, 16.f);
+		Home.Z = FootLift[i];
+		FQuat A, B;
+		WildRig::Leg(Twist.UnrotateVector(Home + WildRig::Foot(Gait, i * .5f, FMath::Lerp(14.f, 30.f, Quick)) - Hip), FVector(0, 0, -42), FVector(0, 0, -46), 1.f, A, B);
+		A = FQuat::Slerp(A, FRotator(FMath::Lerp(i ? 8.f : 26.f, i ? -14.f : 58.f, Rising), 0, 0).Quaternion(), AirBlend);
+		B = FQuat::Slerp(B, FRotator(FMath::Lerp(-16.f, i ? -46.f : -82.f, Rising), 0, 0).Quaternion(), AirBlend);
+		Thigh[i]->SetRelativeLocationAndRotation(Hip, Twist * A * FRotator(Flail * (i ? 42.f : -42.f), 0, WoozyBlend * FMath::Sin(Clock * 7.f + i * 2.f) * 16.f).Quaternion());
+		Shin[i]->SetRelativeRotation(B);
 	}
-	Torso->SetRelativeLocation(FVector(0, 0, 90 - Bend * 34.f + FMath::Abs(FMath::Sin(Stride)) * Swing * .1f));
-	Torso->SetRelativeRotation(FRotator(-Speed / 690.f * 9.f, 0, 0));
+	// The body leans where it goes, and the shoulders turn against the hips.
+	const float Sway = FMath::Sin(Stride) * Go * FMath::Lerp(4.f, 8.f, Quick), Forward = Gait.Way.X * Speed / 690.f * 8.f + Gait.Nod * .9f + Gait.SinkSpeed * .02f + Gait.Sink * .5f;
+	Torso->SetRelativeLocation(Hips);
+	Torso->SetRelativeRotation(FRotator(-Forward - Bend * 14.f + AirBlend * (Rising - .5f) * 10.f, HipYaw * .25f - Sway, Gait.Lean * .7f + Gait.Way.Y * Go * 5.f + FMath::Clamp(float(Gait.LastPush.Y) / 500.f, -5.f, 5.f)));
 	const float Pitch = FRotator::NormalizeAxis(GetBaseAimRotation().Pitch);
-	Arms->SetRelativeRotation(FRotator(Pitch * .8f + Kick * 8.f, 0, 0));
-	Head->SetRelativeRotation(FRotator(Pitch * .6f, 0, 0));
+	Arms->SetRelativeRotation(FRotator(Pitch * .8f + Kick * 8.f + Forward * .8f + Bend * 14.f + FMath::Cos(2.f * Stride) * 2.5f * Go + AirBlend * Rising * 9.f + (bBurning ? 70.f + Flail * 30.f : 0.f), Sway * .8f - HipYaw * .2f, 0));
+	Head->SetRelativeRotation(FRotator(Pitch * .6f + Forward * .7f + Bend * 12.f, Sway - HipYaw * .25f + FMath::Clamp(Gait.Turn * .06f, -14.f, 14.f), Gait.Lean * -.5f));
 
 	if (IsLocallyControlled())
 	{
@@ -269,8 +351,8 @@ void AHunterCharacter::Tick(float Dt)
 		Camera->SetRelativeLocation(FVector(6, 0, FMath::FInterpTo(Camera->GetRelativeLocation().Z, BaseEyeHeight, Dt, 14.f) - FallBlend * 22.f));
 		if (Controller) Controller->SetControlRotation(FRotator(Controller->GetControlRotation().Pitch, Controller->GetControlRotation().Yaw, FallBlend * 38.f + Reel * 19.f));
 		const float Lower = (1.f - ReloadFraction()) * 9.f;   // the rifle dips while reloading
-		ViewRifle->SetRelativeLocation(FVector(30 - Kick * 9.f, 13 + FMath::Cos(Stride) * Swing * .03f, -15 - Lower + FMath::Abs(FMath::Sin(Stride)) * Swing * .04f));
-		ViewRifle->SetRelativeRotation(FRotator(Kick * 7.f - Lower * 1.5f + (AWildWorld::Kind == EWild::Ruins ? 12.f : 0.f), 0, 0));
+		ViewRifle->SetRelativeLocation(FVector(30 - Kick * 9.f, 13 + FMath::Cos(Stride) * Swing * .05f - Gait.Turn * .008f, -15 - Lower + FMath::Cos(2.f * Stride) * Swing * .025f - Gait.Sink * .22f + AirBlend * (.5f - Rising) * 3.f));
+		ViewRifle->SetRelativeRotation(FRotator(Kick * 7.f - Lower * 1.5f + (AWildWorld::Kind == EWild::Ruins ? 12.f : 0.f) - Gait.Sink * .35f + Gait.Nod * .25f, Gait.Turn * -.012f, Gait.Turn * .02f + FMath::Cos(Stride) * Swing * .04f));
 		ViewRifle->SetVisibility(!bZoom && bArmed && !Carried);
 	}
 }

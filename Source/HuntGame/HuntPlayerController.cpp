@@ -181,6 +181,11 @@ void AHuntPlayerController::ServerSwitchTeam_Implementation()
 		P->Wish = P->Wish == EHuntTeam::None ? EHuntTeam::Hunters : P->Wish == EHuntTeam::Hunters ? EHuntTeam::Animals : EHuntTeam::None;
 }
 
+void AHuntPlayerController::SwitchTrick()
+{
+	if (AHunterCharacter* H = AWildWorld::HasLava() ? Cast<AHunterCharacter>(GetPawn()) : nullptr) H->CastFreeze(); else ServerSwitchTrick();
+}
+
 void AHuntPlayerController::ServerSwitchTrick_Implementation()
 {
 	AHuntPlayerState* P = GetPlayerState<AHuntPlayerState>();
@@ -221,7 +226,7 @@ void AHuntPlayerController::PlayerTick(float Dt)
 		Watching = nullptr;
 		AActor* See = bWait && Show ? static_cast<AActor*>(Show) : GetPawn();
 		if (GetViewTarget() != See) SetViewTarget(See);
-		static const bool bDrive = FParse::Param(FCommandLine::Get(), TEXT("HuntDrive"));
+		static const bool bDrive = FParse::Param(FCommandLine::Get(), TEXT("HuntDrive")) || FParse::Param(FCommandLine::Get(), TEXT("HuntLava"));
 		if (bDrive) TestDrive(Dt);
 		return;
 	}
@@ -265,6 +270,16 @@ void AHuntPlayerController::TestDrive(float Dt)
 	AHuntCharacter* Me = Cast<AHuntCharacter>(GetPawn());
 	if (!Me) return;
 	const float Now = GetWorld()->GetTimeSeconds();
+	static const bool bLava = FParse::Param(FCommandLine::Get(), TEXT("HuntLava")), bFreeze = FParse::Param(FCommandLine::Get(), TEXT("HuntFreeze"));   // into the lava every 24 seconds, and freeze it 3 seconds later
+	if (bLava && HasAuthority() && AWildWorld::HasLava() && !Me->IsFrozen())
+	{
+		const float T = FMath::Fmod(Now, 24.f);
+		if (T < Dt) { SetControlRotation(FRotator(-14, 25, 0)); Me->SetActorLocation(FVector(-900.f, AWildWorld::LavaMiddle(-900.f) - 80.f, AWildWorld::WaterZ() + 60.f)); }
+		AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
+		if (bFreeze && T >= 3.f && T - Dt < 3.f && GM) for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) { GM->Freeze(*It, FVector(-900.f, AWildWorld::LavaMiddle(-900.f), 0)); break; }
+		if (bFreeze && T > 7.f && T < 9.f) Me->Jump();
+		return;
+	}
 	static const bool bBuyAll = FParse::Param(FCommandLine::Get(), TEXT("HuntShop"));   // buys everything in turn
 	if (bBuyAll && FMath::Fmod(Now, 6.f) < Dt) ServerBuy(int32(Now / 6.f) % WareCount);
 	if (AAnimalCharacter* Picker = Cast<AAnimalCharacter>(Me))

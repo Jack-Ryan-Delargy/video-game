@@ -100,3 +100,20 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Puffs;
 	float Thick() const;
 };
+
+/** Lava that a wizard's spell turned into solid rock for a few seconds. */
+UCLASS()
+class AFrostRock : public AActor
+{
+	GENERATED_BODY()
+public:
+	AFrostRock();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	static constexpr float Seconds = 7.f, Radius = 370.f;
+	/** Host: the rock at this place, if there is one. */
+	static AFrostRock* At(const UWorld* World, const FVector& Where, float Slack = 0.f);
+private:
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Visual;
+	float Start = 0.f;
+};

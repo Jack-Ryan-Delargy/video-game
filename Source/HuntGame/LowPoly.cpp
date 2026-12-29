@@ -15,7 +15,7 @@
 #include "StaticMeshAttributes.h"
 #include "Async/ParallelFor.h"
 
-/** In the dragon ruins the hunters are wizards: they look and sound different, but play by the same rules. */
+/** At the volcano the hunters are wizards: they look and sound different, but play by the same rules. */
 static FName Costume(FName Name)
 {
 	if (AWildWorld::Kind != EWild::Ruins) return Name;
@@ -543,10 +543,11 @@ UStaticMesh* UHuntArt::Mesh(FName Asked)
 	else if (N.StartsWith(TEXT("Maple")))
 	{
 		const int32 V = FCString::Atoi(*N.Mid(5));
-		const FColor Leaves[6] = {FColor(236, 122, 40), FColor(208, 66, 40), FColor(244, 184, 60), FColor(220, 98, 38), FColor(168, 92, 196), FColor(226, 122, 178)};
+		const FColor Leaves[6] = {FColor(236, 122, 40), FColor(208, 66, 40), FColor(244, 184, 60), FColor(220, 98, 38), FColor(84, 58, 66), FColor(150, 72, 44)};
 		const FColor L = Leaves[V % 6];
 		FRandomStream R(V + 90);
-		M.Trunk({FVector4(0, 0, -60, 37), FVector4(3, 0, 130, 32), FVector4(10, -6, 330, 25), FVector4(3, 2, 520, 18), FVector4(-6, 8, 700, 9)}, .75f, Bark, V);
+		const bool bBurnt = V >= 4;   // these grow on the volcano
+		M.Trunk({FVector4(0, 0, -60, 37), FVector4(3, 0, 130, 32), FVector4(10, -6, 330, 25), FVector4(3, 2, 520, 18), FVector4(-6, 8, 700, 9)}, .75f, bBurnt ? FColor(66, 54, 54) : Bark, V);
 		for (int32 i = 0; i < 4; ++i)   // boughs, each carrying its own ball of leaves
 		{
 			const FVector D = FRotator(0, i * 90 + 20 + R.FRandRange(-12, 12), 0).Vector();
@@ -589,7 +590,7 @@ UStaticMesh* UHuntArt::Mesh(FName Asked)
 		const FString Sort = N.Mid(4);   // a number in the forest, a word on the other maps
 		const int32 V = FCString::Atoi(*Sort);
 		const FColor B[3] = {FColor(164, 160, 66), FColor(214, 122, 54), FColor(132, 148, 66)};
-		const FColor L = Sort == TEXT("Dry") ? FColor(168, 146, 78) : Sort == TEXT("Snow") ? FColor(222, 230, 240) : Sort == TEXT("Marsh") ? FColor(96, 116, 56) : Sort == TEXT("Leafy") ? FColor(74, 132, 52) : Sort == TEXT("Magic") ? FColor(134, 92, 172) : B[V % 3];
+		const FColor L = Sort == TEXT("Dry") ? FColor(168, 146, 78) : Sort == TEXT("Snow") ? FColor(222, 230, 240) : Sort == TEXT("Marsh") ? FColor(96, 116, 56) : Sort == TEXT("Leafy") ? FColor(74, 132, 52) : Sort == TEXT("Magic") ? FColor(104, 72, 84) : B[V % 3];
 		FRandomStream R(V + 40);
 		for (int32 i = 0; i < 7; ++i)
 		{
@@ -604,7 +605,7 @@ UStaticMesh* UHuntArt::Mesh(FName Asked)
 	{
 		const bool bFern = N.StartsWith(TEXT("Fern")), bReeds = N == TEXT("Reeds");
 		const float Wide = bFern ? 62 : bReeds ? 60 : 46, High = bFern ? 38 : bReeds ? 88 : 33;
-		const FColor Base = bFern ? (N.EndsWith(TEXT("1")) ? FColor(196, 128, 58) : N.EndsWith(TEXT("Jungle")) ? FColor(74, 146, 58) : N.EndsWith(TEXT("Marsh")) ? FColor(94, 124, 54) : N.EndsWith(TEXT("Magic")) ? FColor(84, 146, 160) : FColor(112, 142, 62)) : bReeds ? FColor(160, 160, 88) : N == TEXT("GrassFrost") ? FColor(214, 220, 214) : N == TEXT("GrassMarsh") ? FColor(120, 134, 62) : N == TEXT("GrassLush") ? FColor(98, 158, 56) : N == TEXT("GrassMagic") ? FColor(158, 118, 178) : FColor(204, 176, 84);
+		const FColor Base = bFern ? (N.EndsWith(TEXT("1")) ? FColor(196, 128, 58) : N.EndsWith(TEXT("Jungle")) ? FColor(74, 146, 58) : N.EndsWith(TEXT("Marsh")) ? FColor(94, 124, 54) : N.EndsWith(TEXT("Magic")) ? FColor(168, 82, 44) : FColor(112, 142, 62)) : bReeds ? FColor(160, 160, 88) : N == TEXT("GrassFrost") ? FColor(214, 220, 214) : N == TEXT("GrassMarsh") ? FColor(120, 134, 62) : N == TEXT("GrassLush") ? FColor(98, 158, 56) : N == TEXT("GrassMagic") ? FColor(132, 96, 78) : FColor(204, 176, 84);
 		for (int32 i = 0; i < 3; ++i)
 		{
 			FColor C = FLowPoly::Shade(Base, i * .07f - .07f);

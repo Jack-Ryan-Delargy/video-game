@@ -109,7 +109,7 @@ void AHerd::Tick(float Dt)
 		G.Time += Dt;
 		G.Walk = FMath::Clamp(M.Speed / 300.f, 0.f, 1.f);
 		G.Run = FMath::Clamp((M.Speed - Sp.Walk) / 400.f, 0.f, 1.f);
-		G.Stride += M.Speed * Dt / (Sp.StrideWalk * M.Scale);
+		WildRig::Move(G, WildRig::PaceOf(Sp), FRotator(0, M.Yaw, 0).Vector() * M.Speed / M.Scale, M.Yaw, false, Dt);
 		// Mostly grazing when they stand still, and now and then a look around.
 		const bool bGraze = M.Speed < 60.f && FMath::Sin(Time * .35f + i * 2.1f) > -.35f;
 		G.Low = FMath::FInterpTo(G.Low, bGraze && !bAsleep ? 1.f : 0.f, Dt, 3.f);

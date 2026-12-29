@@ -498,7 +498,8 @@ void AHuntGameMode::DartHit(AHuntCharacter* Hunter, AAnimalCharacter* Deer, EZon
 void AHuntGameMode::Catch(AHunterCharacter* Hunter, AAnimalCharacter* Deer)
 {
 	if (!Deer || (Deer->State != EAnimalState::Asleep && !Deer->IsTangled())) return;
-	Deer->TangledUntil = Deer->SlowUntil = Deer->LimpUntil = 0.f;
+	Deer->TangledUntil = Deer->SlowUntil = Deer->LimpUntil = Deer->HotUntil = Deer->Heat = 0.f;
+	Deer->SetStone(false);
 	Deer->bBush = false;
 	Deer->DropGun();
 	AHuntPlayerState* H = Hunter->GetPlayerState<AHuntPlayerState>();
@@ -623,6 +624,63 @@ void AHuntGameMode::Fell(AHunterCharacter* Hunter)
 	const float Now = Hunter->ServerNow();
 	if (!Animal || Now - Hunter->ShovedAt > 5.f || Now < Hunter->SafeUntil || Hunter->IsDazed()) return;
 	KnockDown(Animal, Hunter, TEXT(" was sent flying off a ledge by ") + Animal->PlayerLabel());
+}
+
+static FVector ToBank(const FVector& P, float Speed)
+{
+	const float Side = P.Y < AWildWorld::LavaMiddle(P.X) ? -1.f : 1.f;
+	return FVector(FMath::FRandRange(-.35f, .35f), Side, 0).GetSafeNormal() * Speed;
+}
+
+void AHuntGameMode::Burn(AHunterCharacter* Hunter)
+{
+	if (!State()->IsRoundRunning()) return;
+	const float Now = Hunter->ServerNow();
+	const bool bAgain = Hunter->IsBurning();
+	Hunter->LavaAgainAt = GetWorld()->GetTimeSeconds() + .8f;
+	Hunter->BurnUntil = Now + AHunterCharacter::BurnSeconds;
+	if (Hunter->Carried) LetGo(Hunter->Carried, TEXT(" got away!"));
+	Hunter->LaunchCharacter(ToBank(Hunter->GetActorLocation(), 430.f) + FVector(0, 0, 1450), true, true);
+	if (Hunter->bArmed)
+	{
+		ADroppedItem::Drop(GetWorld(), AWildWorld::OffLava(Hunter->GetActorLocation(), 700.f) + FVector(FMath::FRandRange(-250.f, 250.f), 0, 0), EHuntItem::Rifle, true);
+		Hunter->bArmed = false;
+	}
+	AAnimalCharacter* Pusher = Now - Hunter->ShovedAt < 5.f ? Hunter->ShovedBy.Get() : nullptr;
+	Hunter->ShovedBy = nullptr;
+	Hunter->ForceNetUpdate();
+	if (Pusher) if (AHuntPlayerState* P = Pusher->GetPlayerState<AHuntPlayerState>()) P->AddPoints(20);
+	if (!bAgain) State()->Announce(Pusher ? Pusher->PlayerLabel() + TEXT(" knocked ") + Hunter->PlayerLabel() + TEXT(" into the lava!") : Hunter->PlayerLabel() + TEXT(" stepped in the lava. The robes are on fire!"), "S_Lava");
+}
+
+void AHuntGameMode::Overheat(AAnimalCharacter* Dragon)
+{
+	Dragon->Heat = .35f;
+	Dragon->HotUntil = Dragon->ServerNow() + AAnimalCharacter::HotSeconds;
+	if (Dragon->bIsCrouched) Dragon->UnCrouch();
+	Dragon->LaunchCharacter(ToBank(Dragon->GetActorLocation(), 560.f) + FVector(0, 0, 1550), true, true);
+	Dragon->ForceNetUpdate();
+	State()->Announce(Dragon->PlayerLabel() + TEXT(" got too hot and shot out of the lava!"), "S_Lava");
+}
+
+void AHuntGameMode::Freeze(AHunterCharacter* Hunter, const FVector& Where)
+{
+	const float Now = Hunter->ServerNow();
+	int32 Stuck = 0;
+	FActorSpawnParameters Q;
+	Q.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (!GetWorld()->SpawnActor<AFrostRock>(FVector(Where.X, Where.Y, AWildWorld::WaterZ()), FRotator(0, FMath::FRandRange(0.f, 360.f), 0), Q)) return;
+	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
+	{
+		if (It->IsHeld() || !It->IsInLava() || FVector::Dist2D(It->GetActorLocation(), Where) > AFrostRock::Radius) continue;
+		if (It->bDecoy) { It->Destroy(); continue; }
+		It->SetStone(true);
+		It->TangledUntil = Now + AFrostRock::Seconds;
+		++Stuck;
+		State()->Announce(It->PlayerLabel() + TEXT(" is stuck in the rock! Get there before it wiggles free"), "S_Hit");
+	}
+	if (AHuntPlayerState* P = Hunter->GetPlayerState<AHuntPlayerState>()) P->AddPoints(10 * Stuck);
+	UE_LOG(LogHunt, Log, TEXT("%s froze the lava, %d stuck"), *Hunter->PlayerLabel(), Stuck);
 }
 
 void AHuntGameMode::Splat(AAnimalCharacter* Animal, AHunterCharacter* Hunter)

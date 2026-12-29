@@ -218,6 +218,29 @@ shine.set_editor_property("default_value", .5)
 mel.connect_material_property(shine, "", P.MP_SPECULAR)
 finish(m)
 
+# Lava: dark crusts that drift on something very bright.
+m = material("M_Lava")
+m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+lava = custom(m, ("W", "T"), 3, -300, 0, """struct F {
+  float2 h(float2 p) { p = float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3))); return frac(sin(p) * 43758.5453); }
+  float n(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+    return lerp(lerp(h(i).x, h(i + float2(1, 0)).x, f.x), lerp(h(i + float2(0, 1)).x, h(i + 1).x, f.x), f.y); }
+  float edge(float2 p) { float2 i = floor(p), f = frac(p); float a = 8, b = 8;
+    for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) { float2 g = float2(x, y); float d = length(g + h(i + g) - f); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+    return b - a; }
+} f;
+float2 p = W.xy + 20000;
+float2 q = p / 150 + float2(-T * .16, 0) + .55 * float2(f.n(p / 130 + T * .1), f.n(p / 110 - T * .08));
+float gap = f.edge(q), cool = f.n(p / 420 + float2(-T * .07, 3));
+float crust = smoothstep(.09, .24, gap) * smoothstep(.12, .4, cool + .25 * f.n(p / 60));
+float heat = .75 + .5 * f.n(p / 75 + T * .35) + .15 * sin(T * 1.7 + W.x * .004);
+float3 hot = lerp(float3(1.15, .12, .008), float3(1.9, .5, .045), smoothstep(.7, 1.15, heat)) * heat;
+return lerp(hot, float3(.05, .012, .008) * (1 + smoothstep(.45, .2, gap) * 3), crust * .94);""")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -700, 200), "", lava, "W")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionTime, -700, 300), "", lava, "T")
+mel.connect_material_property(lava, "", P.MP_EMISSIVE_COLOR)
+finish(m)
+
 # Snowflakes: each is moved whole by the wind, and comes back on the other side of a box around the camera.
 m = material("M_Snow")
 m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)

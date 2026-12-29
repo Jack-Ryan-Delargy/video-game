@@ -33,7 +33,7 @@ static const TCHAR* MapTips[][4] = {
 	{TEXT("Every step leaves a print in the snow. Only a blizzard covers them."), TEXT("Goats can walk straight up a cliff. Hunters have to find a slope."), TEXT("Hunters: do not stand near a ledge with a goat behind you."), TEXT("Nobody sees far in a blizzard. Use it.")},
 	{TEXT("Water hides an otter's tracks. Bubbles give away one that is diving."), TEXT("Deep water slows hunters down and makes a lot of noise."), TEXT("A slap with a fish leaves a hunter dizzy."), TEXT("An otter can only hold its breath for a few seconds.")},
 	{TEXT("Monkeys: look at a tree and press {Jump} to swing there."), TEXT("Hunters: listen for rustling, and look up."), TEXT("A dart knocks a monkey out of its tree."), TEXT("If you cannot see anything, a monkey has good aim.")},
-	{TEXT("Dragons: hold {Jump} in the air to glide, and let go above a wizard to land on them."), TEXT("Wizards: teleporting goes straight through walls."), TEXT("A dragon's smoke hides everybody inside it, and covers wizards in soot."), TEXT("Wizards: your teleports come back after a while. A used one is not lost.")},
+	{TEXT("Dragons can wade through lava, but after ten seconds it gets too hot, even for them."), TEXT("Wizards: press {Special} to turn lava into rock. A dragon inside is stuck up to its neck."), TEXT("A dragon that got too hot leaves glowing prints wherever it goes."), TEXT("Dragons: hold {Jump} in the air to glide, and let go above a wizard to land on them.")},
 };
 static_assert(UE_ARRAY_COUNT(MapTips) == WildCount, "Every map needs its tips");
 

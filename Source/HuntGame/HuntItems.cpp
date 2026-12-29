@@ -29,6 +29,7 @@ void ADroppedItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 ADroppedItem* ADroppedItem::Drop(UWorld* World, FVector P, EHuntItem Item, bool bCanSteal)
 {
 	const float Limit = AWildWorld::PlayHalfSize - 300.f;
+	P = AWildWorld::OffLava(P);   // nobody could pick it up there
 	ADroppedItem* D = World->SpawnActor<ADroppedItem>(AWildWorld::Surface(FMath::Clamp(P.X, -Limit, Limit), FMath::Clamp(P.Y, -Limit, Limit)), FRotator::ZeroRotator);
 	if (D) { D->Item = Item; D->bCanSteal = bCanSteal; }
 	return D;
@@ -308,4 +309,38 @@ bool ASmoke::Blocks(const UWorld* World, const FVector& A, const FVector& B)
 	for (TActorIterator<ASmoke> It(World); It; ++It)
 		if (It->Thick() > .5f && FMath::PointDistToSegment(It->GetActorLocation() + FVector(0, 0, 80), A, B) < Radius * .75f) return true;
 	return false;
+}
+
+// ---- Frozen lava
+
+AFrostRock::AFrostRock()
+{
+	bReplicates = true;
+	bAlwaysRelevant = true;
+	PrimaryActorTick.bCanEverTick = true;
+	InitialLifeSpan = Seconds;
+	RootComponent = Visual = CreateDefaultSubobject<UStaticMeshComponent>("Visual");
+	Visual->SetCollisionProfileName("BlockAll");
+	Visual->SetMobility(EComponentMobility::Movable);
+}
+
+void AFrostRock::BeginPlay()
+{
+	Super::BeginPlay();
+	Start = GetWorld()->GetTimeSeconds();
+	if (UHuntArt* Art = UHuntArt::Get(this)) { Visual->SetStaticMesh(Art->Mesh("FrostRock")); Art->PlayAt(this, "S_Freeze", GetActorLocation(), 1.f, 6000.f); }
+}
+
+void AFrostRock::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	// It shakes before it melts.
+	const float Age = GetWorld()->GetTimeSeconds() - Start, Shake = FMath::Clamp(Age - Seconds + 1.6f, 0.f, 1.6f);
+	if (Shake > 0.f) Visual->SetWorldRotation(FRotator(FMath::Sin(Age * 43.f) * Shake * .35f, GetActorRotation().Yaw, FMath::Cos(Age * 37.f) * Shake * .35f));
+}
+
+AFrostRock* AFrostRock::At(const UWorld* World, const FVector& Where, float Slack)
+{
+	for (TActorIterator<AFrostRock> It(World); It; ++It) if (FVector::Dist2D(It->GetActorLocation(), Where) < Radius + Slack) return *It;
+	return nullptr;
 }

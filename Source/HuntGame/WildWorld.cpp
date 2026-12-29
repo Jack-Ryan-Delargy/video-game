@@ -17,6 +17,8 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "EngineUtils.h"
+#include "GameFramework/HUD.h"
+#include "AIController.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -164,13 +166,14 @@ void AWildWorld::BeginPlay()
 	BuildGround();
 	BuildPlants();
 	BuildCamp();
-	for (int32 i = 0; i < 2; ++i)
+	if (HasLava()) BuildVolcano();
+	for (int32 i = 0; i < TrackSorts; ++i)
 	{
 		TArray<FTransform> Hidden;
 		Hidden.Init(FTransform(FQuat::Identity, FVector(0, 0, -5000), FVector(.01f)), MaxTracks);
-		TrackMeshes[i] = AddInstances(i ? FName("DartDrop") : FName(WildRig::Species(Kind).Track), Hidden, false, false, 0.f);
+		TrackMeshes[i] = AddInstances(i == 2 ? FName("EmberTrack") : i ? FName("DartDrop") : FName(WildRig::Species(Kind).Track), Hidden, false, false, 0.f);
 	}
-	Tracks.SetNum(MaxTracks * 2);
+	Tracks.SetNum(MaxTracks * TrackSorts);
 	ClearTracks();
 	UE_LOG(LogHunt, Log, TEXT("Map built in %.2f s"), FPlatformTime::Seconds() - Start);
 	if (Kind == EWild::Savanna)
@@ -180,16 +183,16 @@ void AWildWorld::BeginPlay()
 	}
 	const bool bRain = Kind == EWild::Jungle, bDust = Kind == EWild::Savanna, bAsh = Kind == EWild::Ruins;
 	if (Kind == EWild::Mountain || bRain || bDust || bAsh)
-		for (int32 i = Kind == EWild::Mountain ? 0 : 1; i < 2; ++i)   // light snow all the time in the mountains, and the storm
+		for (int32 i = Kind == EWild::Mountain || bAsh ? 0 : 1; i < 2; ++i)   // light snow all the time in the mountains, light ash at the volcano, and the storm
 		{
 			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 			C->SetStaticMesh(UHuntArt::Get(this)->Mesh(bRain ? "RainDrops" : "SnowFlakes"));
 			UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(0);
-			M->SetVectorParameterValue("Wind", bRain ? FLinearColor(280, 140, -2100) : bDust ? FLinearColor(1900, 800, 60) : bAsh ? FLinearColor(420, 260, -230) : i ? FLinearColor(1500, 700, -520) : FLinearColor(60, 35, -120));
+			M->SetVectorParameterValue("Wind", bRain ? FLinearColor(280, 140, -2100) : bDust ? FLinearColor(1900, 800, 60) : bAsh ? (i ? FLinearColor(420, 260, -230) : FLinearColor(45, 25, -75)) : i ? FLinearColor(1500, 700, -520) : FLinearColor(60, 35, -120));
 			if (bRain) M->SetVectorParameterValue("Colour", FLinearColor(.42f, .5f, .56f));
 			if (bDust) M->SetVectorParameterValue("Colour", FLinearColor(.62f, .4f, .2f));
-			if (bAsh) M->SetVectorParameterValue("Colour", FLinearColor(.09f, .07f, .1f));
-			M->SetScalarParameterValue("Size", i ? 0.f : bAsh ? .4f : .8f);
+			if (bAsh) M->SetVectorParameterValue("Colour", i ? FLinearColor(.08f, .06f, .055f) : FLinearColor(.34f, .25f, .22f));
+			M->SetScalarParameterValue("Size", i ? 0.f : bAsh ? .6f : .8f);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetCastShadow(false);
 			C->SetupAttachment(RootComponent);
@@ -228,8 +231,9 @@ void AWildWorld::BuildGround()
 	Water->CreateMeshSection(0, {FVector(Area.Min, Z), FVector(Area.Max.X, Area.Min.Y, Z), FVector(Area.Max, Z), FVector(Area.Min.X, Area.Max.Y, Z)}, {0, 2, 1, 0, 3, 2},
 		{FVector::UpVector, FVector::UpVector, FVector::UpVector, FVector::UpVector}, {FVector2D(0, 0), FVector2D(1, 0), FVector2D(1, 1), FVector2D(0, 1)},
 		TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+	if (HasLava()) { Water->SetMaterial(0, UHuntArt::Get(this)->Material("M_Lava")); return; }
 	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(UHuntArt::Get(this)->Material("M_Water"), this);
-	M->SetVectorParameterValue("Colour", Kind == EWild::Savanna ? FLinearColor(.07f, .19f, .2f) : Kind == EWild::Swamp ? FLinearColor(.045f, .075f, .035f) : Kind == EWild::Jungle ? FLinearColor(.03f, .2f, .17f) : Kind == EWild::Ruins ? FLinearColor(.24f, .06f, .36f) : FLinearColor(.05f, .16f, .19f));
+	M->SetVectorParameterValue("Colour", Kind == EWild::Savanna ? FLinearColor(.07f, .19f, .2f) : Kind == EWild::Swamp ? FLinearColor(.045f, .075f, .035f) : Kind == EWild::Jungle ? FLinearColor(.03f, .2f, .17f) : FLinearColor(.05f, .16f, .19f));
 	M->SetScalarParameterValue("Shine", Kind == EWild::Swamp ? .09f : Kind == EWild::Savanna ? .3f : .5f);   // murky water mirrors little of the sky
 	Water->SetMaterial(0, M);
 }
@@ -288,13 +292,61 @@ void AWildWorld::BuildCamp()
 	Overview->SetWorldLocationAndRotation(Eye, (Ground(Cx - 100, Cy - 250, 160) - Eye).Rotation());
 }
 
-void AWildWorld::AddTrack(const FVector& Where, float Yaw, bool bDartTrail)
+FVector AWildWorld::OffLava(const FVector& P, float Gap)
+{
+	const float Off = P.Y - LavaMiddle(P.X);
+	return HasLava() && FMath::Abs(Off) < Gap ? FVector(P.X, LavaMiddle(P.X) + (Off < 0.f ? -Gap : Gap), P.Z) : P;
+}
+
+void AWildWorld::BuildVolcano()
+{
+	// Far away behind the camp, where the waiting screen looks, and a small one on the other side.
+	const FVector Big(-15000.f, -27000.f, -900.f), Small(17000.f, 27500.f, -900.f);
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const FTransform At(FRotator(0, i * 130.f, 0), i ? Small : Big, FVector(i ? .6f : 1.15f));
+		for (const FName Part : {FName("Volcano"), FName("VolcanoGlow"), FName("VolcanoSmoke")})
+		{
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetStaticMesh(UHuntArt::Get(this)->Mesh(Part));
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(false);
+			C->SetupAttachment(RootComponent);
+			C->RegisterComponent();
+			C->SetWorldTransform(At);
+			if (Part == "VolcanoSmoke") Plumes.Add(C);
+		}
+	}
+	TArray<FTransform> Slabs;
+	for (const float X : Bridges)
+	{
+		const float Mid = LavaMiddle(X);
+		Slabs.Add(FTransform(FRotator::ZeroRotator, FVector(X, Mid, FMath::Max(Height(X, Mid - BridgeHalf), Height(X, Mid + BridgeHalf)) - 6.f)));
+	}
+	AddInstances("Bridge", Slabs, true, true, 0);
+	for (int32 i = 0; i < 9; ++i)   // the lava lights up its banks
+	{
+		const float X = -8000.f + i * 2000.f;
+		UPointLightComponent* Light = NewObject<UPointLightComponent>(this);
+		Light->SetLightColor(FLinearColor(1.f, .3f, .06f));
+		Light->SetAttenuationRadius(1700.f);
+		Light->SetCastShadows(false);
+		Light->SetIntensityUnits(ELightUnits::Unitless);
+		Light->SetIntensity(26.f);
+		Light->SetSpecularScale(.2f);
+		Light->SetupAttachment(RootComponent);
+		Light->RegisterComponent();
+		Light->SetWorldLocation(FVector(X, LavaMiddle(X), WaterZ() + 260.f));
+	}
+}
+
+void AWildWorld::AddTrack(const FVector& Where, float Yaw, int32 Which)
 {
 	if (Depth(Where.X, Where.Y) > 8.f) return;   // water hides tracks
-	const int32 Which = bDartTrail ? 1 : 0, Slot = NextTrack[Which];
+	const int32 Slot = NextTrack[Which];
 	NextTrack[Which] = (Slot + 1) % MaxTracks;
 	const FVector P = Ground(Where.X, Where.Y, 1.f);
-	Tracks[Which * MaxTracks + Slot] = {P, float(GetWorld()->GetTimeSeconds()), bDartTrail};
+	Tracks[Which * MaxTracks + Slot] = {P, float(GetWorld()->GetTimeSeconds()), Which > 0};
 	const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, GroundNormal(P.X, P.Y)) * FQuat(FRotator(0, Yaw, 0));
 	TrackMeshes[Which]->UpdateInstanceTransform(Slot, FTransform(Q, P, FVector(1.35f, 1.35f, .4f)), true, true, true);
 }
@@ -527,12 +579,80 @@ void AWildWorld::PosePhoto(int32 N)
 		else { G.Upright = 1.f; G.Walk = N % 2; G.Stride = N * 1.3f; }
 		if (N % 12 > 9) { G = FGait(); A->Gun = 2; }
 	}
+	static const bool bGaits = FParse::Param(FCommandLine::Get(), TEXT("HuntGaits"));   // six pictures of a walk, then of a run
+	if (bGaits)
+	{
+		G = FGait();
+		G.Walk = 1.f; G.Run = N % 12 > 5;
+		G.Stride = (N % 6) * PI / 3.f;
+	}
 	A->HoldPose(G);
 	Model = A;
-	const FVector Look = FRotator(0, 60 + (N % 12 == 0 ? 25 : N % 12 == 1 ? 160 : 70), 0).Vector();
+	const FVector Look = FRotator(0, bGaits ? 150.f : 60 + (N % 12 == 0 ? 25 : N % 12 == 1 ? 160 : 70), 0).Vector();
 	const FVector Mid = Ground(Camp.X, Camp.Y + 700, Sp.Half * (bDance ? 1.4f : .95f)), Cam = Mid + Look * (Sp.Half * 2.6f + (bDance ? 330.f : 170.f)) + FVector(0, 0, 45);
 	Overview->SetWorldLocationAndRotation(Cam, (Mid - Cam).Rotation());
 	Overview->SetFieldOfView(60.f);
+}
+
+void AWildWorld::Parade(float Dt)
+{
+	const FVector2D From(Camp.X - 1500.f, Camp.Y + 900.f);
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (ParadeTime < 0.f)
+	{
+		ParadeTime = 0.f;
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Model = GetWorld()->SpawnActor<AAnimalCharacter>(AAnimalCharacter::ClassFor(Kind), Ground(From.X, From.Y, 70), FRotator::ZeroRotator, P);
+		Model2 = GetWorld()->SpawnActor<AHunterCharacter>(Ground(From.X + 60, From.Y + 1100, 94), FRotator::ZeroRotator, P);
+		if (PC && PC->GetHUD()) PC->GetHUD()->bShowHUD = false;
+	}
+	ParadeTime += Dt;
+	// What to do from when on: seconds, forwards, sideways, sprint, turn (degrees a second), jump, crouch
+	struct FAct { float T, X, Y; bool bRun; float Turn; bool bJump, bLow; };
+	static const FAct Acts[] = {{0, 0, 0, false, 0, false, false}, {.6f, 1, 0, false, 0, false, false}, {2.4f, 1, 0, true, 0, false, false}, {4.f, 1, 0, true, 110, false, false}, {5.6f, 1, 0, true, -110, false, false}, {7.2f, 1, 0, true, 0, true, false}, {7.4f, 1, 0, true, 0, false, false}, {8.8f, 0, 0, false, 0, false, false}, {9.6f, 0, 0, false, 100, false, false}, {10.6f, 0, 1, false, 0, false, false}, {12.f, -1, 0, false, 0, false, false}, {13.4f, 1, 0, false, 0, false, true}, {15.f, 0, 0, false, 0, false, false}};
+	const FAct* Act = &Acts[0];
+	for (const FAct& A : Acts) if (ParadeTime >= A.T) Act = &A;
+	int32 n = 0;
+	for (AActor* It : {static_cast<AActor*>(Model), static_cast<AActor*>(Model2)})
+	{
+		AHuntCharacter* C = Cast<AHuntCharacter>(It);
+		if (!C) continue;
+		if (!C->Controller) { AAIController* Brain = GetWorld()->SpawnActor<AAIController>(); Brain->SetActorTickEnabled(false); Brain->Possess(C); C->GetCharacterMovement()->SetMovementMode(MOVE_Walking); }
+		C->Controller->SetControlRotation(C->Controller->GetControlRotation() + FRotator(0, Act->Turn * Dt, 0));
+		C->SetActorRotation(FRotator(0, C->Controller->GetControlRotation().Yaw, 0));
+		C->HuntMove()->bWantsSprint = Act->bRun;
+		if (Act->X || Act->Y) C->AddMovementInput(C->GetActorRotation().RotateVector(FVector(Act->X, Act->Y, 0)));
+		if (Act->bJump) C->Jump(); else C->StopJumping();
+		if (Act->bLow) C->Crouch(); else C->UnCrouch();
+		// How fast do the feet on the ground slide?
+		TInlineComponentArray<UStaticMeshComponent*> Parts(C);
+		for (UStaticMeshComponent* S : Parts)
+		{
+			const FString Name = S->GetStaticMesh() ? S->GetStaticMesh()->GetName() : FString();
+			if (!Name.Contains(TEXT("Shin")) && !S->GetName().Contains(TEXT("Shin"))) continue;
+			const FVector Tip = S->GetComponentTransform().TransformPosition(FVector(0, 0, S->GetName().Contains(TEXT("Hunter")) ? -46.f : -46.f));
+			if (const FVector* Old = OldFeet.Find(S)) if (Tip.Z - Height(Tip.X, Tip.Y) < 5.f && Old->Z - Height(Old->X, Old->Y) < 5.f && Dt > 0.f) { Skid[n] += (Tip - *Old).Size2D() / Dt; ++Standing[n]; }
+			OldFeet.Add(S, Tip);
+		}
+		++n;
+	}
+	static float NextLog = 0.f;
+	if (ParadeTime > NextLog && Model)
+	{
+		NextLog = ParadeTime + .4f;
+		UE_LOG(LogHunt, Log, TEXT("Parade %.1f: speed %d, feet on the ground slide %d (animal) and %d (hunter) cm/s"), ParadeTime, FMath::RoundToInt(Model->GetVelocity().Size2D()), FMath::RoundToInt(Skid[0] / FMath::Max(1, Standing[0])), FMath::RoundToInt(Skid[1] / FMath::Max(1, Standing[1])));
+		Skid[0] = Skid[1] = 0.f; Standing[0] = Standing[1] = 0;
+	}
+	static const bool bMan = FParse::Param(FCommandLine::Get(), TEXT("HuntMan"));
+	if (Model && Model2)
+	{
+		const FVector Mid = (bMan ? Model2 : Model)->GetActorLocation();
+		const FVector Cam = FVector(Mid.X + 60.f, Mid.Y + 390.f, FMath::Max(Mid.Z + 45.f, Height(Mid.X + 60.f, Mid.Y + 390.f) + 60.f));
+		Overview->SetWorldLocationAndRotation(Cam, (Mid - Cam).Rotation());
+		Overview->SetFieldOfView(62.f);
+	}
+	if (ParadeTime < 16.f) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/shot%04d.png"), ShotNumber++), false, false);
 }
 
 void AWildWorld::Tick(float DeltaSeconds)
@@ -540,6 +660,9 @@ void AWildWorld::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const float Now = GetWorld()->GetTimeSeconds();
 	FireLight->SetIntensity(20.f + 5.f * FMath::Sin(Now * 11.f) + 3.f * FMath::Sin(Now * 23.f));
+	for (UStaticMeshComponent* P : Plumes) P->SetWorldRotation(FRotator(0, Now * .7f, 0));
+	static const bool bParade = FParse::Param(FCommandLine::Get(), TEXT("HuntParade"));
+	if (bParade && HasAuthority() && Now > 6.f) { Parade(DeltaSeconds); return; }
 	if (bNextPhoto) { bNextPhoto = false; NextPhoto(); }
 	if (ShotEvery > 0.f && Now > NextShot)
 	{
@@ -551,12 +674,12 @@ void AWildWorld::Tick(float DeltaSeconds)
 	// Hunters get the worst of it; an animal knows its own home.
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	const float Force = Weather(), Seen = Force * (PC && Cast<AAnimalCharacter>(PC->GetPawn()) ? .4f : 1.f);
-	if (Seen > 0.f || WeatherSeen > 0.f || Kind == EWild::Mountain)
+	if (Seen > 0.f || WeatherSeen > 0.f || Snow[0])
 	{
 		struct FStorm { float Thick, Most, Sun; FLinearColor Colour; };
 		static const FStorm Storms[WildCount] = {
 			{.6f, .99f, .5f, FLinearColor(.5f, .54f, .56f)}, {.75f, .99f, .6f, FLinearColor(.62f, .38f, .17f)}, {.32f, .98f, .8f, FLinearColor(.5f, .58f, .7f)},
-			{.75f, .99f, .7f, FLinearColor(.3f, .36f, .27f)}, {.34f, .97f, .3f, FLinearColor(.24f, .31f, .33f)}, {.5f, .98f, .45f, FLinearColor(.3f, .2f, .3f)}};
+			{.75f, .99f, .7f, FLinearColor(.3f, .36f, .27f)}, {.34f, .97f, .3f, FLinearColor(.24f, .31f, .33f)}, {.5f, .98f, .45f, FLinearColor(.2f, .11f, .085f)}};
 		const FStorm& W = Storms[int32(Kind)];
 		WeatherSeen = Seen;
 		for (UStaticMeshComponent* C : Snow) if (C && PC && PC->PlayerCameraManager) C->SetWorldLocation(PC->PlayerCameraManager->GetCameraLocation());

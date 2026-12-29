@@ -110,10 +110,10 @@ FLinearColor AWildWorld::GroundColour(const FVector& P)
 		Trodden = FLinearColor(122, 88, 56);
 		break;
 	case EWild::Ruins:
-		Col = FMath::Lerp(FLinearColor(104, 84, 116), FLinearColor(124, 98, 132), FMath::SmoothStep(-.22f, .22f, Patch));
-		Col = FMath::Lerp(Col, FLinearColor(82, 104, 104), .6f * FMath::SmoothStep(.08f, .32f, Fine));
-		if (CreekDistance(P.X, P.Y) < 440.f) Col = FMath::Lerp(FLinearColor(150, 128, 150), Col, FMath::SmoothStep(260.f, 440.f, CreekDistance(P.X, P.Y)));
-		Trodden = FLinearColor(134, 112, 112);
+		Col = FMath::Lerp(FLinearColor(62, 53, 54), FLinearColor(82, 70, 68), FMath::SmoothStep(-.22f, .22f, Patch));
+		Col = FMath::Lerp(Col, FLinearColor(108, 58, 42), .55f * FMath::SmoothStep(.08f, .32f, Fine));
+		Col = FMath::Lerp(FLinearColor(196, 74, 26), Col, FMath::SmoothStep(300.f, 520.f, CreekDistance(P.X, P.Y)));   // baked by the lava
+		Trodden = FLinearColor(104, 86, 78);
 		break;
 	}
 	if (Wet > 0.f) Col *= .8f;
@@ -133,7 +133,7 @@ void AWildWorld::SetMood()
 		{FRotator(-29, -140, 0), 5.2f, FLinearColor(1.f, .93f, .84f), 1.4f, .012f, .75f, .05f, FLinearColor(.5f, .58f, .7f), .1f, FLinearColor(1.3f, 1.55f, 1.9f)},
 		{FRotator(-38, 60, 0), 3.8f, FLinearColor(1.f, .94f, .72f), 3.4f, .17f, .96f, .1f, FLinearColor(.24f, .3f, .2f), .6f, FLinearColor::White},
 		{FRotator(-52, 50, 0), 7.6f, FLinearColor(1.f, .92f, .74f), 2.f, .02f, .75f, .1f, FLinearColor(.26f, .38f, .28f), .45f, FLinearColor(1.4f, 1.7f, 2.1f)},
-		{FRotator(-21, 150, 0), 6.6f, FLinearColor(1.f, .7f, .5f), 2.4f, .012f, .7f, .1f, FLinearColor(.44f, .28f, .46f), .55f, FLinearColor(1.7f, 1.15f, 2.1f)},
+		{FRotator(-24, 150, 0), 6.6f, FLinearColor(1.f, .7f, .52f), 2.8f, .009f, .6f, .1f, FLinearColor(.3f, .08f, .04f), .8f, FLinearColor(1.7f, .52f, .36f)},
 	};
 	const FMood& M = Moods[int32(Kind)];
 	Sun->SetRelativeRotation(M.Sun);
@@ -194,7 +194,7 @@ void AWildWorld::BuildPlants()
 	{
 		const FString Name = S.Key.ToString();
 		auto Is = [&](std::initializer_list<const TCHAR*> Names) { for (const TCHAR* N : Names) if (Name.StartsWith(N)) return true; return false; };
-		const bool bSolid = Is({TEXT("Maple"), TEXT("Pine"), TEXT("Rock"), TEXT("Log"), TEXT("Acacia"), TEXT("Baobab"), TEXT("Mound"), TEXT("SnowPine"), TEXT("SnowRock"), TEXT("Cypress"), TEXT("Kapok"), TEXT("Palm"), TEXT("Tower"), TEXT("RuinWall"), TEXT("Pillar"), TEXT("Crystal")});
+		const bool bSolid = Is({TEXT("Maple"), TEXT("Pine"), TEXT("Rock"), TEXT("Log"), TEXT("Acacia"), TEXT("Baobab"), TEXT("Mound"), TEXT("SnowPine"), TEXT("SnowRock"), TEXT("Cypress"), TEXT("Kapok"), TEXT("Palm"), TEXT("Tower"), TEXT("RuinWall"), TEXT("Pillar"), TEXT("Crystal"), TEXT("Basalt")});
 		const bool bSmall = Is({TEXT("Grass"), TEXT("Mushroom"), TEXT("Reeds"), TEXT("Fern"), TEXT("Litter"), TEXT("Lily"), TEXT("Flower")}), bField = Is({TEXT("TallGrass")});
 		AddInstances(S.Key, S.Value, bSolid, !bSmall && !bField, bSmall ? 6000.f : bField ? 9500.f : 0.f);
 		Total += S.Value.Num();
@@ -476,6 +476,7 @@ void AWildWorld::PlantRuins(FPlanter& Plant)
 {
 	FRandomStream& R = Plant.R;
 	auto Dry = [](const FVector2D& P, float Gap) { return CreekDistance(P.X, P.Y) >= Gap; };
+	for (const float X : Bridges) for (int32 i = -4; i <= 4; ++i) Plant.Block(FVector2D(X, LavaMiddle(X) + i * 260.f), 230.f);   // keep the bridges free
 	auto Even = [](const FVector2D& P, float Far) { float Low = 1e9f, High = -1e9f; for (int32 i = 0; i < 8; ++i) { const FVector2D Q = P + FVector2D(FRotator(0, i * 45.f, 0).Vector()) * Far; const float H = Height(Q.X, Q.Y); Low = FMath::Min(Low, H); High = FMath::Max(High, H); } return High - Low; };
 	int32 Towers = 0;
 	for (int32 i = 0; i < 900 && Towers < 14; ++i)
@@ -504,7 +505,9 @@ void AWildWorld::PlantRuins(FPlanter& Plant)
 	{
 		const FVector2D P = Plant.Random(PlayHalfSize + 1800.f);
 		if (!Plant.Free(P, 260.f, 1500.f) || !Dry(P, 440.f)) continue;
-		if (R.FRand() < .3f) { Plant.Put(Plant.Pick(TEXT("Crystal"), 3), P, R.FRandRange(.6f, 1.7f), 6.f, true); Plant.Block(P, 110.f); }
+		const float Sort = R.FRand();
+		if (Sort < .13f) { Plant.Put(Plant.Pick(TEXT("Crystal"), 3), P, R.FRandRange(.6f, 1.7f), 6.f, true); Plant.Block(P, 110.f); }
+		else if (Sort < .4f) { Plant.Put(Plant.Pick(TEXT("Basalt"), 2), P, R.FRandRange(.8f, 1.6f), 20.f); Plant.Block(P, 170.f); }
 		else { Plant.Put(R.FRand() < .5f ? "Maple4" : "Maple5", P, R.FRandRange(.75f, 1.15f)); Plant.Block(P, 170.f); }
 	}
 	for (int32 i = 0; i < 150; ++i)
@@ -528,6 +531,6 @@ void AWildWorld::PlantRuins(FPlanter& Plant)
 	for (int32 i = 0; i < 260; ++i)
 	{
 		const FVector2D P = Plant.Random(PlayHalfSize);
-		if (Dry(P, 400.f)) Plant.Put("Mushroom", P, R.FRandRange(.9f, 2.4f));
+		if (Dry(P, 400.f)) Plant.Put("Ember", P, R.FRandRange(.9f, 2.4f));
 	}
 }

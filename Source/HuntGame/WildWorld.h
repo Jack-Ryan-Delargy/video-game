@@ -30,6 +30,14 @@ public:
 	static float WaterZ();
 	/** How deep the water is here, or 0. */
 	static float Depth(float X, float Y);
+	/** The volcano's river is lava. Its middle, for this X, and the bridges across it. */
+	static bool HasLava() { return Kind == EWild::Ruins; }
+	static float LavaMiddle(float X) { return 900.f + 750.f * FMath::Sin(X / 2600.f); }
+	static constexpr float Bridges[4] = {-6500.f, -2200.f, 2200.f, 6500.f}, BridgeHalf = 620.f;
+	/** Do these feet touch lava? Not on a bridge, on frozen rock or in the air. */
+	static bool InLava(const FVector& Feet) { return HasLava() && Depth(Feet.X, Feet.Y) > 6.f && Feet.Z < WaterZ() + 6.f; }
+	/** The nearest dry place beside the lava, on the same side. */
+	static FVector OffLava(const FVector& P, float Gap = 620.f);
 	/** Ground, or the top of the water. */
 	static FVector Surface(float X, float Y, float Up = 0.f) { return FVector(X, Y, Height(X, Y) + Depth(X, Y) + Up); }
 	/** 0 on a clear day, 1 when the map's bad weather is at its worst: fog, dust, a blizzard or rain. The same on every PC. */
@@ -49,8 +57,9 @@ public:
 	/** The cooking pot, a good walk away from the cages. */
 	FVector PotSpot() const { return Pot; }
 
-	/** Tracks are drawn locally by each PC from the deer it sees running. */
-	void AddTrack(const FVector& Where, float Yaw, bool bDartTrail);
+	/** Tracks are drawn locally by each PC from the deer it sees running. Sort: 0 is a footprint, 1 a drop from a dart wound, 2 a glowing print of a dragon that got too hot. */
+	void AddTrack(const FVector& Where, float Yaw, int32 Sort);
+	static constexpr int32 TrackSorts = 3;
 	/** Newest track within Radius of a point, used by the computer-controlled hunter. */
 	bool FindFreshTrack(const FVector& Near, float Radius, FVector& Out) const;
 	void ClearTracks();
@@ -92,7 +101,7 @@ private:
 	TArray<FVector> Bushes;
 	struct FTrack { FVector Where; float Time; bool bDart; };
 	TArray<FTrack> Tracks;
-	int32 NextTrack[2] = {0, 0};
+	int32 NextTrack[TrackSorts] = {0, 0, 0};
 	float NextTrackSweep = 0.f;
 	float FogThickness = .01f, FogMost = .7f, SunBright = 7.f, WeatherSeen = 0.f;
 	FLinearColor FogColour = FLinearColor::White;
@@ -106,6 +115,11 @@ private:
 	void NextPhoto();
 	/** Pictures of this map's animal in every pose (-HuntPoses). */
 	void PosePhoto(int32 N);
+	/** For tests: an animal and a hunter walk, run, turn, jump, stop, sneak and go sideways, seen from beside them. */
+	void Parade(float Dt);
+	float ParadeTime = -1.f, Skid[2] = {0.f, 0.f};
+	int32 Standing[2] = {0, 0};
+	TMap<USceneComponent*, FVector> OldFeet;
 	int32 Photo = -1;
 	/** Fires thousands of test shots and counts those stopped by something that is not drawn there (-HuntShotTest). */
 	void ShotTest();
@@ -122,5 +136,8 @@ private:
 	UPROPERTY() TObjectPtr<class UPostProcessComponent> Post;
 	UPROPERTY() TObjectPtr<class UPointLightComponent> FireLight;
 	UPROPERTY() TObjectPtr<class UCameraComponent> Overview;
-	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TrackMeshes[2];
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TrackMeshes[TrackSorts];
+	/** The great volcano behind the camp, and its smoke. */
+	void BuildVolcano();
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Plumes;
 };

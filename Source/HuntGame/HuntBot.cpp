@@ -108,6 +108,26 @@ void AHuntBot::Steer(ACharacter* Me, const FVector& To, float Dt)
 	const float Now = GetWorld()->GetTimeSeconds();
 	const FVector From = Me->GetActorLocation();
 	FVector Want = (To - From).GetSafeNormal2D();
+	AAnimalCharacter* Hot = Cast<AAnimalCharacter>(Me);
+	if (Hot && AWildWorld::HasLava() && Hot->IsInLava() && Hot->Heat > (SideBias > 0.f ? .7f : 1.2f)) Want = (AWildWorld::OffLava(From) - From).GetSafeNormal2D();   // some know when to get out
+	if (!Hot && AWildWorld::HasLava())
+	{
+		// Wizards cross the lava on a bridge.
+		const FVector End = AWildWorld::OffLava(To, 700.f);
+		const float Mid = AWildWorld::LavaMiddle(From.X), Here = From.Y < Mid ? -1.f : 1.f, There = End.Y < AWildWorld::LavaMiddle(End.X) ? -1.f : 1.f;
+		float Bridge = AWildWorld::Bridges[0];
+		for (const float X : AWildWorld::Bridges) if (FMath::Abs(X - From.X) + FMath::Abs(X - End.X) < FMath::Abs(Bridge - From.X) + FMath::Abs(Bridge - End.X)) Bridge = X;
+		const float BridgeMid = AWildWorld::LavaMiddle(Bridge), Out = AWildWorld::BridgeHalf + 90.f;
+		const bool bOn = FMath::Abs(From.X - Bridge) < 125.f && FMath::Abs(From.Y - BridgeMid) < Out;
+		Want = (End - From).GetSafeNormal2D();
+		if (bOn || Here != There)
+		{
+			const FVector Foot(Bridge, BridgeMid + Here * Out, 0), Far(Bridge, BridgeMid + There * Out, 0);
+			const bool bCross = bOn || FVector::Dist2D(From, Foot) < 110.f;
+			Want = ((bCross ? Far + FVector(0, There * 60.f, 0) : Foot) - From).GetSafeNormal2D();
+			if (bCross || FVector::Dist2D(From, Foot) < 350.f) { Me->AddMovementInput(Want); StuckTime = 0.f; return; }
+		}
+	}
 	if (Now < DodgeUntil) Want = FRotator(0, DodgeYaw, 0).Vector();
 	const float Ahead = 160.f + Me->GetVelocity().Size2D() * .45f;
 	FCollisionQueryParams Q(NAME_None, false, Me);
@@ -118,6 +138,7 @@ void AHuntBot::Steer(ACharacter* Me, const FVector& To, float Dt)
 	{
 		// Look from chest height and follow the slope, so hills are not mistaken for walls.
 		const FVector A = From + FVector(0, 0, 40), P = From + Dir * Ahead;
+		if (!Animal && AWildWorld::HasLava() && AWildWorld::Depth(P.X, P.Y) > 0.f) return false;
 		if (!Animal && AWildWorld::Kind == EWild::Mountain && From.Z - 92.f - AWildWorld::Height(P.X, P.Y) > 420.f) return false;   // people do not walk off cliffs
 		return !GetWorld()->SweepTestByChannel(A, AWildWorld::Ground(P.X, P.Y, 125.f), FQuat::Identity, ECC_WorldStatic, Shape, Q);
 	};
@@ -217,6 +238,7 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 				const FVector Try = RandomSpot(Here, 3500.f);
 				const FVector Away = (Here - Danger->GetActorLocation()).GetSafeNormal2D(), Dir = (Try - Here).GetSafeNormal2D();
 				float Score = (Away | Dir) * 2000.f + FVector::Dist2D(Try, Danger->GetActorLocation()) * .6f;
+				if (AWildWorld::HasLava() && AWildWorld::Depth(Try.X, Try.Y) > 0.f && Me->Heat < .3f) Score += 1500.f;   // wizards cannot follow
 				if (Me->Kind == EWild::Swamp) Score += FMath::Min(90.f, AWildWorld::Depth(Try.X, Try.Y)) * 16.f;
 				if (Me->Kind == EWild::Mountain) Score += (Try.Z - Here.Z) * 1.3f;
 				if (Score > BestScore) { BestScore = Score; Goal = Try; }
@@ -397,6 +419,11 @@ void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
 			LookAt = Seen->GetActorLocation() + Lead + FVector(0, 0, 25);
 			Me->SetSprint(D > 1500.f);
 			if (D > 700.f) Steer(Me, Seen->GetActorLocation(), Dt);
+			if (Seen->IsInLava() && D < 2400.f && Me->FreezeFraction() >= 1.f && FMath::FRand() < Dt * 1.2f)
+			{
+				SetControlRotation((Seen->GetActorLocation() - Me->GetPawnViewLocation()).Rotation());
+				Me->CastFreeze();
+			}
 			if (D < 2600.f && Now - AimSince > .7f && Now > NextShot && Me->ReloadFraction() >= 1.f)
 			{
 				const float Miss = D * .035f + Seen->GetVelocity().Size() * .07f;   // roughly a casual player's aim

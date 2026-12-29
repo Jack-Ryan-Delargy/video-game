@@ -1,5 +1,6 @@
 #pragma once
 #include "HuntCharacter.h"
+#include "WildRig.h"
 #include "HunterCharacter.generated.h"
 
 enum class EHuntItem : uint8;
@@ -31,6 +32,18 @@ public:
 	/** A wizard's Q: a jump of up to 10 m through anything. Traps counts how many are ready. */
 	static constexpr int32 FreeBlinks = 2;
 	static constexpr float BlinkSeconds = 9.f, BlinkFar = 1000.f;
+	/** A wizard's R: turns lava into rock. */
+	void CastFreeze();
+	/** Where the spell would land, if there is lava in sight there. */
+	bool FreezeSpot(FVector& Where) const;
+	float FreezeFraction() const { return FMath::Clamp(1.f - (FreezeReady - ServerNow()) / FreezeSeconds, 0.f, 1.f); }
+	UPROPERTY(Replicated) float FreezeReady = 0.f;
+	static constexpr float FreezeSeconds = 35.f, FreezeFar = 3000.f;
+	/** Fell into lava: flies through the air with its robes on fire. */
+	bool IsBurning() const { return ServerNow() < BurnUntil; }
+	UPROPERTY(Replicated) float BurnUntil = 0.f;
+	static constexpr float BurnSeconds = 4.5f;
+	float LavaAgainAt = 0.f;
 	bool PickUp(EHuntItem Item);
 	/** Hit by an animal's dart: the world swims and the legs will not behave. */
 	bool IsWoozy() const { return ServerNow() < WoozyUntil; }
@@ -73,10 +86,13 @@ public:
 
 protected:
 	virtual void OnFootstep(float Speed) override;
+	virtual int32 StepCount() const override { return FMath::FloorToInt(Gait.Stride / PI); }
 	virtual float SprintSeconds() const override { return 7.f; }
 	UFUNCTION(Server, Reliable) void ServerFire(FVector_NetQuantize From, FVector_NetQuantizeNormal Direction);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastFired();
 	UFUNCTION(Server, Reliable) void ServerPlaceTrap();
+	UFUNCTION(Server, Reliable) void ServerFreeze(FVector_NetQuantize Where);
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Flames;
 	UFUNCTION(Server, Reliable) void ServerBlink(float Yaw);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastBlink(FVector_NetQuantize From);
 	float NextBlink = 0.f, SparkUntil = 0.f;
@@ -89,7 +105,8 @@ protected:
 	float LastShot = -100.f;
 	float LastHit = -100.f, LastHead = -100.f;
 	float Kick = 0.f;
-	float FallBlend = 0.f, WoozyBlend = 0.f;
+	float FallBlend = 0.f, WoozyBlend = 0.f, AirBlend = 0.f, HipYaw = 0.f, FootLift[2] = {0.f, 0.f};
+	FGait Gait;
 	UPROPERTY() TObjectPtr<USceneComponent> Rig;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Stars;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Mess;

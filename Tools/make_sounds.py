@@ -90,3 +90,7 @@ save("S_TauntDragon", 1.7, lambda t: (dr(buzz(sweep(120, 62, t, 1.1) + .5 * math
 save("S_Spell", .7, lambda t: sum(note(t, k * .035, f, 9) for k, f in enumerate((660, 880, 1175, 1568, 2093))) + .5 * ds(noise()) * math.exp(-t * 14) + .5 * tone(420 - 300 * t, t) * math.exp(-t * 9))
 save("S_Blink", .55, lambda t: math.sin(2 * math.pi * (260 * t + 1700 * t * t)) * min(1, t * 30) * math.exp(-t * 5) + note(t, .28, 1760, 12) + note(t, .33, 2637, 12))
 br = lowpass(.16); save("S_Breath", 1.1, lambda t: br(noise()) * min(1, t * 6) * min(1, (1.1 - t) * 3) * (1 + .3 * math.sin(2 * math.pi * 27 * t)) + .12 * tone(70, t) * min(1, (1.1 - t) * 3))
+# The volcano: being shot out of lava, a sizzle, and lava freezing solid
+lv = lowpass(.25); save("S_Lava", 1.5, lambda t: lv(noise()) * math.exp(-t * 3.2) * (1 + .5 * math.sin(2 * math.pi * 21 * t)) + .55 * math.sin(2 * math.pi * (300 * t + 520 * t * t) + 2.5 * math.sin(2 * math.pi * 9 * t)) * min(1, t * 12) * math.exp(-t * 2.4) + .8 * tone(110 - 60 * t, t) * math.exp(-t * 9))
+sz = lowpass(.8); save("S_Sizzle", .7, lambda t: (sz(noise()) - .4 * noise()) * min(1, t * 30) * math.exp(-t * 5) + .35 * tone(170 + 240 * t, t) * math.exp(-t * 13))
+fz = lowpass(.7); save("S_Freeze", 1.3, lambda t: sum(note(t, k * .055, f, 7) for k, f in enumerate((2637, 2093, 2349, 1760, 1976, 1397, 1568, 1175))) * .5 + (fz(noise()) if random.random() < .25 else 0) * math.exp(-t * 4) + .7 * tone(90, t) * math.exp(-max(0, t - .45) * 14) * (1 if t > .45 else 0))

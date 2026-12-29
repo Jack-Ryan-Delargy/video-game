@@ -238,10 +238,16 @@ icons["dragon"] = i
 i = Icon(); i.dot(50, 74, 46, 13).poly((24, 72), (40, 30), (62, 4), (84, 14), (68, 22), (76, 72)); i.line((27, 62), (74, 62), w=6, on=0); i.dot(52, 42, 6, on=0); icons["wizard"] = i
 i = Icon(); i.arc(50, 50, 40, 20, 160, 8).arc(50, 50, 40, 200, 340, 8).arc(50, 50, 24, 110, 250, 7).arc(50, 50, 24, 290, 430, 7).dot(50, 50, 9); icons["blink"] = i
 i = Icon(); i.poly(*[(62 + math.sin(k * math.pi / 4) * (34 if k % 2 == 0 else 12), 38 - math.cos(k * math.pi / 4) * (34 if k % 2 == 0 else 12)) for k in range(8)]); i.line((40, 58), (8, 90), w=8).line((56, 70), (38, 90), w=5).line((30, 46), (12, 64), w=5); icons["spell"] = i
+i = Icon()
+for k in range(6):   # a snowflake
+    a = k * math.pi / 3; c, s = math.cos(a), math.sin(a); at = lambda r, o=0: (50 + c * r - s * o, 50 + s * r + c * o)
+    i.line((50, 50), at(45), w=8).line(at(26), at(40, 13), w=6).line(at(26), at(40, -13), w=6)
+icons["freeze"] = i
+i = Icon(); i.poly(*[(50 + x, y) for x, y in ((0, 4), (13, 22), (26, 36), (33, 56), (28, 78), (12, 94), (-12, 94), (-28, 78), (-33, 58), (-24, 38), (-14, 50), (-10, 26))]).poly(*[(50 + x, y) for x, y in ((2, 50), (13, 66), (12, 82), (0, 90), (-12, 82), (-12, 68))], on=0); icons["flame"] = i
 ORDER = ["deer", "hunter", "clock", "dart", "net", "bush", "bounce", "taunt", "lock", "tree", "star", "bolt", "paw", "eye", "aim", "friends",
          "kangaroo", "goat", "otter", "monkey", "kick", "ram", "fish", "poop", "map", "shuffle", "swing", "drop",
          "coin", "whistle", "drone", "smoke", "key", "decoy", "food", "reload",
-         "dragon", "wizard", "blink", "spell"]
+         "dragon", "wizard", "blink", "spell", "freeze", "flame"]
 sheet = Image.new("RGBA", (1024, 256 * math.ceil(len(ORDER) / 4)))   # IconRows in LowPoly.h is the number of rows
 for n, name in enumerate(ORDER):
     shape = grow(icons[name].m.resize((400, 400), Image.Resampling.LANCZOS), 5)

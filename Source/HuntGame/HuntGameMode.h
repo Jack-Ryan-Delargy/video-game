@@ -39,6 +39,10 @@ public:
 	void KnockDown(AAnimalCharacter* Animal, AHunterCharacter* Hunter, const FString& News);
 	/** A hunter who was just shoved hit the ground far below. */
 	void Fell(AHunterCharacter* Hunter);
+	/** The volcano: a wizard touched the lava, a dragon stayed in it for too long, and a spell turned some of it to rock. */
+	void Burn(AHunterCharacter* Hunter);
+	void Overheat(AAnimalCharacter* Dragon);
+	void Freeze(AHunterCharacter* Hunter, const FVector& Where);
 	/** Mud in the eyes, more or less. */
 	void Splat(AAnimalCharacter* Animal, AHunterCharacter* Hunter);
 	/** Opens the next map for everyone, between rounds. */
