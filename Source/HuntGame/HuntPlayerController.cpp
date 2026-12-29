@@ -2,6 +2,7 @@
 #include "HuntGame.h"
 #include "AnimalCharacter.h"
 #include "WildWorld.h"
+#include "WildBurrow.h"
 #include "HunterCharacter.h"
 #include "HuntGameMode.h"
 #include "HideShow.h"
@@ -154,6 +155,7 @@ void AHuntPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Four, IE_Pressed, this, &AHuntPlayerController::MapKey<3>);
 	InputComponent->BindKey(EKeys::Five, IE_Pressed, this, &AHuntPlayerController::MapKey<4>);
 	InputComponent->BindKey(EKeys::Six, IE_Pressed, this, &AHuntPlayerController::MapKey<5>);
+	InputComponent->BindKey(EKeys::Seven, IE_Pressed, this, &AHuntPlayerController::MapKey<6>);
 	InputComponent->BindAction("Scores", IE_Pressed, this, &AHuntPlayerController::ScoresOn);
 	InputComponent->BindAction("Scores", IE_Released, this, &AHuntPlayerController::ScoresOff);
 	InputComponent->BindAction("Jump", IE_Pressed, this, &AHuntPlayerController::NextWatched).bConsumeInput = false;
@@ -184,7 +186,7 @@ void AHuntPlayerController::ServerSwitchTeam_Implementation()
 
 void AHuntPlayerController::SwitchTrick()
 {
-	if (AHunterCharacter* H = AWildWorld::HasLava() ? Cast<AHunterCharacter>(GetPawn()) : nullptr) H->CastFreeze(); else ServerSwitchTrick();
+	if (AHunterCharacter* H = AWildWorld::HasLava() || AWildWorld::Kind == EWild::Burrow ? Cast<AHunterCharacter>(GetPawn()) : nullptr) H->CastFreeze(); else ServerSwitchTrick();
 }
 
 void AHuntPlayerController::ServerSwitchTrick_Implementation()
@@ -310,6 +312,54 @@ void AHuntPlayerController::TestDrive(float Dt)
 		else if (T > 26.f && T < 26.f + Dt) Put(AWildWorld::Get(this)->CageSpot(3) + FVector(0, 240, 0), -90.f);
 		if (Joker->bPicking) { if (FMath::Abs(Joker->PickMarker() - Joker->PickZone) < Joker->PickWidth() * .3f) Joker->InteractOn(); }
 		else if (T > 13.f && (Joker->CanSabotage() || Joker->FindInteractTarget()) && FMath::Fmod(T, 1.f) < Dt) Joker->InteractOn();
+		return;
+	}
+	static const bool bHog = FParse::Param(FCommandLine::Get(), TEXT("HuntHog"));   // through a small tunnel, a wall of loose dirt and a hole, and up under a hunter
+	if (AAnimalCharacter* Hog = bHog && HasAuthority() ? Cast<AAnimalCharacter>(Me) : nullptr; Hog && Hog->Kind == EWild::Burrow)
+	{
+		static float Began = -1.f;
+		if (GetWorld()->GetGameState<AHuntGameState>()->Phase != EHuntPhase::Hunt) return;
+		if (Began < 0.f) Began = Now;
+		const float T = Now - Began;
+		Hog->SafeUntil = Hog->ServerNow() + 5.f;
+		auto At = [&](float When) { return T >= When && T - Dt < When; };
+		auto Put = [&](const FVector2D& P, const FVector2D& To) { const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(To.Y - P.Y, To.X - P.X)); Hog->TeleportTo(AWildWorld::Ground(P.X, P.Y, 50), FRotator(0, Yaw, 0)); SetControlRotation(FRotator(-8, Yaw, 0)); Hog->TrickReady = Hog->HoleReady = 0.f; };
+		const FVector2D Wall = Burrow::Wall[0].At, Along(FRotator(0, Burrow::Wall[0].Yaw, 0).Vector());
+		static TWeakObjectPtr<AHunterCharacter> Foe;
+		if (At(0.f) || T < Dt) Put({-7200, -3920}, {-6000, -3200});
+		else if (T < 6.f) { if (At(3.f)) SetControlRotation(FRotator(-8, 22, 0)); Hog->AddMovementInput(GetControlRotation().Vector(), .6f); }
+		else if (At(6.f)) Put(Wall - Along * 420, Wall);
+		else if (At(7.f)) Hog->DoTrick();
+		else if (T > 7.f && T < 12.f) Hog->AddMovementInput(GetControlRotation().Vector(), .7f);
+		else if (At(12.f)) Put(Burrow::Hole[0].Under + FVector2D(120, 0), Burrow::Hole[0].Under);
+		else if (At(13.f)) Hog->InteractOn();
+		else if (At(18.f))
+		{
+			Put({0, -2700}, {0, -3600});
+			for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) { Foe = *It; It->TeleportTo(AWildWorld::Ground(0, -3600, 100), FRotator(0, 90, 0)); if (It->GetController()) It->GetController()->SetActorTickEnabled(false); break; }
+		}
+		else if (At(18.5f)) Hog->DoTrick();
+		else if (T > 18.5f && T < 24.f && Foe.IsValid() && Hog->IsDigging())
+		{
+			const FVector To = Foe->GetActorLocation() - Hog->GetActorLocation();
+			SetControlRotation(FRotator(-12, To.Rotation().Yaw, 0));
+			Hog->AddMovementInput(To.GetSafeNormal2D());
+			if (To.Size2D() < 110.f) Hog->Jump();
+		}
+		return;
+	}
+	if (AAnimalCharacter* Far = bHog && !HasAuthority() ? Cast<AAnimalCharacter>(Me) : nullptr; Far && Far->Kind == EWild::Burrow && Far->State == EAnimalState::Free)
+	{
+		// The same on a guest's PC: to the nearest hole and through it, and a dig every 9 seconds.
+		static float NextLog = 0.f;
+		if (Now > NextLog) { NextLog = Now + 1.f; UE_LOG(LogHunt, Log, TEXT("[guest] at %s, digging %d, speed %.0f, hole %d"), *Far->GetActorLocation().ToCompactString(), Far->IsDigging(), Far->GetVelocity().Size2D(), Far->HoleHere()); }
+		if (Far->HoleHere() >= 0 && Far->ServerNow() > Far->HoleReady && FMath::Fmod(Now, .5f) < Dt) { Far->InteractOn(); return; }
+		if (FMath::Fmod(Now, 9.f) < Dt) Far->DoTrick();
+		bool bUp;
+		const int32 Hole = Burrow::NearHole(Far->GetActorLocation(), 99999.f, bUp);
+		TArray<FVector> Way;
+		Burrow::Path(GetWorld(), Far->GetActorLocation(), Burrow::HoleSpot(Hole, bUp), false, nullptr, Way, false);
+		if (Way.Num() > 2) { const FVector To = Way[2] - Far->GetActorLocation(); SetControlRotation(FRotator(-10, To.Rotation().Yaw, 0)); Far->AddMovementInput(To.GetSafeNormal2D()); }
 		return;
 	}
 	static const bool bLoosen = FParse::Param(FCommandLine::Get(), TEXT("HuntLoosen"));   // plays the game in the cage, with a mistake now and then

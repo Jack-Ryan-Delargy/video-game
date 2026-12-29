@@ -118,7 +118,7 @@ void AMenuPlayerController::BeginPlay()
 	HelpBoard = Board(
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 50, 0)[Controls(TEXT("Hunters"), EIcon::Hunter, Orange, TEXT("A dart in the head puts an animal to sleep, in the body it takes two. Caged animals earn you coins. Carry one to the pot to get rid of it."), {
-			{TEXT("{Fire}"), TEXT("Fire a dart")}, {TEXT("{Zoom}"), TEXT("Look through the scope")}, {TEXT("{Trick}"), TEXT("Lay a trap, or teleport")}, {TEXT("{Interact}"), TEXT("Hold to catch, carry and cook")}, {TEXT("{Special}"), TEXT("Freeze lava (wizards)")}, {TEXT("{Shop}"), TEXT("Open the team's shop")}, {TEXT("{Sprint}"), TEXT("Run")}, {TEXT("{Sneak}"), TEXT("Sneak")}})]
+			{TEXT("{Fire}"), TEXT("Fire a dart")}, {TEXT("{Zoom}"), TEXT("Look through the scope")}, {TEXT("{Trick}"), TEXT("Lay a trap, or teleport")}, {TEXT("{Interact}"), TEXT("Hold to catch, carry and cook")}, {TEXT("{Special}"), TEXT("Freeze lava, or board up a hole")}, {TEXT("{Shop}"), TEXT("Open the team's shop")}, {TEXT("{Sprint}"), TEXT("Run")}, {TEXT("{Sneak}"), TEXT("Sneak")}})]
 		+ SHorizontalBox::Slot().AutoWidth()[Controls(TEXT("Animals"), EIcon::Deer, Green, TEXT("Keep at least half your team free until time runs out. Eat food and steal lunch for coins, gang up on lone hunters, and save friends from the pot."), {
 			{TEXT("{Fire}"), TEXT("Shove a hunter")}, {TEXT("{Jump}"), TEXT("Leap, swing or hold to glide")}, {TEXT("{Trick}"), TEXT("Your animal's silly trick")}, {TEXT("{Interact}"), TEXT("Climb, pick a lock, tip the pot")}, {TEXT("{Spectate}"), TEXT("Watch the others when caged")}, {TEXT("{Shop}"), TEXT("Open the team's shop")}, {TEXT("{Sprint}"), TEXT("Run")}, {TEXT("{Sneak}"), TEXT("Lie low, graze or dive")}})]);
 	JoinBoard->SetVisibility(EVisibility::Collapsed);
@@ -148,15 +148,15 @@ void AMenuPlayerController::BeginPlay()
 	{
 		const FSpecies& Sp = WildRig::Species(EWild(i));
 		const FString Map = Sp.Map;
-		Cards->AddSlot().AutoHeight().Padding(0, 5)
+		Cards->AddSlot().AutoHeight().Padding(0, 3)
 		[
-			SNew(SBox).HeightOverride(128).WidthOverride(720)
+			SNew(SBox).HeightOverride(112).WidthOverride(720)
 			[
 				SNew(SButton).ButtonStyle(&Style).ContentPadding(FMargin(44, 8, 20, 8)).VAlign(VAlign_Center).OnClicked_Lambda([this, Map] { Open(TEXT("/Game/Maps/") + Map + (!bHosting ? TEXT("") : bLan ? TEXT("?listen?bIsLanMatch=1") : TEXT("?listen"))); return FReply::Handled(); })
 				.OnHovered_Lambda([this] { if (UHuntArt* A = UHuntArt::Get(this)) A->Play2D(this, "S_Tick", .25f); })
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(200).HeightOverride(112)[SNew(SImage).Image(Art->Brush(*(TEXT("T_Map") + Map)))]]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(171).HeightOverride(96)[SNew(SImage).Image(Art->Brush(*(TEXT("T_Map") + Map)))]]
 					+ SHorizontalBox::Slot().VAlign(VAlign_Center).Padding(20, 0, 8, 6)
 					[
 						SNew(SVerticalBox)
@@ -189,7 +189,7 @@ void AMenuPlayerController::BeginPlay()
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[HelpBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[SettingsBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 60, 0)[MapBoard.ToSharedRef()]
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 10 C"), 12, Tan)];
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 10 D"), 12, Tan)];
 	GEngine->GameViewport->AddViewportWidgetContent(Menu.ToSharedRef(), 10);
 	const FString Problem = HuntSteam::TakeProblem();
 	static FString Straight;   // -HuntJoin=CODE joins a friend at once

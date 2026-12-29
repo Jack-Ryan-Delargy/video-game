@@ -90,6 +90,7 @@ private:
 	void PlantSwamp(struct FPlanter& Plant);
 	void PlantJungle(struct FPlanter& Plant);
 	void PlantRuins(struct FPlanter& Plant);
+	void PlantBurrow(struct FPlanter& Plant);
 	/** Light, sky and fog. */
 	void SetMood();
 	static FLinearColor GroundColour(const FVector& P);
@@ -143,4 +144,12 @@ private:
 	/** The great volcano behind the camp, and its smoke. */
 	void BuildVolcano();
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Plumes;
+	/** The groundhogs' hill: its ceiling and grass top, walls of loose dirt, plugged holes, and places that glow (W: 0 and 1 mushrooms, 2 a lantern). */
+	void BuildBurrow();
+	void TickBurrow(float Dt);
+	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Roof;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> SoftWalls;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Plugs;
+	TArray<FVector4> Glows;
+	float SkyBright = 3.f, Dark = 0.f;
 };

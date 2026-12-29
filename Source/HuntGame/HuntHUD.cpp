@@ -194,8 +194,8 @@ void AHuntHUD::DrawPause()
 	const bool bHost = PlayerOwner->HasAuthority();
 	Shade(0, 0, W, H, FLinearColor(.02f, .01f, .005f, .6f));
 	if (Cast<AHuntPlayerController>(PlayerOwner)->bKeys) return;
-	const float Y = bHost ? 14 : 380, X = W * .5f - 340;
-	Board(X - 60, Y, 800, bHost ? 556 : 310);
+	const float Y = bHost ? 8 : 380, X = W * .5f - 340;
+	Board(X - 60, Y, 800, bHost ? 632 : 310);
 	Text(TEXT("The game goes on while this is open"), W * .5f, Y + 34, 16, Dim, true);
 	DrawTurning(Y + 78);
 	float Y1 = Y + (bHost ? 192 : 204);
@@ -211,7 +211,7 @@ void AHuntHUD::DrawPause()
 			Icon(Sp.Icon, X1 + 86, Y2 + 25, 52, bHere ? Dim : DeerGreen);
 			Text(Sp.MapTitle, X1 + 120, Y2 + 10, 19, HudCream);
 		}
-		Y1 += 268;
+		Y1 += 38 + (WildCount + 1) / 2 * 76 + 2;
 	}
 	float X1 = X - 6;
 	X1 += Key(TEXT("Y"), X1, Y1 + 12, 52) + 12; Text(TEXT("Leave the game"), X1, Y1 + 21, 19, HuntOrange);
@@ -458,6 +458,12 @@ void AHuntHUD::DrawRound()
 				Banner(TEXT("Your robes are on fire!"), 600, 30, HuntOrange, EIcon::Flame);
 			}
 		}
+		if (AWildWorld::Kind == EWild::Burrow)
+		{
+			const int32 Hole = Hunter->PlugSpot();
+			Slot(W - 440, 904, EIcon::Dig, KeyFor(EAct::Special), TEXT("Board up hole"), Hunter->FreezeFraction(), Hole >= 0 ? Blue : HudCream);
+			if (Hole >= 0 && !Hunter->Carried && Hunter->FreezeFraction() >= 1.f) Prompt(KeyFor(EAct::Special), TEXT("Board up this hole"), 760);
+		}
 		if (const AWildWorld* World = AWildWorld::Get(this))
 		{
 			int32 Caged = 0;
@@ -509,8 +515,8 @@ void AHuntHUD::DrawRound()
 			Text(FString::Printf(TEXT("+%d"), It->Worth), P.X / S, P.Y / S, 13, C, true);
 		}
 		if (Deer->State == EAnimalState::Asleep) Shade(0, 0, W, H, FLinearColor(.02f, .03f, .06f, .62f));
-		static const TCHAR* Tricks[] = {TEXT("Bush costume"), TEXT("Mega bounce"), TEXT("Drop kick"), TEXT("Ram"), TEXT("Fish slap"), TEXT("Throw poop"), TEXT("Breathe smoke")};
-		static const EIcon TrickIcons[] = {EIcon::Bush, EIcon::Bounce, EIcon::Kick, EIcon::Ram, EIcon::Fish, EIcon::Poop, EIcon::Smoke};
+		static const TCHAR* Tricks[] = {TEXT("Bush costume"), TEXT("Mega bounce"), TEXT("Drop kick"), TEXT("Ram"), TEXT("Fish slap"), TEXT("Throw poop"), TEXT("Breathe smoke"), TEXT("Dig")};
+		static const EIcon TrickIcons[] = {EIcon::Bush, EIcon::Bounce, EIcon::Kick, EIcon::Ram, EIcon::Fish, EIcon::Poop, EIcon::Smoke, EIcon::Dig};
 		if (Deer->Gun) Slot(W - 300, 904, EIcon::Aim, KeyFor(EAct::Fire), Deer->Gun == 2 ? TEXT("Fire!") : TEXT("Throw gun!"), 1.f, HuntOrange);
 		else Slot(W - 300, 904, EIcon::Star, KeyFor(EAct::Fire), Deer->Species().Shove, Deer->ButtFraction(), HuntOrange);
 		Slot(W - 440, 904, EIcon::Taunt, KeyFor(EAct::Taunt), TEXT("Taunt"), Deer->TauntFraction(), Gold);
@@ -525,8 +531,15 @@ void AHuntHUD::DrawRound()
 		if (Deer->IsDressed()) Banner(TEXT("Wrong costume! You are stuck in it for a moment."), 660, 24, HuntOrange, EIcon::Hunter);
 		else if (Deer->Gun) Banner(FString::Printf(TEXT("%s (%d)"), Deer->Gun == 2 ? TEXT("You have a dart gun! One shot, and it kicks") : TEXT("Empty! Throw it at a hunter"), FMath::Max(0, FMath::CeilToInt(Deer->GunSlipsAt - Deer->ServerNow()))), 660, 24, HuntOrange, EIcon::Aim);
 		if (GS->Phase == EHuntPhase::Hide && Deer->Kind == EWild::Forest) Prompt(KeyFor(EAct::Special), Deer->Trick == ETrick::Bush ? TEXT("Swap your trick for the mega bounce") : TEXT("Swap your trick for the bush costume"), 300);
-		Slot(W - 160, 904, TrickIcons[int32(Deer->Trick)], KeyFor(EAct::Trick), Deer->bBush ? TEXT("Take it off") : Tricks[int32(Deer->Trick)], Deer->bBush ? 1.f : Deer->TrickFraction(), DeerGreen);
+		Slot(W - 160, 904, TrickIcons[int32(Deer->Trick)], KeyFor(EAct::Trick), Deer->bBush ? TEXT("Take it off") : Deer->IsDigging() ? TEXT("Pop up!") : Tricks[int32(Deer->Trick)], Deer->bBush || Deer->IsDigging() ? 1.f : Deer->TrickFraction(), DeerGreen);
 		if (Deer->bPicking) DrawLock(Deer);
+		if (Deer->IsDigging()) Prompt(KeyFor(EAct::Trick), TEXT("Pop up. Do it under a hunter!"), 830);
+		else if (const int32 Hole = Deer->bPicking || Deer->FindInteractTarget() || Deer->CanSabotage() ? -1 : Deer->HoleHere(); Hole >= 0)
+		{
+			if (GS->IsPlugged(Hole)) Banner(TEXT("Boarded up! Try another hole"), 830, 22, HuntOrange, EIcon::Lock);
+			else if (Deer->ServerNow() < Deer->HoleReady) Banner(FString::Printf(TEXT("Catching your breath: %d"), FMath::CeilToInt(Deer->HoleReady - Deer->ServerNow())), 830, 22, HudCream, EIcon::Dig);
+			else if (!Deer->IsHurt()) Prompt(KeyFor(EAct::Interact), TEXT("Dive into the hole"), 830);
+		}
 		const int32 Left2 = GS->Most(false) - GS->Earned(false);
 		if (Lunch && Lunch->Thief == Deer) Banner(FString::Printf(TEXT("You have the lunch, and the hunters see you! Get %d m farther away"), FMath::Max(1, FMath::CeilToInt((ALunch::SafeDistance - FVector2D::Distance(FVector2D(Deer->GetActorLocation()), AWildWorld::Camp)) / 100.f))), 660, 22, Gold, EIcon::Food);
 		else if (Deer->State == EAnimalState::Free && Left2 > 0 && (GS->Phase == EHuntPhase::Hunt || bFinal))

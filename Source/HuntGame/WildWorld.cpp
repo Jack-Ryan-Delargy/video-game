@@ -1,4 +1,5 @@
 #include "WildWorld.h"
+#include "WildBurrow.h"
 #include "HuntGame.h"
 #include "AnimalCharacter.h"
 #include "HunterCharacter.h"
@@ -63,13 +64,13 @@ float AWildWorld::Clearness() const { return Kind == EWild::Swamp ? .7f - .35f *
 
 const TCHAR* AWildWorld::WeatherName()
 {
-	static const TCHAR* Names[WildCount] = {TEXT("Thick fog! Hunters can hardly see"), TEXT("Dust storm! Hunters can hardly see"), TEXT("Blizzard! Footprints are gone"), TEXT("The fog is closing in"), TEXT("Heavy rain! Tracks are washed away"), TEXT("Ash storm! Hunters can hardly see")};
+	static const TCHAR* Names[WildCount] = {TEXT("Thick fog! Hunters can hardly see"), TEXT("Dust storm! Hunters can hardly see"), TEXT("Blizzard! Footprints are gone"), TEXT("The fog is closing in"), TEXT("Heavy rain! Tracks are washed away"), TEXT("Ash storm! Hunters can hardly see"), TEXT("Cave-in! Dust fills the tunnels")};
 	return Names[int32(Kind)];
 }
 
 const TCHAR* AWildWorld::WeatherNews()
 {
-	static const TCHAR* News[WildCount] = {TEXT("Fog is rolling in"), TEXT("A dust storm!"), TEXT("A blizzard! It covers every footprint"), TEXT("The swamp fog is getting thicker"), TEXT("Heavy rain! It washes the tracks away"), TEXT("Ash is falling from the sky!")};
+	static const TCHAR* News[WildCount] = {TEXT("Fog is rolling in"), TEXT("A dust storm!"), TEXT("A blizzard! It covers every footprint"), TEXT("The swamp fog is getting thicker"), TEXT("Heavy rain! It washes the tracks away"), TEXT("Ash is falling from the sky!"), TEXT("A cave-in! Dust fills the tunnels")};
 	return News[int32(Kind)];
 }
 
@@ -83,6 +84,10 @@ AWildWorld::AWildWorld()
 	GroundMesh->SetupAttachment(RootComponent);
 	GroundMesh->bUseAsyncCooking = false;
 	GroundMesh->SetCollisionProfileName("BlockAll");
+	Roof = CreateDefaultSubobject<UProceduralMeshComponent>("Roof");
+	Roof->SetupAttachment(RootComponent);
+	Roof->bUseAsyncCooking = false;
+	Roof->SetCollisionProfileName("BlockAll");
 	Water = CreateDefaultSubobject<UProceduralMeshComponent>("Water");
 	Water->SetupAttachment(RootComponent);
 	Water->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -167,6 +172,7 @@ void AWildWorld::BeginPlay()
 	BuildPlants();
 	BuildCamp();
 	if (HasLava()) BuildVolcano();
+	if (Kind == EWild::Burrow) BuildBurrow();
 	for (int32 i = 0; i < TrackSorts; ++i)
 	{
 		TArray<FTransform> Hidden;
@@ -181,14 +187,14 @@ void AWildWorld::BeginPlay()
 		Herd = GetWorld()->SpawnActor<AHerd>();
 		Herd->Join(this);
 	}
-	const bool bRain = Kind == EWild::Jungle, bDust = Kind == EWild::Savanna, bAsh = Kind == EWild::Ruins;
+	const bool bRain = Kind == EWild::Jungle, bDust = Kind == EWild::Savanna || Kind == EWild::Burrow, bAsh = Kind == EWild::Ruins;
 	if (Kind == EWild::Mountain || bRain || bDust || bAsh)
 		for (int32 i = Kind == EWild::Mountain || bAsh ? 0 : 1; i < 2; ++i)   // light snow all the time in the mountains, light ash at the volcano, and the storm
 		{
 			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 			C->SetStaticMesh(UHuntArt::Get(this)->Mesh(bRain ? "RainDrops" : "SnowFlakes"));
 			UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(0);
-			M->SetVectorParameterValue("Wind", bRain ? FLinearColor(280, 140, -2100) : bDust ? FLinearColor(1900, 800, 60) : bAsh ? (i ? FLinearColor(420, 260, -230) : FLinearColor(45, 25, -75)) : i ? FLinearColor(1500, 700, -520) : FLinearColor(60, 35, -120));
+			M->SetVectorParameterValue("Wind", bRain ? FLinearColor(280, 140, -2100) : Kind == EWild::Burrow ? FLinearColor(140, 90, -190) : bDust ? FLinearColor(1900, 800, 60) : bAsh ? (i ? FLinearColor(420, 260, -230) : FLinearColor(45, 25, -75)) : i ? FLinearColor(1500, 700, -520) : FLinearColor(60, 35, -120));
 			if (bRain) M->SetVectorParameterValue("Colour", FLinearColor(.42f, .5f, .56f));
 			if (bDust) M->SetVectorParameterValue("Colour", FLinearColor(.62f, .4f, .2f));
 			if (bAsh) M->SetVectorParameterValue("Colour", i ? FLinearColor(.08f, .06f, .055f) : FLinearColor(.34f, .25f, .22f));
@@ -206,7 +212,7 @@ void AWildWorld::BeginPlay()
 void AWildWorld::BuildGround()
 {
 	const float Half = PlayHalfSize + 3000.f;
-	const int32 N = FMath::RoundToInt(2 * Half / (Kind == EWild::Mountain ? 90.f : 120.f)), Row = N + 1;
+	const int32 N = FMath::RoundToInt(2 * Half / (Kind == EWild::Mountain ? 90.f : Kind == EWild::Burrow ? 80.f : 120.f)), Row = N + 1;
 	const float Cell = 2 * Half / N;
 	TArray<FVector> V, Nrm; TArray<int32> T; TArray<FVector2D> UV; TArray<FColor> C; TArray<FProcMeshTangent> Tangents;
 	for (int32 X = 0; X <= N; ++X) for (int32 Y = 0; Y <= N; ++Y)
@@ -225,7 +231,7 @@ void AWildWorld::BuildGround()
 	GroundMesh->CreateMeshSection(0, V, T, Nrm, UV, C, Tangents, true);
 	GroundMesh->SetMaterial(0, UHuntArt::Get(this)->Material("M_Ground"));
 
-	if (Kind == EWild::Mountain) return;
+	if (Kind == EWild::Mountain || Kind == EWild::Burrow) return;
 	const float S = PlayHalfSize + 500.f, Z = WaterZ();
 	const FBox2D Area = Kind == EWild::Savanna ? FBox2D(FVector2D(700, 300), FVector2D(3700, 3300)) : Kind == EWild::Swamp ? FBox2D(FVector2D(-S, -S), FVector2D(S, S)) : FBox2D(FVector2D(-S, -400), FVector2D(S, 2200));
 	Water->CreateMeshSection(0, {FVector(Area.Min, Z), FVector(Area.Max.X, Area.Min.Y, Z), FVector(Area.Max, Z), FVector(Area.Min.X, Area.Max.Y, Z)}, {0, 2, 1, 0, 3, 2},
@@ -273,7 +279,12 @@ void AWildWorld::BuildCamp()
 	AddInstances("Log", {At(-190, -130, 5, .5f), At(190, -130, -8, .5f)}, true, true, 0);
 	// The pot goes on the emptiest flat, dry spot in a ring around the camp.
 	float Best = -1e9f;
-	for (int32 i = 0; i < 240; ++i)
+	if (Kind == EWild::Burrow)
+	{
+		Pot = Ground(0, -900);
+		Obstacles.Append({FVector(Pot.X, Pot.Y, 95), FVector(Cx - 620, Cy - 150, 190), FVector(Cx + 620, Cy - 120, 190), FVector(Cx - 370, Cy - 340, 110), FVector(Cx + 380, Cy - 330, 70), FVector(Cx - 190, Cy - 130, 70), FVector(Cx + 190, Cy - 130, 70)});
+	}
+	else for (int32 i = 0; i < 240; ++i)
 	{
 		const FVector2D P = Camp + FVector2D(FRotator(0, 25.f + i % 40 * 3.25f, 0).Vector()) * (4600.f + i / 40 * 320.f);
 		const FVector G = Ground(P.X, P.Y);
@@ -467,8 +478,10 @@ void AWildWorld::ShotTest()
 		FHitResult H, Ground1;
 		if (GroundMesh->LineTraceComponent(Ground1, Eye, Aim, FCollisionQueryParams())) continue;   // over a hill
 		if (GetWorld()->OverlapAnyTestByObjectType(Eye, FQuat::Identity, What, FCollisionShape::MakeSphere(40.f))) continue;
+		if (Kind == EWild::Burrow && !Burrow::IsOpen(P.X, P.Y, true)) continue;   // inside the hill
 		const float Seen = Drawn(Eye, Aim), Full = FVector::Dist(Eye, Aim);
 		const bool bHit = GetWorld()->LineTraceSingleByObjectType(H, Eye, Aim, What);
+		if (bHit && (H.GetComponent() == Roof || SoftWalls.Contains(H.GetComponent()))) continue;   // drawn, but not one of the plants
 		if (Seen >= Full - 1.f)
 		{
 			++Clear;
@@ -488,6 +501,25 @@ void AWildWorld::NextPhoto()
 	static const bool bPoses = FParse::Param(FCommandLine::Get(), TEXT("HuntPoses"));
 	if (bPoses) { PosePhoto(N); return; }
 	static const bool bPoster = FParse::Param(FCommandLine::Get(), TEXT("HuntPoster"));   // pictures for the loading screen
+	static const bool bPhotos = FParse::Param(FCommandLine::Get(), TEXT("HuntPhotos"));
+	if (Kind == EWild::Burrow && bPhotos && !FParse::Param(FCommandLine::Get(), TEXT("HuntPortrait")))
+	{
+		static const float Views[][5] = {{0, -4950, 170, -90, -4}, {-1200, -7300, 260, 40, 0}, {-2100, -6400, 170, 180, 2}, {-4300, -3050, 170, 110, 0}, {-1300, -4100, 80, 160, 4}, {500, -400, 170, -120, 0}, {-5000, 700, 170, 0, 2}, {0, 3500, 170, 90, 6}, {0, 6900, 900, -90, -14}, {-4900, 6700, 900, 40, -12}, {3300, 6500, 180, -90, 4}, {-2500, 8300, 170, 20, 0}};
+		const float* Q = Views[N % UE_ARRAY_COUNT(Views)];
+		Overview->SetWorldLocationAndRotation(Ground(Q[0], Q[1], Q[2]), FRotator(Q[4], Q[3], 0));
+		Overview->SetFieldOfView(85.f);
+		if (FParse::Param(FCommandLine::Get(), TEXT("HuntPoster")) && N < 2)   // for the menu: a groundhog in front, a hunter behind it
+		{
+			FActorSpawnParameters P;
+			P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			const FVector Hog = Ground(-4330, -2700, 37), Man = Ground(-4720, -2150, 94), Cam = Ground(-4080, -2960, 85);
+			if (AAnimalCharacter* A = GetWorld()->SpawnActor<AAnimalCharacter>(AAnimalCharacter::ClassFor(Kind), Hog, FRotator(0, -20, 0), P)) { A->GetCharacterMovement()->DisableMovement(); FGait G; G.Run = G.Walk = 1.f; G.Stride = 1.2f; A->HoldPose(G); Model = A; }
+			if (AHunterCharacter* H = GetWorld()->SpawnActor<AHunterCharacter>(Man, (Hog - Man).Rotation(), P)) { H->GetCharacterMovement()->DisableMovement(); Model2 = H; }
+			Overview->SetWorldLocationAndRotation(Cam, (Hog + FVector(-60, 40, 45) - Cam).Rotation());
+			Overview->SetFieldOfView(78.f);
+		}
+		return;
+	}
 	const int32 View = bPoster ? 4 : N % 4;   // standing in a bush, lying in a bush, up a tree, open view
 	const float Far[] = {450.f, 900.f, 1800.f};
 	const float Away = Far[(N / 4) % 3];
@@ -689,7 +721,7 @@ void AWildWorld::Tick(float DeltaSeconds)
 		struct FStorm { float Thick, Most, Sun; FLinearColor Colour; };
 		static const FStorm Storms[WildCount] = {
 			{.6f, .99f, .5f, FLinearColor(.5f, .54f, .56f)}, {.75f, .99f, .6f, FLinearColor(.62f, .38f, .17f)}, {.32f, .98f, .8f, FLinearColor(.5f, .58f, .7f)},
-			{.75f, .99f, .7f, FLinearColor(.3f, .36f, .27f)}, {.34f, .97f, .3f, FLinearColor(.24f, .31f, .33f)}, {.5f, .98f, .45f, FLinearColor(.2f, .11f, .085f)}};
+			{.75f, .99f, .7f, FLinearColor(.3f, .36f, .27f)}, {.34f, .97f, .3f, FLinearColor(.24f, .31f, .33f)}, {.5f, .98f, .45f, FLinearColor(.2f, .11f, .085f)}, {.42f, .97f, .6f, FLinearColor(.17f, .115f, .07f)}};
 		const FStorm& W = Storms[int32(Kind)];
 		WeatherSeen = Seen;
 		for (UStaticMeshComponent* C : Snow) if (C && PC && PC->PlayerCameraManager) C->SetWorldLocation(PC->PlayerCameraManager->GetCameraLocation());
@@ -712,6 +744,7 @@ void AWildWorld::Tick(float DeltaSeconds)
 		const FVector Cam = At + FRotator(0, Now * 25.f, 0).Vector() * 420.f + FVector(0, 0, 110);
 		Overview->SetWorldLocationAndRotation(Cam, (At - Cam).Rotation());
 	}
+	if (Kind == EWild::Burrow) TickBurrow(DeltaSeconds);
 	if (Now < NextTrackSweep) return;
 	NextTrackSweep = Now + 1.f;
 	for (int32 i = 0; i < Tracks.Num(); ++i)

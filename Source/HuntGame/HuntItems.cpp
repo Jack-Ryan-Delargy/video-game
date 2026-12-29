@@ -1,6 +1,7 @@
 #include "HuntItems.h"
 #include "AnimalCharacter.h"
 #include "WildWorld.h"
+#include "WildBurrow.h"
 #include "HunterCharacter.h"
 #include "HuntGameMode.h"
 #include "LowPoly.h"
@@ -29,6 +30,7 @@ void ADroppedItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 ADroppedItem* ADroppedItem::Drop(UWorld* World, FVector P, EHuntItem Item, bool bCanSteal)
 {
 	const float Limit = AWildWorld::PlayHalfSize - 300.f;
+	if (AWildWorld::Kind == EWild::Burrow) P = Burrow::Open(P, true);
 	P = AWildWorld::OffLava(P);   // nobody could pick it up there
 	ADroppedItem* D = World->SpawnActor<ADroppedItem>(AWildWorld::Surface(FMath::Clamp(P.X, -Limit, Limit), FMath::Clamp(P.Y, -Limit, Limit)), FRotator::ZeroRotator);
 	if (D) { D->Item = Item; D->bCanSteal = bCanSteal; }
@@ -220,11 +222,13 @@ AFood* AFood::Grow(UWorld* World, bool bNearCamp)
 	const float Limit = AWildWorld::PlayHalfSize - 900.f;
 	for (int32 Try = 0; Try < 40; ++Try)
 	{
-		const FVector2D P = bNearCamp ? AWildWorld::Camp + FVector2D(FRotator(0, FMath::FRandRange(0.f, 360.f), 0).Vector()) * FMath::FRandRange(1300.f, 2700.f)
+		const bool bBurrow = AWildWorld::Kind == EWild::Burrow;   // here the best food grows up on the farm
+		const FVector2D P = bBurrow ? FVector2D(FMath::FRandRange(-Limit, Limit), bNearCamp ? FMath::FRandRange(Burrow::RampTo - 300.f, Limit) : FMath::FRandRange(-Limit, Burrow::RampFrom - 600.f)) : bNearCamp ? AWildWorld::Camp + FVector2D(FRotator(0, FMath::FRandRange(0.f, 360.f), 0).Vector()) * FMath::FRandRange(1300.f, 2700.f)
 			: FVector2D(FMath::FRandRange(-Limit, Limit), FMath::FRandRange(-Limit, Limit));
 		if (FMath::Max(FMath::Abs(P.X), FMath::Abs(P.Y)) > Limit) continue;
 		const float Away = FVector2D::Distance(P, AWildWorld::Camp);
 		if (!bNearCamp && Away < 3000.f) continue;
+		if (bBurrow && !Burrow::IsOpen(P.X, P.Y, false, 60.f)) continue;
 		if (AWildWorld::GroundNormal(P.X, P.Y).Z < .8f || (AWildWorld::Kind != EWild::Swamp && AWildWorld::Depth(P.X, P.Y) > 5.f)) continue;
 		bool bFree = true;
 		for (const FVector& O : W->Obstacles) if (FVector2D::DistSquared(P, FVector2D(O.X, O.Y)) < FMath::Square(O.Z + 110.f)) { bFree = false; break; }

@@ -8,10 +8,10 @@ enum class EAnimalState : uint8 { Free, Asleep, Caged, Carried, Cooking };
 
 /** What Q does. A deer has one of the first two, which its player picks; every other animal has its own. */
 UENUM()
-enum class ETrick : uint8 { Bush, Bounce, DropKick, Ram, Fish, Poop, Breath };
+enum class ETrick : uint8 { Bush, Bounce, DropKick, Ram, Fish, Poop, Breath, Dig };
 
 /** The ways an animal can hit a hunter. */
-enum class EHit : uint8 { Shove, Above, DropKick, Ram, Fish };
+enum class EHit : uint8 { Shove, Above, DropKick, Ram, Fish, PopUp };
 
 /** Any playable animal. This class on its own is the deer; the other animals are at the end of this file. */
 
@@ -32,7 +32,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual float SpeedFor(bool bSprint, bool bSneak) const override;
 	virtual float LeapBoost() const override { return IsHurt() || bBush || IsDressed() ? 0.f : Species().Leap; }
-	virtual bool IsFrozen() const override { return State != EAnimalState::Free || bInTree || IsTangled() || Super::IsFrozen(); }
+	virtual bool IsFrozen() const override { return State != EAnimalState::Free || bInTree || IsTangled() || IsInHole() || Super::IsFrozen(); }
 	virtual void Jump() override;
 	virtual void StopJumping() override { bWings = false; Super::StopJumping(); }
 	/** A dragon can stay up for this long after each leap, while its player holds Space. */
@@ -40,7 +40,7 @@ public:
 	float GlideLeft = GlideSeconds;
 	bool bWings = false;
 	/** Awake, not tangled, and the round is on. Also true up in a tree. */
-	bool CanAct() const { return State == EAnimalState::Free && !IsTangled() && !AHuntCharacter::IsFrozen(); }
+	bool CanAct() const { return State == EAnimalState::Free && !IsTangled() && !IsInHole() && !AHuntCharacter::IsFrozen(); }
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 	virtual AHuntCharacter* FindInteractTarget() const override;
 	virtual float InteractSeconds() const override { return 3.f * PinsNeeded(); }   // computer players only; people pick the lock
@@ -86,7 +86,7 @@ public:
 	// ---- Quick shove (the deer's headbutt)
 	void Headbutt();
 	float ButtFraction() const { return FMath::Clamp(1.f - (NextButt - GetWorld()->GetTimeSeconds()) / 1.6f, 0.f, 1.f); }
-	bool CanHeadbutt() const { return !IsFrozen() && !IsDressed() && !Gun && GetWorld()->GetTimeSeconds() > NextButt; }
+	bool CanHeadbutt() const { return !IsFrozen() && !IsDressed() && !Gun && !IsDigging() && GetWorld()->GetTimeSeconds() > NextButt; }
 
 	// ---- Trees
 	/** True if there is a tree here to climb. */
@@ -119,7 +119,7 @@ public:
 	// ---- Silly tricks
 	void DoTrick();
 	float TrickFraction() const { return FMath::Clamp(1.f - (TrickReady - ServerNow()) / TrickSeconds(), 0.f, 1.f); }
-	float TrickSeconds() const { static const float All[] = {16, 16, 11, 9, 8, 5, 13}; return All[int32(Trick)]; }
+	float TrickSeconds() const;
 	UPROPERTY(Replicated) ETrick Trick = ETrick::Bush;
 	UPROPERTY(Replicated) bool bBush = false;
 	/** Now and then a deer pulls out the wrong costume: a hunter's. It is slow, wobbly and stuck on for a while. */
@@ -127,6 +127,23 @@ public:
 	UPROPERTY(Replicated) float DressedUntil = 0.f;
 	static constexpr float DressedSeconds = 6.f;
 	UPROPERTY(Replicated) float TrickReady = 0.f;
+
+	// ---- Groundhogs
+	/** Under the ground, with only a heap of moving dirt to see. It slips under hunters and through walls of loose dirt. */
+	bool IsDigging() const { return State == EAnimalState::Free && ServerNow() < DigUntil; }
+	UPROPERTY(Replicated) float DigUntil = 0.f;
+	static constexpr float DigSeconds = 3.6f;
+	/** On the way through a hole. */
+	bool IsInHole() const { return ServerNow() < HoleUntil; }
+	UPROPERTY(Replicated) float HoleUntil = 0.f;
+	UPROPERTY(Replicated) float HoleReady = 0.f;
+	static constexpr float HoleSeconds = .9f, HoleRest = 7.f;
+	/** The hole it could dive into now, or -1. Plugged ones count too, so that its player can be told. */
+	int32 HoleHere() const;
+	/** Host: dives in. */
+	void EnterHole();
+	/** Host: out of the ground with a leap. */
+	void PopUp();
 
 	// ---- A stolen dart gun: one wild shot, then all that is left is to throw it
 	/** 0 is none, 1 is empty, 2 is loaded. */
@@ -215,6 +232,11 @@ protected:
 	UFUNCTION(Server, Reliable) void ServerSwing(float Yaw);
 	virtual void SneakOn() override;
 	UFUNCTION(Server, Reliable) void ServerClimb();
+	UFUNCTION(Server, Reliable) void ServerHole();
+	FVector HoleOut = FVector::ZeroVector;
+	bool bGoesUp = false, bWasDigging = false, bLeavesHole = false;
+	float NextDirt = 0.f, SmallBlend = 0.f;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Mound;
 	UFUNCTION(Server, Reliable) void ServerLeaveTree(float Yaw);
 	UFUNCTION(Server, Reliable) void ServerTrick(FVector_NetQuantizeNormal Aim);
 	void Spring(const FVector& Forward);
@@ -279,3 +301,4 @@ UCLASS() class AMountainGoat : public AAnimalCharacter { GENERATED_BODY() public
 UCLASS() class AOtter : public AAnimalCharacter { GENERATED_BODY() public: AOtter(const FObjectInitializer& I) : Super(I, EWild::Swamp) {} };
 UCLASS() class AMonkey : public AAnimalCharacter { GENERATED_BODY() public: AMonkey(const FObjectInitializer& I) : Super(I, EWild::Jungle) {} };
 UCLASS() class ADragon : public AAnimalCharacter { GENERATED_BODY() public: ADragon(const FObjectInitializer& I) : Super(I, EWild::Ruins) {} };
+UCLASS() class AGroundhog : public AAnimalCharacter { GENERATED_BODY() public: AGroundhog(const FObjectInitializer& I) : Super(I, EWild::Burrow) {} };

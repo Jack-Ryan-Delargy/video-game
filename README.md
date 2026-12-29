@@ -1,6 +1,6 @@
 # Unfair Game
 
-Hunters against animals: a team game where friends hunt each other in the wilderness. Six maps, each with its own animal: forest (deer), savanna (kangaroo), snowy mountain (goat), swamp (otter), jungle (monkey) and volcano (dragon, hunted by wizards; the map file is still called `Ruins`).
+Hunters against animals: a team game where friends hunt each other in the wilderness. Seven maps, each with its own animal: forest (deer), savanna (kangaroo), snowy mountain (goat), swamp (otter), jungle (monkey), volcano (dragon, hunted by wizards; the map file is still called `Ruins`) and Groundhog hill (groundhog, in tunnels under a farm; `Burrow` in the code).
 
 Made with Unreal Engine 5.2.
 
@@ -58,6 +58,7 @@ Add these to `UnrealEditor-Cmd.exe HuntGame.uproject /Game/Maps/Forest -game`:
 - `-HuntList=0-0-5`: a playlist, by map number
 - `-HuntSpectate`: watches everybody in turn when caged or out (with `-HuntCagePeople`, the host cages every person who plays an animal)
 - `-HuntLava`: puts the players in the lava every 24 seconds (add `-HuntFreeze` to freeze it under them)
+- `-HuntHog` (with `-HuntDrive`): a groundhog shows a small tunnel, digging through a wall, a hole, and popping up under a hunter
 - `-HuntParade -benchmark -fps=30`: an animal and a hunter walk, run, turn and jump in front of a camera, and the log says how much their feet slide (add `-HuntMan` to film the hunter)
 - `-HuntClicks=5_c_.2_.6+7_d_.1_.5_.2_.5+9_k_F`: clicks, drags and presses keys at those seconds
 - `-HuntHop`: moves to the next map after every round

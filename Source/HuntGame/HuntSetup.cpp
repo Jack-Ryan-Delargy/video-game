@@ -101,13 +101,13 @@ void SHuntSetup::Construct(const FArguments& Args, AHuntPlayerController* InOwne
 			const FSpecies& Sp = WildRig::Species(EWild(i));
 			Pick->AddSlot().AutoWidth().Padding(0, 0, 8, 0)
 			[
-				SNew(SBox).WidthOverride(166).HeightOverride(128)
+				SNew(SBox).WidthOverride(143).HeightOverride(116)
 				[
-					SNew(SButton).ButtonStyle(&SetupCard).IsFocusable(false).ContentPadding(FMargin(12, 10, 12, 8)).HAlign(HAlign_Center)
+					SNew(SButton).ButtonStyle(&SetupCard).IsFocusable(false).ContentPadding(FMargin(8, 9, 8, 7)).HAlign(HAlign_Center)
 					.OnClicked_Lambda([this, i] { if (AHuntGameMode* GM = Rules()) GM->ListAdd(EWild(i)); return FReply::Handled(); })
 					[
 						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(SBox).WidthOverride(140).HeightOverride(78)[SNew(SImage).Image(Art->Brush(*(FString(TEXT("T_Map")) + Sp.Map)))]]
+						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(SBox).WidthOverride(122).HeightOverride(69)[SNew(SImage).Image(Art->Brush(*(FString(TEXT("T_Map")) + Sp.Map)))]]
 						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 2, 0, 0)[SetupText(Sp.MapTitle, 11, FLinearColor(1.f, .95f, .84f))]
 					]
 				]

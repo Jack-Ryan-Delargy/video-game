@@ -36,7 +36,11 @@ public:
 	void CastFreeze();
 	/** Where the spell would land, if there is lava in sight there. */
 	bool FreezeSpot(FVector& Where) const;
-	float FreezeFraction() const { return FMath::Clamp(1.f - (FreezeReady - ServerNow()) / FreezeSeconds, 0.f, 1.f); }
+	float FreezeFraction() const { return FMath::Clamp(1.f - (FreezeReady - ServerNow()) / SpecialSeconds(), 0.f, 1.f); }
+	static float SpecialSeconds();
+	/** In the groundhogs' hill, R hammers planks over a hole instead. The hole within reach, or -1. */
+	int32 PlugSpot() const;
+	static constexpr float PlugRest = 22.f;
 	UPROPERTY(Replicated) float FreezeReady = 0.f;
 	static constexpr float FreezeSeconds = 35.f, FreezeFar = 3000.f;
 	/** Fell into lava: flies through the air with its robes on fire. */
@@ -92,6 +96,8 @@ protected:
 	UFUNCTION(NetMulticast, Unreliable) void MulticastFired();
 	UFUNCTION(Server, Reliable) void ServerPlaceTrap();
 	UFUNCTION(Server, Reliable) void ServerFreeze(FVector_NetQuantize Where);
+	UFUNCTION(Server, Reliable) void ServerPlug();
+	UPROPERTY() TObjectPtr<class USpotLightComponent> Headlamp;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Flames;
 	UFUNCTION(Server, Reliable) void ServerBlink(float Yaw);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastBlink(FVector_NetQuantize From);

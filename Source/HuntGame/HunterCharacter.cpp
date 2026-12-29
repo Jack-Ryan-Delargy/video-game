@@ -4,6 +4,8 @@
 #include "Herd.h"
 #include "AnimalCharacter.h"
 #include "WildWorld.h"
+#include "WildBurrow.h"
+#include "Components/SpotLightComponent.h"
 #include "HuntGameMode.h"
 #include "HuntItems.h"
 #include "HuntState.h"
@@ -30,6 +32,20 @@ AHunterCharacter::AHunterCharacter(const FObjectInitializer& Init) : Super(Init)
 	Camera->SetRelativeLocation(FVector(6, 0, 72));
 	Camera->bUsePawnControlRotation = true;
 	Camera->SetFieldOfView(95.f);
+
+	Headlamp = CreateDefaultSubobject<USpotLightComponent>("Headlamp");
+	Headlamp->SetupAttachment(Camera);
+	Headlamp->SetRelativeLocation(FVector(18, 0, 14));
+	Headlamp->SetLightColor(FLinearColor(1.f, .9f, .72f));
+	Headlamp->bUseInverseSquaredFalloff = false;   // or a wall close by would turn white
+	Headlamp->LightFalloffExponent = 2.6f;
+	Headlamp->SetIntensity(5.f);
+	Headlamp->SetAttenuationRadius(3000.f);
+	Headlamp->SetInnerConeAngle(12.f);
+	Headlamp->SetOuterConeAngle(36.f);
+	Headlamp->SetSpecularScale(.1f);
+	Headlamp->SetCastShadows(false);
+	Headlamp->SetVisibility(false);
 
 	Rig = CreateDefaultSubobject<USceneComponent>("Rig");
 	Rig->SetupAttachment(GetMesh());
@@ -65,7 +81,7 @@ AHunterCharacter::AHunterCharacter(const FObjectInitializer& Init) : Super(Init)
 	ViewRifle->SetCastShadow(false);
 }
 
-void AHunterCharacter::BeginPlay() { Super::BeginPlay(); LoadParts(); }
+void AHunterCharacter::BeginPlay() { Super::BeginPlay(); LoadParts(); Headlamp->SetVisibility(AWildWorld::Kind == EWild::Burrow); }
 
 void AHunterCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 {
@@ -196,8 +212,31 @@ bool AHunterCharacter::FreezeSpot(FVector& Where) const
 	return !GetWorld()->LineTraceTestByObjectType(Eye, Where + FVector(0, 0, 60), FCollisionObjectQueryParams(ECC_WorldStatic), Q);
 }
 
+float AHunterCharacter::SpecialSeconds() { return AWildWorld::Kind == EWild::Burrow ? PlugRest : FreezeSeconds; }
+
+int32 AHunterCharacter::PlugSpot() const
+{
+	bool bUp;
+	const int32 Hole = AWildWorld::Kind == EWild::Burrow ? Burrow::NearHole(GetActorLocation(), 420.f, bUp) : -1;
+	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	return Hole >= 0 && GS && !GS->IsPlugged(Hole) ? Hole : -1;
+}
+
+void AHunterCharacter::ServerPlug_Implementation()
+{
+	const int32 Hole = PlugSpot();
+	AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	if (Hole < 0 || IsFrozen() || Carried || FreezeFraction() < .98f || !GS->PlugsUntil.IsValidIndex(Hole)) return;
+	FreezeReady = ServerNow() + PlugRest;
+	GS->PlugsUntil[Hole] = ServerNow() + AHuntGameState::PlugSeconds;
+	GS->ForceNetUpdate();
+	GS->Announce(PlayerLabel() + TEXT(" boarded up a hole"), "S_Bonk");
+	MulticastPickedUp();
+}
+
 void AHunterCharacter::CastFreeze()
 {
+	if (AWildWorld::Kind == EWild::Burrow) { if (!IsFrozen() && !Carried && FreezeFraction() >= 1.f && PlugSpot() >= 0) ServerPlug(); return; }
 	FVector Where;
 	if (!IsFrozen() && bArmed && !Carried && FreezeFraction() >= 1.f && FreezeSpot(Where)) ServerFreeze(Where);
 }

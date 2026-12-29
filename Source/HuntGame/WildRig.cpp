@@ -10,6 +10,7 @@ const FSpecies& WildRig::Species(EWild Kind)
 		{TEXT("Swamp"), TEXT("Foggy swamp"), TEXT("Otters race through water, which hides their tracks"), TEXT("Otter"), EIcon::Otter, 32, 36, 32, 190, 430, 780, 5, 600, 220, 720, 4200, 9, .4f, 58, 80, 3.6f, 4.4f, .5f, .35f, TEXT("Pawprint"), TEXT("Tackle"), TEXT("tackled"), TEXT("Dive")},
 		{TEXT("Jungle"), TEXT("Jungle"), TEXT("Monkeys swing from tree to tree, armed with poop"), TEXT("Monkey"), EIcon::Monkey, 32, 50, 36, 180, 390, 730, 5, 700, 240, 720, 4200, 9, .5f, 56, 90, 2.9f, 3.4f, .5f, .32f, TEXT("Pawprint"), TEXT("Slap"), TEXT("slapped"), TEXT("Lie low")},
 		{TEXT("Ruins"), TEXT("Volcano"), TEXT("Dragons bathe in lava. Wizards freeze it, or fly"), TEXT("Dragon"), EIcon::Dragon, 42, 66, 44, 190, 460, 920, 5, 820, 260, 480, 3000, 9, .6f, 52, 100, 2.5f, 2.7f, .5f, .29f, TEXT("Pawprint"), TEXT("Tail whip"), TEXT("whipped"), TEXT("Curl up")},
+		{TEXT("Burrow"), TEXT("Groundhog hill"), TEXT("Groundhogs dig, and pop up right under hunters"), TEXT("Groundhog"), EIcon::Groundhog, 34, 38, 34, 190, 430, 800, 5, 610, 220, 720, 4200, 9, .4f, 58, 78, 3.7f, 4.5f, .5f, .35f, TEXT("Pawprint"), TEXT("Tackle"), TEXT("tackled"), TEXT("Lie low")},
 	};
 	return All[int32(Kind)];
 }
@@ -43,6 +44,10 @@ const TArray<FBone>& WildRig::Bones(EWild Kind)
 		B = {{"OtterBody", -1, FVector(12, 0, 32)}, {"OtterHip", 0, FVector(-32, 0, 0)}, {"OtterHead", 0, FVector(30, 0, 12)}, {"OtterTail", 1, FVector(-32, 0, -2)}};
 		Pair("OtterLeg", 0, FVector(12, 14, -8)); Pair("OtterLeg", 1, FVector(-12, 15, -8));
 		B.Add({"Fish", 2, FVector(31, 0, -3)});
+		break;
+	case EWild::Burrow:   // built like the otter, but shorter and much fatter
+		B = {{"HogBody", -1, FVector(9, 0, 33)}, {"HogHip", 0, FVector(-26, 0, 0)}, {"HogHead", 0, FVector(25, 0, 11)}, {"HogTail", 1, FVector(-26, 0, 0)}};
+		Pair("HogLeg", 0, FVector(10, 15, -9)); Pair("HogLeg", 1, FVector(-6, 16, -9));
 		break;
 	case EWild::Jungle:
 		B = {{"MonkeyBody", -1, FVector(0, 0, 54)}, {"MonkeyHead", 0, FVector(14, 0, 50)}, {"MonkeyTail", 0, FVector(-14, 0, 2)}, {"MonkeyTailTip", 2, FVector(-38, 0, 14)}};
@@ -79,6 +84,10 @@ const TArray<WildRig::FTarget>& WildRig::Targets(EWild Kind)
 		break;
 	case EWild::Swamp:
 		T = {{0, FVector(-20, 0, 0), FVector(24, 0, 4), 18}, {1, FVector(8, 0, 0), FVector(-26, 0, 0), 17}, {2, FVector(0, 0, 2), FVector(20, 0, 0), 14}, {3, FVector(0), FVector(-56, 0, 0), 7}};
+		for (int32 i = 4; i < 8; ++i) T.Add({i, FVector(0), FVector(3, 0, -20), 6});
+		break;
+	case EWild::Burrow:
+		T = {{0, FVector(-14, 0, 0), FVector(18, 0, 3), 22}, {1, FVector(6, 0, 0), FVector(-16, 0, 0), 22}, {2, FVector(0, 0, 3), FVector(16, 0, 1), 15}, {3, FVector(0), FVector(-22, 0, 2), 7}};
 		for (int32 i = 4; i < 8; ++i) T.Add({i, FVector(0), FVector(3, 0, -20), 6});
 		break;
 	case EWild::Jungle:
@@ -317,6 +326,7 @@ static void PoseOtter(const FGait& G, TArray<FTransform>& Out)
 		const float Paddle = bFront ? -62.f + Flow * 12.f : -78.f + FMath::Sin(G.Time * 13.f + i * PI) * 24.f * G.Walk;
 		Turn(4 + i, FMath::Lerp(FMath::Lerp(Step, bFront ? 60.f : -60.f, G.Air), Paddle, G.Swim), 0.f, (i % 2 ? -1.f : 1.f) * G.Low * Land * 50.f);
 	}
+	if (Out.Num() < 9) return;   // a groundhog has no fish
 	Out[8].SetScale3D(FVector(G.bHolding || G.Trick > .02f ? 1.f + Slap * 1.3f : .001f));
 	Turn(8, 0.f, 90.f);
 }
@@ -391,6 +401,10 @@ static void DanceMoves(EWild Kind, const FGait& G, TArray<FTransform>& Out)
 		Add(2, 10.f, Beat * 20.f); Add(3, 0.f, Slow * 40.f);
 		for (int32 i = 0; i < 4; ++i) Add(4 + i, FMath::Sin(T * 17.f + i * 1.7f) * 60.f);
 		break;
+	case EWild::Burrow:   // stands up like a lookout, waves and wiggles its belly
+		Add(2, -34.f + Beat * 6.f, Slow * 26.f); Add(1, Slow * 10.f, Beat * 12.f); Add(3, 0.f, Beat * 40.f);
+		for (int32 i = 0; i < 2; ++i) { Add(4 + i, 20.f + (i ? Beat : -Beat) * 45.f); Add(6 + i, -46.f); }
+		break;
 	case EWild::Jungle:   // bends over and drums on its own behind
 		Add(0, -58.f, Slow * 10.f, Beat * 6.f); Add(1, 58.f, Slow * 30.f); Add(2, 60.f, Beat * 30.f);
 		for (int32 i = 0; i < 2; ++i) { Add(4 + i, -62.f + (i ? Beat : -Beat) * 34.f); Add(6 + i, 40.f); Add(8 + i, 52.f); }
@@ -409,6 +423,7 @@ FTransform WildRig::Dance(EWild Kind, const FGait& G)
 	{
 	case EWild::Savanna: return FTransform(FRotator(0, G.Time * 420.f * (D > .02f), 0), FVector(0, 0, Hop * 38.f * D));
 	case EWild::Swamp: return FTransform((FRotator(0, G.Time * 520.f * (D > .02f), 0).Quaternion() * FRotator(0, 0, 180.f * D).Quaternion()), FVector(0, 0, 52.f * D));
+	case EWild::Burrow: return FTransform(FRotator(62.f * D, FMath::Sin(G.Time * 5.2f) * 40.f * D, 0), FVector(18.f * D, 0, (12.f + Hop * 8.f) * D));
 	case EWild::Jungle: return FTransform(FRotator(0, 0, 0), FVector(0, 0, Hop * 14.f * D));
 	case EWild::Ruins: return FTransform(FRotator(0, 0, 0), FVector(0, 0, (18.f + Hop * 34.f) * D));
 	default: return FTransform::Identity;
@@ -425,7 +440,8 @@ void WildRig::Pose(EWild Kind, const FGait& G, TArray<FTransform>& Out)
 	case EWild::Forest: PoseHoofed(G, Out, 44.f, 80.f); break;
 	case EWild::Mountain: PoseHoofed(G, Out, 38.f, 66.f); break;
 	case EWild::Savanna: PoseRoo(G, Out); break;
-	case EWild::Swamp: PoseOtter(G, Out); break;
+	case EWild::Swamp:
+	case EWild::Burrow: PoseOtter(G, Out); break;
 	case EWild::Jungle: PoseMonkey(G, Out); break;
 	case EWild::Ruins: PoseDragon(G, Out); break;
 	}

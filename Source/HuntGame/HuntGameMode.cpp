@@ -1,6 +1,7 @@
 #include "HuntGameMode.h"
 #include "AnimalCharacter.h"
 #include "WildWorld.h"
+#include "WildBurrow.h"
 #include "HunterCharacter.h"
 #include "HuntBot.h"
 #include "HuntGame.h"
@@ -328,6 +329,8 @@ void AHuntGameMode::StartRound()
 	State()->RoundEnds = State()->GetServerWorldTimeSeconds() + RoundSeconds;
 	State()->NewRound();
 	State()->UavUntil = 0.f;
+	State()->WallsUntil.Init(0.f, Burrow::Walls);
+	State()->PlugsUntil.Init(0.f, Burrow::Holes);
 	State()->PotFixedAt = -100.f;
 	State()->Awards.Reset();
 	State()->Podium.Reset();
@@ -353,6 +356,7 @@ void AHuntGameMode::SpawnFor(AController* C, EHuntTeam Team, int32 Index, int32 
 		// Spread along an arc in the southern half: near enough to camp that hiding well matters.
 		const float A = FMath::DegreesToRadians(35.f + 110.f * (Index + .5f) / FMath::Max(1, TeamSize));
 		Where = AWildWorld::Ground(AWildWorld::Camp.X + FMath::Cos(A) * 3600.f, AWildWorld::Camp.Y + FMath::Sin(A) * 3600.f, 110.f);
+		if (AWildWorld::Kind == EWild::Burrow) Where = Burrow::Start(Index) + FVector(0, 0, 60);
 	}
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
@@ -466,6 +470,7 @@ bool AHuntGameMode::Buy(AHuntCharacter* Who, int32 Index)
 void AHuntGameMode::DartHit(AHuntCharacter* Hunter, AAnimalCharacter* Deer, EZone Zone)
 {
 	if (!Hunter || !State()->IsRoundRunning() || Deer->State != EAnimalState::Free || Deer->ServerNow() < Deer->SafeUntil) return;
+	if (Deer->IsDigging()) { Deer->PopUp(); return; }   // the dirt takes the dart, and the groundhog jumps out
 	if (AHuntPlayerState* P = Hunter->GetPlayerState<AHuntPlayerState>()) ++(Deer->bDecoy ? P->Tally.Fooled : P->Tally.Hits);
 	if (Deer->bDecoy)
 	{
@@ -586,6 +591,7 @@ void AHuntGameMode::LetGo(AAnimalCharacter* Animal, const TCHAR* News)
 	for (int32 i = 0; i < 12; ++i)
 	{
 		const FVector P = From + FRotator(0, i * 30.f, 0).Vector() * 170.f;
+		if (AWildWorld::Kind == EWild::Burrow && !Burrow::IsOpen(P.X, P.Y, false)) continue;
 		if (Animal->TeleportTo(AWildWorld::Surface(P.X, P.Y, Animal->Species().Half + 15.f), FRotator(0, i * 30.f, 0))) break;
 	}
 	Animal->ForceNetUpdate();
@@ -614,7 +620,8 @@ void AHuntGameMode::HitHunter(AAnimalCharacter* Animal, AHunterCharacter* Hunter
 		{650, 260, true, TEXT(" landed on "), TEXT(" was flattened from above by ")},
 		{1250, 470, true, TEXT(" drop kicked "), TEXT(" was drop kicked flat by ")},
 		{1650, 420, false, TEXT(" rammed "), nullptr},
-		{620, 330, true, TEXT(" slapped a fish in the face of "), TEXT(" was slapped silly with a fish by ")}};
+		{620, 330, true, TEXT(" slapped a fish in the face of "), TEXT(" was slapped silly with a fish by ")},
+		{380, 780, true, TEXT(" popped up right under "), TEXT(" was launched into the ceiling by ")}};
 	const FBlow& B = Blows[int32(Hit)];
 	if (AHuntPlayerState* P = Animal->GetPlayerState<AHuntPlayerState>()) ++P->Tally.Shoves;
 	if (Hunter->Carried) LetGo(Hunter->Carried, TEXT(" was knocked off the shoulders of the hunter!"));
@@ -633,6 +640,14 @@ void AHuntGameMode::HitHunter(AAnimalCharacter* Animal, AHunterCharacter* Hunter
 	{
 		const FString Verb = Hit == EHit::Shove ? FString::Printf(TEXT(" %s "), Animal->Species().Shoved) : FString(B.News);
 		State()->Announce(Animal->PlayerLabel() + Verb + Hunter->PlayerLabel(), NAME_None);
+		// A groundhog from below makes a hunter let go of the gun, even with friends around. The camp is safe.
+		if (Hit == EHit::PopUp && Hunter->bArmed && FVector2D::Distance(FVector2D(Hunter->GetActorLocation()), AWildWorld::Camp) > 2000.f)
+		{
+			Hunter->bArmed = false;
+			Hunter->SafeUntil = Now + 8.f;
+			ADroppedItem::Drop(GetWorld(), Hunter->GetActorLocation() + FRotator(0, FMath::FRandRange(0.f, 360.f), 0).Vector() * 260.f, EHuntItem::Rifle, true);
+			Hunter->ForceNetUpdate();
+		}
 		return;
 	}
 	KnockDown(Animal, Hunter, B.bHeavy ? B.Flat + Animal->PlayerLabel() : FString(TEXT(" was knocked down by the pack")));
@@ -847,7 +862,7 @@ void AHuntGameMode::Tick(float Dt)
 	if (GS->IsRoundRunning() && AWildWorld::Get(this))
 	{
 		const bool bNow = AWildWorld::Get(this)->Weather() > .1f;
-		if (bNow && !bStorm) GS->Announce(AWildWorld::WeatherNews(), AWildWorld::Kind == EWild::Jungle ? "S_Rain" : "S_Wind");
+		if (bNow && !bStorm) GS->Announce(AWildWorld::WeatherNews(), AWildWorld::Kind == EWild::Jungle ? "S_Rain" : AWildWorld::Kind == EWild::Burrow ? "S_Crumble" : "S_Wind");
 		bStorm = bNow;
 	}
 	if (GS->IsRoundRunning())

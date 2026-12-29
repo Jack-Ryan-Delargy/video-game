@@ -21,6 +21,12 @@ private:
 	void PlayDeer(AAnimalCharacter* Me, float Dt);
 	/** Walks towards a point, stepping around trees and rocks. */
 	void Steer(ACharacter* Me, const FVector& Goal, float Dt);
+	/** In the groundhogs' hill: finds the way through the tunnels. */
+	void Tunnel(ACharacter* Me, const FVector& Goal, float Dt);
+	TArray<FVector> Way;
+	int32 WayAt = 0;
+	FVector WayTo = FVector::ZeroVector;
+	float NextWay = 0.f;
 	bool Trick(AAnimalCharacter* Me, const AHunterCharacter* Target, float Away);
 	float DiveUntil = 0.f, NextDive = 0.f;
 	/** Spends coins now and then on something that helps right now. */

@@ -94,3 +94,12 @@ br = lowpass(.16); save("S_Breath", 1.1, lambda t: br(noise()) * min(1, t * 6) *
 lv = lowpass(.25); save("S_Lava", 1.5, lambda t: lv(noise()) * math.exp(-t * 3.2) * (1 + .5 * math.sin(2 * math.pi * 21 * t)) + .55 * math.sin(2 * math.pi * (300 * t + 520 * t * t) + 2.5 * math.sin(2 * math.pi * 9 * t)) * min(1, t * 12) * math.exp(-t * 2.4) + .8 * tone(110 - 60 * t, t) * math.exp(-t * 9))
 sz = lowpass(.8); save("S_Sizzle", .7, lambda t: (sz(noise()) - .4 * noise()) * min(1, t * 30) * math.exp(-t * 5) + .35 * tone(170 + 240 * t, t) * math.exp(-t * 13))
 fz = lowpass(.7); save("S_Freeze", 1.3, lambda t: sum(note(t, k * .055, f, 7) for k, f in enumerate((2637, 2093, 2349, 1760, 1976, 1397, 1568, 1175))) * .5 + (fz(noise()) if random.random() < .25 else 0) * math.exp(-t * 4) + .7 * tone(90, t) * math.exp(-max(0, t - .45) * 14) * (1 if t > .45 else 0))
+# The groundhogs' hill
+dg = lowpass(.2); save("S_Dig", .5, lambda t: dg(noise()) * (abs(math.sin(2 * math.pi * 4 * t)) ** 3) * (1 + .5 * noise()) * min(1, (.5 - t) * 12))
+pu = lowpass(.3); save("S_PopUp", .6, lambda t: tone(140 + 620 * t, t) * math.exp(-t * 9) + .8 * pu(noise()) * math.exp(-t * 14))
+cr = lowpass(.06); cs = lowpass(.4); save("S_Crumble", 4.5, lambda t: (2.2 * cr(noise()) * (.6 + .4 * math.sin(9 * t) * math.sin(23 * t)) + (.5 * cs(noise()) if math.sin(31 * t) * math.sin(47 * t) > .55 else 0)) * min(1, t * 5) * min(1, (4.5 - t) / 2))
+def whistle(t):   # two fingers in the mouth, and then a rude raspberry
+    if t < .75: return .6 * math.sin(2 * math.pi * ((1500 * t + 1400 * t * t) if t < .35 else 696 + 2480 * (t - .35) - 1900 * (t - .35) ** 2)) * min(1, t * 30) * min(1, (.75 - t) * 14)
+    u = t - .8
+    return 0 if u < 0 else buzz(sweep(74, 46, u, .8) + .3 * math.sin(2 * math.pi * 27 * u), 14) * (.5 + .5 * abs(math.sin(2 * math.pi * 21 * u))) * min(1, u * 40) * min(1, (1.6 - t) * 9)
+wh = lowpass(.6); save("S_TauntHog", 1.6, lambda t: wh(whistle(t)))

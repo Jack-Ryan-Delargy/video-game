@@ -1,5 +1,6 @@
 // What each map looks like: the shape and colour of the ground, light and fog, and which plants grow where.
 #include "WildWorld.h"
+#include "WildBurrow.h"
 #include "HuntGame.h"
 #include "LowPoly.h"
 #include "Components/DirectionalLightComponent.h"
@@ -19,6 +20,7 @@ static float ToPool(float X, float Y) { return FVector2D::Distance(FVector2D(X, 
 
 float AWildWorld::Height(float X, float Y)
 {
+	if (Kind == EWild::Burrow) return Burrow::Height(X, Y);
 	float H = 0.f;
 	switch (Kind)
 	{
@@ -58,7 +60,7 @@ float AWildWorld::WaterZ() { return Kind == EWild::Savanna ? -72.f : Kind == EWi
 
 float AWildWorld::Depth(float X, float Y)
 {
-	const bool bWet = Kind == EWild::Swamp || (Kind == EWild::Savanna ? ToPool(X, Y) < 1200.f : Kind != EWild::Mountain && CreekDistance(X, Y) < 520.f);
+	const bool bWet = Kind == EWild::Swamp || (Kind == EWild::Savanna ? ToPool(X, Y) < 1200.f : Kind != EWild::Mountain && Kind != EWild::Burrow && CreekDistance(X, Y) < 520.f);
 	return bWet ? FMath::Max(0.f, WaterZ() - Height(X, Y)) : 0.f;
 }
 
@@ -72,6 +74,11 @@ static float GrassField(float X, float Y)
 
 FLinearColor AWildWorld::GroundColour(const FVector& P)
 {
+	if (Kind == EWild::Burrow)
+	{
+		const float Near = ToCamp(P.X, P.Y);
+		return FMath::Lerp(FLinearColor(150, 112, 76), Burrow::Colour(P), FMath::SmoothStep(700.f, 1300.f, Near));
+	}
 	const float Patch = Noise(P.X, P.Y, 700.f, 3.f), Fine = Noise(P.X, P.Y, 330.f, 9.f), Wet = Depth(P.X, P.Y);
 	const float Above = P.Z - WaterZ();   // dry ground just over the water looks damp
 	FLinearColor Col, Trodden(128, 98, 66);
@@ -134,12 +141,14 @@ void AWildWorld::SetMood()
 		{FRotator(-38, 60, 0), 3.8f, FLinearColor(1.f, .94f, .72f), 3.4f, .17f, .96f, .1f, FLinearColor(.24f, .3f, .2f), .6f, FLinearColor::White},
 		{FRotator(-52, 50, 0), 7.6f, FLinearColor(1.f, .92f, .74f), 2.f, .02f, .75f, .1f, FLinearColor(.26f, .38f, .28f), .45f, FLinearColor(1.4f, 1.7f, 2.1f)},
 		{FRotator(-24, 150, 0), 6.6f, FLinearColor(1.f, .7f, .52f), 2.8f, .009f, .6f, .1f, FLinearColor(.3f, .08f, .04f), .8f, FLinearColor(1.7f, .52f, .36f)},
+		{FRotator(-40, 125, 0), 7.f, FLinearColor(1.f, .9f, .7f), 2.2f, .008f, .6f, .1f, FLinearColor(.5f, .5f, .44f), .45f, FLinearColor(1.3f, 1.6f, 2.f)},
 	};
 	const FMood& M = Moods[int32(Kind)];
 	Sun->SetRelativeRotation(M.Sun);
 	Sun->SetIntensity(M.Bright);
 	Sun->SetLightColor(M.SunColour);
 	Sky->SetIntensity(M.SkyBright);
+	SkyBright = M.SkyBright;
 	Atmosphere->SetSkyLuminanceFactor(M.SkyColour);
 	FogThickness = M.Fog; FogMost = M.MaxFog; FogColour = M.FogColour; SunBright = M.Bright;
 	Fog->SetFogDensity(M.Fog);
@@ -188,14 +197,15 @@ void AWildWorld::BuildPlants()
 	case EWild::Swamp: PlantSwamp(Plant); break;
 	case EWild::Jungle: PlantJungle(Plant); break;
 	case EWild::Ruins: PlantRuins(Plant); break;
+	case EWild::Burrow: PlantBurrow(Plant); break;
 	}
 	int32 Total = 0;
 	for (const auto& S : Plant.Spots)
 	{
 		const FString Name = S.Key.ToString();
 		auto Is = [&](std::initializer_list<const TCHAR*> Names) { for (const TCHAR* N : Names) if (Name.StartsWith(N)) return true; return false; };
-		const bool bSolid = Is({TEXT("Maple"), TEXT("Pine"), TEXT("Rock"), TEXT("Log"), TEXT("Acacia"), TEXT("Baobab"), TEXT("Mound"), TEXT("SnowPine"), TEXT("SnowRock"), TEXT("Cypress"), TEXT("Kapok"), TEXT("Palm"), TEXT("Tower"), TEXT("RuinWall"), TEXT("Pillar"), TEXT("Crystal"), TEXT("Basalt")});
-		const bool bSmall = Is({TEXT("Grass"), TEXT("Mushroom"), TEXT("Reeds"), TEXT("Fern"), TEXT("Litter"), TEXT("Lily"), TEXT("Flower")}), bField = Is({TEXT("TallGrass")});
+		const bool bSolid = Is({TEXT("Maple"), TEXT("Pine"), TEXT("Rock"), TEXT("Log"), TEXT("Acacia"), TEXT("Baobab"), TEXT("Mound"), TEXT("SnowPine"), TEXT("SnowRock"), TEXT("Cypress"), TEXT("Kapok"), TEXT("Palm"), TEXT("Tower"), TEXT("RuinWall"), TEXT("Pillar"), TEXT("Crystal"), TEXT("Basalt"), TEXT("Beam"), TEXT("HayBale"), TEXT("Fence"), TEXT("Scarecrow")});
+		const bool bSmall = Is({TEXT("Grass"), TEXT("Mushroom"), TEXT("Reeds"), TEXT("Fern"), TEXT("Litter"), TEXT("Lily"), TEXT("Flower"), TEXT("Shroom"), TEXT("Roots"), TEXT("Pumpkin")}), bField = Is({TEXT("TallGrass"), TEXT("Corn")});
 		AddInstances(S.Key, S.Value, bSolid, !bSmall && !bField, bSmall ? 6000.f : bField ? 9500.f : 0.f);
 		Total += S.Value.Num();
 	}
@@ -532,5 +542,131 @@ void AWildWorld::PlantRuins(FPlanter& Plant)
 	{
 		const FVector2D P = Plant.Random(PlayHalfSize);
 		if (Dry(P, 400.f)) Plant.Put("Ember", P, R.FRandRange(.9f, 2.4f));
+	}
+}
+
+/** The tunnels: beams, lanterns, mushrooms that glow and heaps of leaves to hide in. On top, a farm full of holes. */
+void AWildWorld::PlantBurrow(FPlanter& Plant)
+{
+	using namespace Burrow;
+	FRandomStream& R = Plant.R;
+	auto Side = [](const FVector2D& P, bool bHunter, float Room) { return IsOpen(P.X, P.Y, bHunter, Room); };
+	for (int32 i = 0; i < Holes; ++i)
+	{
+		Plant.Put("HoleRim", Hole[i].Up, 1.f);
+		Plant.Put("HoleRim", Hole[i].Under, 1.f);
+		Plant.Solid.Add(FVector(Hole[i].Up.X, Hole[i].Up.Y, 1.f));
+	}
+	for (const FShape& Q : Shapes())
+	{
+		const FVector2D Along = Q.B - Q.A;
+		const float Long = Along.Size();
+		if (Q.bSmall || Long < 1.f) continue;
+		const FVector2D Way = Along / Long, Across(-Way.Y, Way.X);
+		const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X));
+		if (Q.B.Y > 5000.f) continue;   // the open part of a ramp
+		int32 n = 0;
+		for (float T = 420.f; T < Long - 300.f; T += 820.f, ++n)
+		{
+			const FVector2D P = Q.A + Way * T;
+			// Only where the tunnel has its usual width.
+			if (!Side(P + Across * 170.f, true, 0.f) || !Side(P - Across * 170.f, true, 0.f) || Side(P + Across * 330.f, true, 0.f) || Side(P - Across * 330.f, true, 0.f)) continue;
+			Plant.Spots.FindOrAdd("Beam").Add(FTransform(FRotator(0, Yaw, 0), Ground(P.X, P.Y)));
+			for (const float S : {-1.f, 1.f}) Plant.Block(P + Across * S * 205.f, 14.f);
+			if (n % 2) continue;
+			const FTransform Lamp(FRotator(0, Yaw, 0), Ground(P.X, P.Y));
+			Plant.Spots.FindOrAdd("Lantern").Add(Lamp);
+			Plant.Spots.FindOrAdd("ShroomLamp").Add(Lamp);   // the bright part
+			Glows.Add(FVector4(P.X, P.Y, 250.f, 2.f));
+		}
+	}
+	for (const float X : RampX)   // the way out
+		for (const float S : {-1.f, 1.f}) Plant.Spots.FindOrAdd("ExitSign").Add(FTransform(FRotator(0, 90, 0), Ground(X + S * 165.f, RampFrom - 60.f)));
+	// Mushrooms along the walls: a cluster and its light, and small ones around it.
+	for (int32 i = 0; i < 5000 && Glows.Num() < 92; ++i)
+	{
+		const FVector2D P(R.FRandRange(-8500.f, 8500.f), R.FRandRange(-8400.f, 3900.f));
+		if (!Side(P, false, 25.f) || Side(P, false, 95.f)) continue;
+		bool bFar = true;
+		for (const FVector4& G : Glows) bFar &= FVector2D::Distance(P, FVector2D(G.X, G.Y)) > 860.f;
+		if (!bFar) continue;
+		const int32 Which = R.RandRange(0, 1);
+		Plant.Put(Which ? "Shroom1" : "Shroom0", P, R.FRandRange(1.1f, 1.7f));
+		for (int32 k = 0; k < 5; ++k)
+		{
+			const FVector2D Near = P + Plant.Random(240.f);
+			if (Side(Near, false, 15.f) && !Side(Near, false, 110.f)) Plant.Put(Which ? "Shroom1" : "Shroom0", Near, R.FRandRange(.35f, .8f));
+		}
+		Glows.Add(FVector4(P.X, P.Y, Ground(P.X, P.Y).Z + 95.f, Which));
+	}
+	for (int32 i = 0; i < 5200; ++i)
+	{
+		const FVector2D P(R.FRandRange(-8600.f, 8600.f), R.FRandRange(-8500.f, 4200.f));
+		if (!Side(P, false, 10.f)) continue;
+		const float High = Ceiling(P.X, P.Y);
+		if (i % 3 == 0 && High > 380.f) Plant.Spots.FindOrAdd("Roots").Add(FTransform(FRotator(0, R.FRandRange(0.f, 360.f), 0), FVector(P.X, P.Y, High + 6.f), FVector(R.FRandRange(.6f, 1.3f))));
+		if (i % 3 == 1 && !Side(P, true, 60.f) && ToCamp(P.X, P.Y) > 1300.f) Plant.Put("Mushroom", P, R.FRandRange(.7f, 1.4f));
+	}
+	for (int32 i = 0, n = 0; i < 4000 && n < 60; ++i)   // heaps of leaves that somebody carried down here
+	{
+		const FVector2D P(R.FRandRange(-8500.f, 8500.f), R.FRandRange(-8300.f, 3700.f));
+		if (ToCamp(P.X, P.Y) < 1950.f || !Side(P, false, 40.f) || Side(P, false, 170.f) || !Plant.Free(P, 60.f, 0.f)) continue;
+		bool bFar = FVector2D::Distance(P, FVector2D(0, -900)) > 420.f;
+		for (const FVector& B : Bushes) bFar &= FVector2D::Distance(P, FVector2D(B.X, B.Y)) > 420.f;
+		for (const FHole& H : Hole) bFar &= FVector2D::Distance(P, H.Under) > 200.f;
+		if (!bFar) continue;
+		Plant.Put("BushMarsh", P, R.FRandRange(.75f, .95f), 10.f);
+		Bushes.Add(FVector(P.X, P.Y, 1.f));
+		++n;
+	}
+	for (int32 i = 0, n = 0; i < 900 && n < 34; ++i)
+	{
+		const FVector2D P(R.FRandRange(-8500.f, 8500.f), R.FRandRange(-8300.f, 3700.f));
+		if (ToCamp(P.X, P.Y) < 1500.f || !Side(P, true, 30.f) || Side(P, true, 120.f) || !Plant.Free(P, 130.f, 0.f)) continue;
+		Plant.Put(Plant.Pick(TEXT("Rock"), 2), P, R.FRandRange(.35f, .7f), 10.f);
+		Plant.Block(P, 60.f);
+		++n;
+	}
+
+	// ---- The field
+	auto Farm = [&](const FVector2D& P, float Gap) { return P.Y > Edge + 260.f && Side(P, false, 0.f) && !(P.Y < RampTo + 500.f && [&] { for (const float X : RampX) if (FMath::Abs(P.X - X) < 480.f) return true; return false; }()) && Plant.Free(P, Gap, 0.f) && [&] { for (const FHole& H : Hole) if (FVector2D::Distance(P, H.Up) < 260.f) return false; return true; }(); };
+	for (int32 i = 0, n = 0; i < 600 && n < 30; ++i)
+	{
+		const FVector2D P(R.FRandRange(-8700.f, 8700.f), R.FRandRange(Edge, 8700.f));
+		if (!Farm(P, 330.f)) continue;
+		Plant.Put("HayBale", P, R.FRandRange(.9f, 1.15f), 4.f);
+		Plant.Block(P, 115.f);
+		++n;
+	}
+	for (const FVector2D& P : {FVector2D(-4900, 7500), FVector2D(2900, 7300), FVector2D(6900, 6500)}) if (Farm(P, 100.f)) { Plant.Put("Scarecrow", P, 1.f); Plant.Block(P, 25.f); }
+	for (float X = -9000.f; X <= 9000.f; X += 300.f) Plant.Spots.FindOrAdd("Fence").Add(FTransform(FRotator::ZeroRotator, Ground(X, 9060.f)));
+	for (float Y = Edge + 150.f; Y <= 9000.f; Y += 300.f) for (const float X : {-9150.f, 9150.f}) Plant.Spots.FindOrAdd("Fence").Add(FTransform(FRotator(0, 90, 0), Ground(X, Y)));
+	for (float X = -8900.f; X < 8900.f; X += 150.f) for (float Y = Edge + 200.f; Y < 8900.f; Y += 105.f)   // rows of corn
+	{
+		const FVector2D P(X, Y + R.FRandRange(-20.f, 20.f));
+		const float Here = Noise(P.X, P.Y, 1500.f, 31.f);
+		if (Here < .05f || !Farm(P, 60.f)) continue;
+		Plant.Put(Plant.Pick(TEXT("Corn"), 2), P, R.FRandRange(.85f, 1.1f));
+		if (Here > .09f) Bushes.Add(FVector(P.X, P.Y, 1.f));
+	}
+	for (int32 i = 0; i < 2600; ++i)
+	{
+		const FVector2D P(R.FRandRange(-9300.f, 9300.f), R.FRandRange(Edge, 9300.f));
+		if (!Farm(P, 30.f)) continue;
+		if (i % 14 == 0) Plant.Put("Pumpkin", P, R.FRandRange(.7f, 1.3f), 2.f);
+		else Plant.Put(i % 14 < 3 ? "Fern0" : "Grass", P, R.FRandRange(.7f, 1.3f));
+	}
+	for (int32 i = 0, n = 0; i < 700 && n < 34; ++i)   // trees far off, behind the fence
+	{
+		const FVector2D P(R.FRandRange(-11500.f, 11500.f), R.FRandRange(-2000.f, 11500.f));
+		if (Inside(P) || (P.Y < 9300.f && FMath::Abs(P.X) < 9500.f) || P.Y < Edge || !Plant.Free(P, 260.f, 0.f)) continue;
+		Plant.Put(Plant.Pick(TEXT("Maple"), 4), P, R.FRandRange(.9f, 1.5f));
+		Plant.Block(P, 170.f);
+		++n;
+	}
+	for (int32 i = 0; i < 900; ++i)   // grass on the hill that nobody can walk on
+	{
+		const FVector2D P(R.FRandRange(-9000.f, 9000.f), R.FRandRange(500.f, Edge - 60.f));
+		Plant.Spots.FindOrAdd("Grass").Add(FTransform(FRotator(0, R.FRandRange(0.f, 360.f), 0), FVector(P.X, P.Y, Cap(P.X, P.Y) - 4.f), FVector(R.FRandRange(.8f, 1.7f))));
 	}
 }

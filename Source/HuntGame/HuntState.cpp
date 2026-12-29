@@ -28,6 +28,7 @@ void AHuntGameState::NewPurses(int32 Hunters, int32 Animals, float Seconds)
 	const float Ratio = float(AnimalsAtStart) / HuntersAtStart, Long = Seconds / 480.f;
 	const float AnimalHelp = FMath::Clamp(1.f + .3f * (2.f - Ratio), 1.f, 1.5f);
 	HunterRate = FMath::Clamp(Ratio / 4.f, 1.f, 1.5f);
+	DigRest = FMath::Clamp(.3f + .35f * Ratio, .4f, 1.2f);
 	// A small group finds less food, so each piece is worth more to it.
 	FoodRate = AnimalHelp * FMath::Max(1.f, FMath::Sqrt(4.f / AnimalsAtStart));
 	HunterMost = FMath::Max(50, FMath::RoundToInt(15.f * HunterRate * Long) * 10);
@@ -72,6 +73,9 @@ void AHuntGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AHuntGameState, AnimalsFree);
 	DOREPLIFETIME(AHuntGameState, AnimalsTotal);
 	DOREPLIFETIME(AHuntGameState, UavUntil);
+	DOREPLIFETIME(AHuntGameState, WallsUntil);
+	DOREPLIFETIME(AHuntGameState, DigRest);
+	DOREPLIFETIME(AHuntGameState, PlugsUntil);
 	DOREPLIFETIME(AHuntGameState, Times);
 	DOREPLIFETIME(AHuntGameState, Playlist);
 	DOREPLIFETIME(AHuntGameState, HunterCoins);

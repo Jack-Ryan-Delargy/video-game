@@ -92,10 +92,22 @@ VOLCANO
   dragon in a block of ice. Frozen dragons tap Space to break out.
 - Lava burns wizards. Use the stone bridges, freeze it, or teleport across.
 
+GROUNDHOG HILL
+- Most of the map is under the ground: tunnels, rooms and the hunters' camp in
+  a big cave. On top there is a farm, with the best food.
+- Groundhogs press Q to dig. Only a heap of shaking dirt shows. A dart into it
+  makes them jump out, but does not hurt. Press Q again under a hunter to
+  launch them and make them drop the gun. Digging also breaks the walls of loose dirt that block some tunnels.
+- E at a hole dives through it to the other side: up to the farm or down again.
+  Small tunnels are for groundhogs only.
+- Hunters follow the wide tunnels. The signs with an arrow show the way up. R
+  boards up a hole for a while. A groundhog that falls asleep in a small tunnel
+  rolls out to where you can reach it.
+
 Every map has its own bad weather that makes it hard for hunters to see.
 
 IF IT DOES NOT WORK
-- The main menu must say "version 10 C" for everyone. An older version 10
+- The main menu must say "version 10 D" for everyone. An older version 10
   cannot join a newer one.
 - "Steam is not open": close the game, start Steam, open the game again.
 - Joining fails: check the code, check that everyone has the same version,

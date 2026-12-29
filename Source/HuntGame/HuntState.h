@@ -123,6 +123,14 @@ public:
 	/** The hunters' map shows every animal until this time. */
 	UPROPERTY(Replicated) float UavUntil = 0.f;
 	static constexpr float UavSeconds = 7.f;
+	/** The groundhogs' hill: when each wall of loose dirt closes again, and when each plugged hole opens. */
+	/** Groundhogs with many hunters after them rest less between two digs and two holes, and a big team of them rests more. */
+	UPROPERTY(Replicated) float DigRest = 1.f;
+	UPROPERTY(Replicated) TArray<float> WallsUntil;
+	UPROPERTY(Replicated) TArray<float> PlugsUntil;
+	static constexpr float WallSeconds = 22.f, PlugSeconds = 25.f;
+	bool IsWallOpen(int32 Wall, float Margin = 0.f) const { return WallsUntil.IsValidIndex(Wall) && float(GetServerWorldTimeSeconds()) < WallsUntil[Wall] - Margin; }
+	bool IsPlugged(int32 Hole) const { return PlugsUntil.IsValidIndex(Hole) && float(GetServerWorldTimeSeconds()) < PlugsUntil[Hole]; }
 	/** Time limits in seconds, in the order of ETimes. The host changes them, and they count from the next round. */
 	UPROPERTY(Replicated) TArray<int32> Times;
 	int32 TimeOf(ETimes Which) const { return Times.IsValidIndex(int32(Which)) ? Times[int32(Which)] : 60; }

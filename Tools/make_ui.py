@@ -244,10 +244,15 @@ for k in range(6):   # a snowflake
     i.line((50, 50), at(45), w=8).line(at(26), at(40, 13), w=6).line(at(26), at(40, -13), w=6)
 icons["freeze"] = i
 i = Icon(); i.poly(*[(50 + x, y) for x, y in ((0, 4), (13, 22), (26, 36), (33, 56), (28, 78), (12, 94), (-12, 94), (-28, 78), (-33, 58), (-24, 38), (-14, 50), (-10, 26))]).poly(*[(50 + x, y) for x, y in ((2, 50), (13, 66), (12, 82), (0, 90), (-12, 82), (-12, 68))], on=0); icons["flame"] = i
+i = Icon(); i.dot(50, 48, 31, 30).dot(24, 24, 9).dot(76, 24, 9).dot(33, 60, 17, 14).dot(67, 60, 17, 14)   # a groundhog
+i.dot(38, 38, 4.6, on=0).dot(62, 38, 4.6, on=0).dot(50, 52, 8, 5, on=0); i.poly((42, 66), (58, 66), (57, 90), (43, 90)).line((50, 70), (50, 90), w=2.6, on=0).line((38, 66), (62, 66), w=3, on=0); icons["groundhog"] = i
+i = Icon(); i.poly(*[(50 + 46 * math.cos(a), 74 - (34 if k % 2 else 25) * math.sin(a)) for k in range(13) for a in [math.pi * k / 12]]).line((4, 82), (96, 82), w=9); i.dot(50, 74, 21, 15, on=0)
+for a, b in ((-26, 12), (0, 2), (26, 12)): i.line((50 + a, 36), (50 + a * 1.35, b + 8), w=8)
+icons["dig"] = i
 ORDER = ["deer", "hunter", "clock", "dart", "net", "bush", "bounce", "taunt", "lock", "tree", "star", "bolt", "paw", "eye", "aim", "friends",
          "kangaroo", "goat", "otter", "monkey", "kick", "ram", "fish", "poop", "map", "shuffle", "swing", "drop",
          "coin", "whistle", "drone", "smoke", "key", "decoy", "food", "reload",
-         "dragon", "wizard", "blink", "spell", "freeze", "flame"]
+         "dragon", "wizard", "blink", "spell", "freeze", "flame", "groundhog", "dig"]
 sheet = Image.new("RGBA", (1024, 256 * math.ceil(len(ORDER) / 4)))   # IconRows in LowPoly.h is the number of rows
 for n, name in enumerate(ORDER):
     shape = grow(icons[name].m.resize((400, 400), Image.Resampling.LANCZOS), 5)
