@@ -37,6 +37,7 @@ void AHuntGameMode::BeginPlay()
 	bWatchOnly = FParse::Param(Cmd, TEXT("HuntWatch"));
 	bAutoStart = bWatchOnly || FParse::Param(Cmd, TEXT("HuntAuto"));
 
+	State()->PlayersWithBots = PlayersWithBots;
 	const bool bOnline = GetNetMode() == NM_ListenServer && HuntSteam::Ready() && !UGameplayStatics::HasOption(OptionsString, TEXT("bIsLanMatch"));
 	HuntSteam::SetHosting(bOnline ? WildRig::Species(AWildWorld::Kind).MapTitle : TEXT(""));
 	bool bAnyInterface = false;
@@ -122,7 +123,7 @@ void AHuntGameMode::StartRound()
 	};
 	for (int32 i = Everyone.Num() - 1; i > 0; --i) Everyone.Swap(i, FMath::RandRange(0, i));
 	Everyone.StableSort([&](const AController& A, const AController& B) { return Priority(&A) < Priority(&B); });
-	const int32 Hunters = Everyone.Num() >= 6 ? 2 : 1;
+	const int32 Hunters = State()->HuntersFor(Everyone.Num());
 	for (int32 i = 0; i < Everyone.Num(); ++i)
 	{
 		const bool bHunter = i < Hunters;
@@ -321,7 +322,13 @@ void AHuntGameMode::KnockDown(AAnimalCharacter* Animal, AHunterCharacter* Hunter
 void AHuntGameMode::NextMap()
 {
 	if (State()->Phase != EHuntPhase::Lobby && State()->Phase != EHuntPhase::Results) return;
-	const FString Next = WildRig::Species(EWild((int32(AWildWorld::Kind) + 1) % WildCount)).Map;
+	GoToMap(EWild((int32(AWildWorld::Kind) + 1) % WildCount));
+}
+
+void AHuntGameMode::GoToMap(EWild Kind)
+{
+	if (!GetWorld()->NextURL.IsEmpty()) return;   // already on the way
+	const FString Next = WildRig::Species(Kind).Map;
 	GetWorld()->ServerTravel(TEXT("/Game/Maps/") + Next + (GetNetMode() == NM_ListenServer ? TEXT("?listen") : TEXT("")) + (UGameplayStatics::HasOption(OptionsString, TEXT("bIsLanMatch")) ? TEXT("?bIsLanMatch=1") : TEXT("")), true);
 }
 

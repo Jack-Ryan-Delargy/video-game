@@ -1,6 +1,7 @@
 #include "HuntCharacter.h"
 #include "HuntGame.h"
 #include "HuntState.h"
+#include "HuntPlayerController.h"
 #include "LowPoly.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
@@ -138,8 +139,8 @@ void AHuntCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 
 void AHuntCharacter::MoveForward(float V) { if (V) AddMovementInput(FRotator(0, GetControlRotation().Yaw, 0).Vector(), V); }
 void AHuntCharacter::MoveRight(float V) { if (V) AddMovementInput(FRotator(0, GetControlRotation().Yaw + 90.f, 0).Vector(), V); }
-void AHuntCharacter::Turn(float V) { AddControllerYawInput(V * LookScale); }
-void AHuntCharacter::Look(float V) { AddControllerPitchInput(V * LookScale); }
+void AHuntCharacter::Turn(float V) { AddControllerYawInput(V * LookScale * AHuntPlayerController::Sensitivity()); }
+void AHuntCharacter::Look(float V) { AddControllerPitchInput(V * LookScale * AHuntPlayerController::Sensitivity()); }
 void AHuntCharacter::SetSprint(bool bOn) { bSprintHeld = bOn; }
 
 bool AHuntCharacter::CanJumpInternal_Implementation() const { return !IsFrozen() && Super::CanJumpInternal_Implementation(); }

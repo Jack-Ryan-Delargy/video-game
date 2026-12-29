@@ -12,7 +12,12 @@ public:
 	virtual void PlayerTick(float DeltaSeconds) override;
 	virtual void SetupInputComponent() override;
 	bool bShowScores = false;
-	bool bAskLeave = false;
+	bool bAskLeave = false;   // the pause board is open
+	/** How fast the view turns, on this PC. 1 is normal. Kept between games. */
+	static float Sensitivity();
+	static void SetSensitivity(float Value);
+	static constexpr float MinSensitivity = .1f, MaxSensitivity = 3.f;
+	float SensitivityShown = -10.f;   // when it last changed
 	/** Who this player is watching while they have no animal or hunter of their own. */
 	UPROPERTY() TObjectPtr<AActor> Watching;
 
@@ -24,6 +29,11 @@ private:
 	void NextMap();
 	void Leave() { bAskLeave = !bAskLeave; }
 	void ConfirmLeave();
+	void Turning(float Step);
+	void TurnFaster() { Turning(.05f); }
+	void TurnSlower() { Turning(-.05f); }
+	template <int32 N> void MapKey() { PickMap(N); }
+	void PickMap(int32 Index);
 	void NextWatched() { ++WatchIndex; }
 	void ScoresOn() { bShowScores = true; }
 	void ScoresOff() { bShowScores = false; }

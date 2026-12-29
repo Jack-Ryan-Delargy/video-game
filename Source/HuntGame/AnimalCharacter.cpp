@@ -97,6 +97,9 @@ void AAnimalCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AAnimalCharacter, ClimbStart);
 	DOREPLIFETIME(AAnimalCharacter, ClimbSeconds);
 	DOREPLIFETIME(AAnimalCharacter, bSwinging);
+	DOREPLIFETIME(AAnimalCharacter, Swings);
+	DOREPLIFETIME(AAnimalCharacter, ClimbAgainAt);
+	DOREPLIFETIME(AAnimalCharacter, GunSlipsAt);
 	DOREPLIFETIME(AAnimalCharacter, Trick);
 	DOREPLIFETIME(AAnimalCharacter, bBush);
 	DOREPLIFETIME(AAnimalCharacter, DressedUntil);
@@ -124,8 +127,7 @@ void AAnimalCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 bool AAnimalCharacter::DartTouches(const FVector& From, const FVector& To, float& Along) const
 {
 	Along = 2.f;
-	if (IsDiving()) return false;
-	const float Forgive = 4.f;   // a dart that brushes the fur counts
+	const float Forgive = IsDiving() ? 10.f : 4.f;   // a dart that brushes the fur counts; under water there are only bubbles to aim at
 	auto Test = [&](const USceneComponent* Part, const FVector& A, const FVector& B, float Radius)
 	{
 		FVector OnDart, OnBody;
@@ -186,7 +188,7 @@ bool AAnimalCharacter::CanClimb() const
 {
 	FVector Trunk, Spot;
 	const AWildWorld* F = AWildWorld::Get(this);
-	return F && (Kind == EWild::Forest || Kind == EWild::Jungle) && !IsFrozen() && !bBush && !IsDressed() && !IsSlowed() && F->FindTree(GetActorLocation(), 190.f, Trunk, Spot);
+	return F && (Kind == EWild::Forest || Kind == EWild::Jungle) && ServerNow() > ClimbAgainAt && !IsFrozen() && !bBush && !IsDressed() && !IsSlowed() && F->FindTree(GetActorLocation(), 190.f, Trunk, Spot);
 }
 
 void AAnimalCharacter::Climb() { if (CanClimb()) ServerClimb(); }
@@ -200,6 +202,7 @@ void AAnimalCharacter::ServerClimb_Implementation()
 	ClimbStart = ServerNow();
 	ClimbSeconds = Kind == EWild::Jungle ? .65f : .9f;
 	bSwinging = false;
+	Swings = 0;
 	bInTree = true;
 	OnRep_InTree();
 	NextRustle = GetWorld()->GetTimeSeconds() + 7.f;
@@ -237,25 +240,27 @@ void AAnimalCharacter::SneakOn()
 bool AAnimalCharacter::FindSwing(float Yaw, FVector& Next) const
 {
 	const AWildWorld* W = AWildWorld::Get(this);
-	return W && W->FindNextTree(GetActorLocation(), Yaw, 2300.f, Next);
+	return W && W->FindNextTree(GetActorLocation(), Yaw, 1500.f, Next);
 }
 
 bool AAnimalCharacter::CanSwing() const
 {
 	FVector Next;
-	return Kind == EWild::Jungle && bInTree && ServerNow() - ClimbStart > ClimbSeconds * .8f && FindSwing(GetControlRotation().Yaw, Next);
+	return Kind == EWild::Jungle && bInTree && Swings < MaxSwings && ServerNow() - ClimbStart > ClimbSeconds * .8f && FindSwing(GetControlRotation().Yaw, Next);
 }
 
 void AAnimalCharacter::ServerSwing_Implementation(float Yaw)
 {
 	if (!bInTree || !CanAct() || ServerNow() - ClimbStart < ClimbSeconds * .8f) return;
 	FVector Next;
-	if (!FindSwing(Yaw, Next)) { LeapFrom(Yaw); bPouncing = true; return; }
+	if (Swings >= MaxSwings) ClimbAgainAt = ServerNow() + 4.f;
+	if (Swings >= MaxSwings || !FindSwing(Yaw, Next)) { LeapFrom(Yaw); bPouncing = true; return; }
 	ClimbFrom = GetActorLocation();
 	Perch = Next;
 	ClimbStart = ServerNow();
-	ClimbSeconds = FMath::Clamp(FVector::Dist(ClimbFrom, Next) / 1350.f, .55f, 1.7f);
+	ClimbSeconds = FMath::Clamp(FVector::Dist(ClimbFrom, Next) / 1050.f, .6f, 1.5f);
 	bSwinging = true;
+	++Swings;
 	NextRustle = GetWorld()->GetTimeSeconds() + 7.f;
 	ForceNetUpdate();
 	MulticastSound("S_Rustle", 2600.f);
@@ -384,7 +389,8 @@ bool AAnimalCharacter::StealGun()
 	if (Gun || !CanAct() || bInTree || IsDiving()) return false;
 	Gun = 2;
 	NextGun = GetWorld()->GetTimeSeconds() + .4f;
-	GunUntil = GetWorld()->GetTimeSeconds() + 30.f;   // the hunters need it back at some point
+	GunUntil = GetWorld()->GetTimeSeconds() + GunSeconds;
+	GunSlipsAt = ServerNow() + GunSeconds;   // the hunters need it back at some point
 	GetWorld()->GetGameState<AHuntGameState>()->Announce(PlayerLabel() + TEXT(" stole a dart gun!"), "S_Horn");
 	return true;
 }
@@ -561,7 +567,12 @@ void AAnimalCharacter::ServerRules(float Dt)
 	{
 		const bool bFinal = GetWorld()->GetGameState<AHuntGameState>()->Phase == EHuntPhase::FinalPush;
 		if (Now > NextRustle) { NextRustle = Now + 7.f; MulticastSound("S_Rustle", 1600.f); }
-		if (ServerNow() - ClimbStart > (bFinal ? 10.f : 30.f))
+		if (Swings >= MaxSwings && ServerNow() - ClimbStart > ClimbSeconds + 1.5f)
+		{
+			ClimbAgainAt = ServerNow() + 4.f;
+			LeaveTree(FVector(0, 0, 50));
+		}
+		else if (ServerNow() - ClimbStart > (bFinal ? 10.f : 30.f))
 		{
 			LeaveTree(FVector(0, 0, 50));
 			GetWorld()->GetGameState<AHuntGameState>()->Announce(TEXT("Crack! A branch broke under ") + PlayerLabel(), "S_Rustle");

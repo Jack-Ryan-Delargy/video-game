@@ -66,15 +66,19 @@ public:
 	bool bPouncing = false;
 
 	/** A monkey in a tree: the next tree to swing to, near where the player looks. */
+	static constexpr int32 MaxSwings = 3;   // then its arms are tired and it drops
 	bool FindSwing(float Yaw, FVector& Next) const;
 	bool CanSwing() const;
 	UPROPERTY(Replicated) bool bSwinging = false;
+	UPROPERTY(Replicated) int32 Swings = 0;
+	/** Tired arms: no climbing before this. */
+	UPROPERTY(Replicated) float ClimbAgainAt = 0.f;
 	UPROPERTY(Replicated) float ClimbSeconds = .9f;
 
 	// ---- Water (otters)
 	float WaterDepth() const;
 	bool IsSwimming() const { return Kind == EWild::Swamp && WaterDepth() > 45.f; }
-	/** Under water: nobody can see it or hit it. */
+	/** Under water: nobody can see it, but a dart still hits it. Its bubbles give it away. */
 	bool IsDiving() const { return bIsCrouched && State == EAnimalState::Free && !IsTangled() && IsSwimming(); }
 
 	// ---- Silly tricks
@@ -100,6 +104,8 @@ public:
 	/** Where the barrel points: roughly where the player looks, but hooves are not made for this. */
 	FRotator GunAim() const;
 	virtual void Destroyed() override;
+	static constexpr float GunSeconds = 10.f;
+	UPROPERTY(Replicated) float GunSlipsAt = 0.f;
 
 	// ---- Taunt
 	void Taunt();

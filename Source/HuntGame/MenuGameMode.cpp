@@ -14,6 +14,8 @@
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Input/SSlider.h"
+#include "HuntPlayerController.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
@@ -39,6 +41,7 @@ AMenuGameMode::AMenuGameMode()
 }
 
 static FButtonStyle Style;   // widgets keep a pointer to it
+static FSliderStyle Slider;
 
 void AMenuPlayerController::BeginPlay()
 {
@@ -51,6 +54,9 @@ void AMenuPlayerController::BeginPlay()
 	const bool bSteam = HuntSteam::Ready();
 	Style = FButtonStyle().SetNormal(*Art->Brush("T_Button", .34f)).SetHovered(*Art->Brush("T_ButtonHover", .34f)).SetPressed(*Art->Brush("T_ButtonDown", .34f))
 		.SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0, 3, 0, 0));
+	FSlateBrush Knob = *Art->Brush("T_Key", .36f), Track = *Art->Brush("T_BarFrame", .25f);
+	Knob.ImageSize = FVector2D(34, 40);
+	Slider = FSliderStyle().SetNormalThumbImage(Knob).SetHoveredThumbImage(Knob).SetNormalBarImage(Track).SetHoveredBarImage(Track).SetBarThickness(24.f);
 	auto Text = [](const TCHAR* S, int32 Size, FLinearColor Color) { return SNew(STextBlock).Text(FText::FromString(S)).Font(Fat(Size)).ColorAndOpacity(Color); };
 	auto Button = [&](const TCHAR* Label, EIcon Icon, TFunction<void()> Do)
 	{
@@ -90,7 +96,7 @@ void AMenuPlayerController::BeginPlay()
 	auto Toggle = [this](TSharedPtr<SWidget>& Show)
 	{
 		const bool bOpen = Show->GetVisibility() == EVisibility::Visible;
-		for (TSharedPtr<SWidget>* P : {&JoinBoard, &HelpBoard, &MapBoard}) (*P)->SetVisibility(EVisibility::Collapsed);
+		for (TSharedPtr<SWidget>* P : {&JoinBoard, &HelpBoard, &MapBoard, &SettingsBoard}) (*P)->SetVisibility(EVisibility::Collapsed);
 		if (!bOpen) Show->SetVisibility(EVisibility::Visible);
 	};
 
@@ -112,6 +118,23 @@ void AMenuPlayerController::BeginPlay()
 		+ SHorizontalBox::Slot().AutoWidth()[Controls(TEXT("Animals"), EIcon::Deer, Green, TEXT("Keep at least half your team free until time runs out. Gang up on hunters who wander off alone."), {
 			{TEXT("Click"), TEXT("Shove a hunter")}, {TEXT("Space"), TEXT("Leap, or swing to the next tree")}, {TEXT("Q"), TEXT("Your animal's silly trick")}, {TEXT("E"), TEXT("Climb a tree, or pick a cage lock")}, {TEXT("Shift"), TEXT("Run")}, {TEXT("Ctrl"), TEXT("Lie low, graze or dive")}})]);
 	JoinBoard->SetVisibility(EVisibility::Collapsed);
+	SettingsBoard = Board(
+		SNew(SBox).WidthOverride(560)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Settings"), 26, Cream)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 22, 0, 8)[SNew(STextBlock).Font(Fat(18)).ColorAndOpacity(Cream).Text_Lambda([] { return FText::FromString(FString::Printf(TEXT("Mouse speed: %.2f"), AHuntPlayerController::Sensitivity())); })]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SBox).HeightOverride(44)
+				[
+					SNew(SSlider).Style(&Slider).MinValue(AHuntPlayerController::MinSensitivity).MaxValue(AHuntPlayerController::MaxSensitivity).StepSize(.05f).IndentHandle(false)
+					.Value_Lambda([] { return AHuntPlayerController::Sensitivity(); }).OnValueChanged_Lambda([](float V) { AHuntPlayerController::SetSensitivity(V); })
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 0)[SNew(STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("In a game, change it with the left and right arrow keys, or press Esc."))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(Tan)]
+		]);
+	SettingsBoard->SetVisibility(FParse::Param(FCommandLine::Get(), TEXT("HuntSettings")) ? EVisibility::Visible : EVisibility::Collapsed);
 
 	// One card for each map: its picture, its name and its animal.
 	TSharedRef<SVerticalBox> Cards = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[SAssignNew(MapTitle, STextBlock).Font(Fat(26)).ColorAndOpacity(Cream)];
@@ -153,12 +176,14 @@ void AMenuPlayerController::BeginPlay()
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Host a game for friends"), EIcon::Star, [this, Toggle] { PickMap(true, Toggle); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Join a friend"), EIcon::Friends, [this, Toggle] { Toggle(JoinBoard); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("How to play"), EIcon::Eye, [this, Toggle] { Toggle(HelpBoard); })]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Settings"), EIcon::Aim, [this, Toggle] { Toggle(SettingsBoard); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Quit"), EIcon::Bounce, [this] { UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false); })]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[JoinBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[HelpBoard.ToSharedRef()]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[SettingsBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 60, 0)[MapBoard.ToSharedRef()]
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 7b"), 12, Tan)];
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 8"), 12, Tan)];
 	GEngine->GameViewport->AddViewportWidgetContent(Menu.ToSharedRef(), 10);
 	const FString Problem = HuntSteam::TakeProblem();
 	static FString Straight;   // -HuntJoin=CODE joins a friend at once

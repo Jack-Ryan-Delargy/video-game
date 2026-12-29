@@ -30,6 +30,10 @@ private:
 	void Slot(float X, float Y, EIcon Which, const FString& KeyName, const FString& Label, float Ready, FLinearColor Color, int32 Count = -1);
 	void DrawAim(const class AHunterCharacter* Hunter);
 	void DrawLobby();
+	void DrawPause();
+	void DrawTurning(float Y);
+	/** An icon and a distance over a place. It stays at the edge of the screen when the place is out of view. */
+	void Marker(const FVector& Where, EIcon Which, const FString& Name, FLinearColor Color);
 	void DrawRound();
 	void DrawScores(float Y);
 	void DrawSplat(const class AHunterCharacter* Hunter);

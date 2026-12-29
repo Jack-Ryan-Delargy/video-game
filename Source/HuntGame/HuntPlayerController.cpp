@@ -8,6 +8,34 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/ConfigCacheIni.h"
+
+static float& Turnspeed()
+{
+	static float Value = [] { float V = 1.f; GConfig->GetFloat(TEXT("HuntGame"), TEXT("Sensitivity"), V, GGameUserSettingsIni); return FMath::Clamp(V, AHuntPlayerController::MinSensitivity, AHuntPlayerController::MaxSensitivity); }();
+	return Value;
+}
+
+float AHuntPlayerController::Sensitivity() { return Turnspeed(); }
+
+void AHuntPlayerController::SetSensitivity(float Value)
+{
+	Turnspeed() = FMath::Clamp(FMath::RoundToFloat(Value * 20.f) / 20.f, MinSensitivity, MaxSensitivity);
+	GConfig->SetFloat(TEXT("HuntGame"), TEXT("Sensitivity"), Turnspeed(), GGameUserSettingsIni);
+	GConfig->Flush(false, GGameUserSettingsIni);
+}
+
+void AHuntPlayerController::Turning(float Step)
+{
+	SetSensitivity(Sensitivity() + Step);
+	SensitivityShown = GetWorld()->GetTimeSeconds();
+}
+
+void AHuntPlayerController::PickMap(int32 Index)
+{
+	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
+	if (bAskLeave && GM && IsLocalController()) GM->GoToMap(EWild(Index));
+}
 
 void AHuntPlayerController::BeginPlay()
 {
@@ -15,6 +43,7 @@ void AHuntPlayerController::BeginPlay()
 	if (!IsLocalController()) return;
 	SetInputMode(FInputModeGameOnly());
 	bShowMouseCursor = false;
+	bAskLeave = FParse::Param(FCommandLine::Get(), TEXT("HuntPause"));   // for test pictures
 }
 
 void AHuntPlayerController::SetupInputComponent()
@@ -27,6 +56,16 @@ void AHuntPlayerController::SetupInputComponent()
 	InputComponent->BindAction("NextMap", IE_Pressed, this, &AHuntPlayerController::NextMap);
 	InputComponent->BindAction("Leave", IE_Pressed, this, &AHuntPlayerController::Leave);
 	InputComponent->BindAction("ConfirmLeave", IE_Pressed, this, &AHuntPlayerController::ConfirmLeave);
+	for (const EInputEvent E : {IE_Pressed, IE_Repeat})
+	{
+		InputComponent->BindAction("TurnFaster", E, this, &AHuntPlayerController::TurnFaster);
+		InputComponent->BindAction("TurnSlower", E, this, &AHuntPlayerController::TurnSlower);
+	}
+	InputComponent->BindKey(EKeys::One, IE_Pressed, this, &AHuntPlayerController::MapKey<0>);
+	InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AHuntPlayerController::MapKey<1>);
+	InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &AHuntPlayerController::MapKey<2>);
+	InputComponent->BindKey(EKeys::Four, IE_Pressed, this, &AHuntPlayerController::MapKey<3>);
+	InputComponent->BindKey(EKeys::Five, IE_Pressed, this, &AHuntPlayerController::MapKey<4>);
 	InputComponent->BindAction("Scores", IE_Pressed, this, &AHuntPlayerController::ScoresOn);
 	InputComponent->BindAction("Scores", IE_Released, this, &AHuntPlayerController::ScoresOff);
 	InputComponent->BindAction("Jump", IE_Pressed, this, &AHuntPlayerController::NextWatched).bConsumeInput = false;

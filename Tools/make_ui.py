@@ -315,9 +315,8 @@ def leaf_picture(size, colour, angle):
 
 
 def title():
-    one = fancy(letters("HUNTERS", 330, .035), (255, 190, 84), (232, 84, 24), 330)
-    two = fancy(letters("ANIMALS", 330, .035), (206, 236, 116), (84, 156, 58), 330)
-    vs = fancy(letters("VS", 170), (255, 246, 222), (240, 206, 150), 170)
+    one = fancy(letters("UNFAIR", 372, .035), (255, 190, 84), (232, 84, 24), 372)
+    two = fancy(letters("GAME", 372, .035), (206, 236, 116), (84, 156, 58), 372)
     w = max(one.width, two.width) + 160
     im = Image.new("RGBA", (w, 1080))
     # antlers behind the first line
@@ -325,16 +324,18 @@ def title():
     for s in (-1, 1):
         X = lambda v: w / 2 + s * v
         for pts, fat in (([(70, 330), (150, 190), (330, 120), (470, 20)], 40), ([(200, 170), (190, 60), (150, 6)], 32), ([(330, 120), (330, 20)], 30)):
-            q = [(X(px), py + 24) for px, py in pts]
+            q = [(X(px), py + 36) for px, py in pts]
             a.d.line(q, fill=255, width=fat, joint="curve")
             for p in q: a.d.ellipse((p[0] - fat / 2, p[1] - fat / 2, p[0] + fat / 2, p[1] + fat / 2), fill=255)
     im.alpha_composite(layer(grow(a.m, 22), INK)); im.alpha_composite(layer(a.m, (226, 190, 140)))
-    im.alpha_composite(two, ((w - two.width) // 2, 520))
-    im.alpha_composite(one, ((w - one.width) // 2, 110))
-    im.alpha_composite(vs, ((w - vs.width) // 2, 468))
+    im.alpha_composite(two.rotate(-3, expand=True, resample=Image.Resampling.BICUBIC), ((w - two.width) // 2, 478))
+    im.alpha_composite(one.rotate(2, expand=True, resample=Image.Resampling.BICUBIC), ((w - one.width) // 2, 84))
     for x, y, size, col, ang in ((60, 420, 90, (240, 150, 40), .6), (w - 250, 410, 100, (214, 66, 38), 2.4), (w - 210, 870, 70, (246, 190, 60), 1.2), (40, 860, 80, (214, 66, 38), -.5)):
         im.alpha_composite(leaf_picture(size, col, ang), (int(x), int(y)))
-    return im.crop(im.getbbox())
+    im = im.crop(im.getbbox())
+    wide = Image.new("RGBA", (max(im.width, int(im.height / .5137)), max(im.height, int(im.width * .5137))))   # the shape the menu leaves room for
+    wide.alpha_composite(im, ((wide.width - im.width) // 2, (wide.height - im.height) // 2))
+    return wide
 
 
 logo = title()

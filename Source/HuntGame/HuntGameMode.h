@@ -39,6 +39,8 @@ public:
 	void Splat(AAnimalCharacter* Animal, AHunterCharacter* Hunter);
 	/** Opens the next map for everyone, between rounds. */
 	void NextMap();
+	/** Opens a map for everyone at any time. Friends stay connected. */
+	void GoToMap(EWild Kind);
 	void Tangle(AAnimalCharacter* Deer);
 	bool IsAlone(const AHunterCharacter* Hunter) const;
 	void Rescue(AAnimalCharacter* Rescuer, AAnimalCharacter* Deer);

@@ -8,7 +8,7 @@ const FSpecies& WildRig::Species(EWild Kind)
 		{TEXT("Savanna"), TEXT("Savanna"), TEXT("Kangaroos vanish into tall grass and wild herds"), TEXT("Kangaroo"), EIcon::Kangaroo, 40, 74, 50, 190, 470, 980, 6, 820, 330, 1500, 12000, 16, .9f, 52, 100, 26, 52, 200, TEXT("Rooprint"), TEXT("Punch"), TEXT("punched"), TEXT("Graze")},
 		{TEXT("Mountain"), TEXT("Snowy mountain"), TEXT("Goats climb cliffs, but leave footprints until a blizzard"), TEXT("Mountain goat"), EIcon::Goat, 40, 62, 42, 200, 470, 900, 6, 760, 240, 560, 3600, 9, .35f, 84, 90, 32, 64, 120, TEXT("Snowprint"), TEXT("Headbutt"), TEXT("headbutted"), TEXT("Lie low")},
 		{TEXT("Swamp"), TEXT("Foggy swamp"), TEXT("Otters race through water, which hides their tracks"), TEXT("Otter"), EIcon::Otter, 32, 36, 32, 190, 430, 780, 5, 600, 220, 720, 4200, 9, .4f, 58, 80, 24, 44, 100, TEXT("Pawprint"), TEXT("Tackle"), TEXT("tackled"), TEXT("Dive")},
-		{TEXT("Jungle"), TEXT("Jungle"), TEXT("Monkeys swing from tree to tree, armed with poop"), TEXT("Monkey"), EIcon::Monkey, 32, 50, 36, 190, 440, 860, 5, 700, 240, 720, 4200, 9, .5f, 56, 90, 26, 46, 105, TEXT("Pawprint"), TEXT("Slap"), TEXT("slapped"), TEXT("Lie low")},
+		{TEXT("Jungle"), TEXT("Jungle"), TEXT("Monkeys swing from tree to tree, armed with poop"), TEXT("Monkey"), EIcon::Monkey, 32, 50, 36, 180, 390, 730, 5, 700, 240, 720, 4200, 9, .5f, 56, 90, 26, 46, 105, TEXT("Pawprint"), TEXT("Slap"), TEXT("slapped"), TEXT("Lie low")},
 	};
 	return All[int32(Kind)];
 }

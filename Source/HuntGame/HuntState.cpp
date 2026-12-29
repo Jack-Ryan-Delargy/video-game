@@ -29,6 +29,7 @@ void AHuntGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AHuntGameState, AnimalsTotal);
 	DOREPLIFETIME(AHuntGameState, Winner);
 	DOREPLIFETIME(AHuntGameState, bBots);
+	DOREPLIFETIME(AHuntGameState, PlayersWithBots);
 	DOREPLIFETIME(AHuntGameState, HostAddress);
 }
 
@@ -49,4 +50,20 @@ void AHuntGameState::NewRound_Implementation()
 void AHuntGameState::WildDown_Implementation(int32 Index, float Until)
 {
 	if (AWildWorld* W = AWildWorld::Get(this)) if (W->Herd) W->Herd->Down(Index, Until);
+}
+
+int32 AHuntGameState::HuntersFor(int32 Players) const
+{
+	int32 Hunt = 0, Hide = 0;
+	for (const APlayerState* P : PlayerArray)
+		if (const AHuntPlayerState* H = Cast<AHuntPlayerState>(P)) { Hunt += H->Wish == EHuntTeam::Hunters; Hide += H->Wish == EHuntTeam::Animals; }
+	const int32 Usual = Players >= 6 ? 2 : 1;   // for people who do not mind
+	return FMath::Clamp(FMath::Max(Hunt, FMath::Min(Usual, Players - Hide)), 1, FMath::Max(1, Players - 1));
+}
+
+int32 AHuntGameState::NextPlayers() const
+{
+	int32 People = 0;
+	for (const APlayerState* P : PlayerArray) if (!P->IsABot() && !P->IsInactive()) ++People;
+	return bBots || People < 2 ? FMath::Max(People, PlayersWithBots) : People;
 }

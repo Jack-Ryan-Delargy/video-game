@@ -40,6 +40,10 @@ class AHuntGameState : public AGameStateBase
 public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	bool IsRoundRunning() const { return Phase == EHuntPhase::Hide || Phase == EHuntPhase::Hunt || Phase == EHuntPhase::FinalPush; }
+	/** How many hunters the next round has: whoever asked to hunt, always leaving one player on each side. */
+	int32 HuntersFor(int32 Players) const;
+	/** Everyone in the next round, with the computer players. */
+	int32 NextPlayers() const;
 	float SecondsLeft() const { return FMath::Max(0.f, PhaseEnds - float(GetServerWorldTimeSeconds())); }
 
 	/** Shows a line of text on every player's screen, with a sound. */
@@ -57,6 +61,7 @@ public:
 	UPROPERTY(Replicated) int32 AnimalsTotal = 0;
 	UPROPERTY(Replicated) EHuntTeam Winner = EHuntTeam::None;
 	UPROPERTY(Replicated) bool bBots = true;
+	UPROPERTY(Replicated) int32 PlayersWithBots = 5;
 	UPROPERTY(Replicated) FString HostAddress;
 
 	struct FLine { FString Text; float Time; };

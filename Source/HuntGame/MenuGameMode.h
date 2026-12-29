@@ -29,6 +29,7 @@ private:
 	TSharedPtr<class SWidget> JoinBoard;
 	TSharedPtr<class SWidget> HelpBoard;
 	TSharedPtr<class SWidget> MapBoard;
+	TSharedPtr<class SWidget> SettingsBoard;
 	/** Chosen "Host a game": the map opens for friends. */
 	bool bHosting = false;
 	TSharedPtr<class STextBlock> MapTitle;
