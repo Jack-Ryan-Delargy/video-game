@@ -80,6 +80,7 @@ private:
 	void PlantMountain(struct FPlanter& Plant);
 	void PlantSwamp(struct FPlanter& Plant);
 	void PlantJungle(struct FPlanter& Plant);
+	void PlantRuins(struct FPlanter& Plant);
 	/** Light, sky and fog. */
 	void SetMood();
 	static FLinearColor GroundColour(const FVector& P);

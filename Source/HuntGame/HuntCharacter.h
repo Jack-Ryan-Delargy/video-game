@@ -14,6 +14,10 @@ class UHuntMovement : public UCharacterMovementComponent
 	GENERATED_BODY()
 public:
 	bool bWantsSprint = false;
+	/** A dragon with its wings spread. */
+	bool bWantsGlide = false;
+	static constexpr float GlideFall = 150.f, GlideSpeed = 1080.f;
+	virtual FVector NewFallVelocity(const FVector& Before, const FVector& Gravity, float Dt) const override;
 	virtual float GetMaxSpeed() const override;
 	virtual bool DoJump(bool bReplayingMoves) override;
 	virtual void UpdateFromCompressedFlags(uint8 Flags) override;

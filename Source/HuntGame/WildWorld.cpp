@@ -61,13 +61,13 @@ float AWildWorld::Clearness() const { return Kind == EWild::Swamp ? .7f - .35f *
 
 const TCHAR* AWildWorld::WeatherName()
 {
-	static const TCHAR* Names[WildCount] = {TEXT("Thick fog! Hunters can hardly see"), TEXT("Dust storm! Hunters can hardly see"), TEXT("Blizzard! Footprints are gone"), TEXT("The fog is closing in"), TEXT("Heavy rain! Tracks are washed away")};
+	static const TCHAR* Names[WildCount] = {TEXT("Thick fog! Hunters can hardly see"), TEXT("Dust storm! Hunters can hardly see"), TEXT("Blizzard! Footprints are gone"), TEXT("The fog is closing in"), TEXT("Heavy rain! Tracks are washed away"), TEXT("Ash storm! Hunters can hardly see")};
 	return Names[int32(Kind)];
 }
 
 const TCHAR* AWildWorld::WeatherNews()
 {
-	static const TCHAR* News[WildCount] = {TEXT("Fog is rolling in"), TEXT("A dust storm!"), TEXT("A blizzard! It covers every footprint"), TEXT("The swamp fog is getting thicker"), TEXT("Heavy rain! It washes the tracks away")};
+	static const TCHAR* News[WildCount] = {TEXT("Fog is rolling in"), TEXT("A dust storm!"), TEXT("A blizzard! It covers every footprint"), TEXT("The swamp fog is getting thicker"), TEXT("Heavy rain! It washes the tracks away"), TEXT("Ash is falling from the sky!")};
 	return News[int32(Kind)];
 }
 
@@ -178,17 +178,18 @@ void AWildWorld::BeginPlay()
 		Herd = GetWorld()->SpawnActor<AHerd>();
 		Herd->Join(this);
 	}
-	const bool bRain = Kind == EWild::Jungle, bDust = Kind == EWild::Savanna;
-	if (Kind == EWild::Mountain || bRain || bDust)
+	const bool bRain = Kind == EWild::Jungle, bDust = Kind == EWild::Savanna, bAsh = Kind == EWild::Ruins;
+	if (Kind == EWild::Mountain || bRain || bDust || bAsh)
 		for (int32 i = Kind == EWild::Mountain ? 0 : 1; i < 2; ++i)   // light snow all the time in the mountains, and the storm
 		{
 			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 			C->SetStaticMesh(UHuntArt::Get(this)->Mesh(bRain ? "RainDrops" : "SnowFlakes"));
 			UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(0);
-			M->SetVectorParameterValue("Wind", bRain ? FLinearColor(280, 140, -2100) : bDust ? FLinearColor(1900, 800, 60) : i ? FLinearColor(1500, 700, -520) : FLinearColor(60, 35, -120));
+			M->SetVectorParameterValue("Wind", bRain ? FLinearColor(280, 140, -2100) : bDust ? FLinearColor(1900, 800, 60) : bAsh ? FLinearColor(420, 260, -230) : i ? FLinearColor(1500, 700, -520) : FLinearColor(60, 35, -120));
 			if (bRain) M->SetVectorParameterValue("Colour", FLinearColor(.42f, .5f, .56f));
 			if (bDust) M->SetVectorParameterValue("Colour", FLinearColor(.62f, .4f, .2f));
-			M->SetScalarParameterValue("Size", i ? 0.f : .8f);
+			if (bAsh) M->SetVectorParameterValue("Colour", FLinearColor(.09f, .07f, .1f));
+			M->SetScalarParameterValue("Size", i ? 0.f : bAsh ? .4f : .8f);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetCastShadow(false);
 			C->SetupAttachment(RootComponent);
@@ -228,7 +229,7 @@ void AWildWorld::BuildGround()
 		{FVector::UpVector, FVector::UpVector, FVector::UpVector, FVector::UpVector}, {FVector2D(0, 0), FVector2D(1, 0), FVector2D(1, 1), FVector2D(0, 1)},
 		TArray<FColor>(), TArray<FProcMeshTangent>(), false);
 	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(UHuntArt::Get(this)->Material("M_Water"), this);
-	M->SetVectorParameterValue("Colour", Kind == EWild::Savanna ? FLinearColor(.07f, .19f, .2f) : Kind == EWild::Swamp ? FLinearColor(.045f, .075f, .035f) : Kind == EWild::Jungle ? FLinearColor(.03f, .2f, .17f) : FLinearColor(.05f, .16f, .19f));
+	M->SetVectorParameterValue("Colour", Kind == EWild::Savanna ? FLinearColor(.07f, .19f, .2f) : Kind == EWild::Swamp ? FLinearColor(.045f, .075f, .035f) : Kind == EWild::Jungle ? FLinearColor(.03f, .2f, .17f) : Kind == EWild::Ruins ? FLinearColor(.24f, .06f, .36f) : FLinearColor(.05f, .16f, .19f));
 	M->SetScalarParameterValue("Shine", Kind == EWild::Swamp ? .09f : Kind == EWild::Savanna ? .3f : .5f);   // murky water mirrors little of the sky
 	Water->SetMaterial(0, M);
 }
@@ -555,11 +556,11 @@ void AWildWorld::Tick(float DeltaSeconds)
 		struct FStorm { float Thick, Most, Sun; FLinearColor Colour; };
 		static const FStorm Storms[WildCount] = {
 			{.6f, .99f, .5f, FLinearColor(.5f, .54f, .56f)}, {.75f, .99f, .6f, FLinearColor(.62f, .38f, .17f)}, {.32f, .98f, .8f, FLinearColor(.5f, .58f, .7f)},
-			{.75f, .99f, .7f, FLinearColor(.3f, .36f, .27f)}, {.34f, .97f, .3f, FLinearColor(.24f, .31f, .33f)}};
+			{.75f, .99f, .7f, FLinearColor(.3f, .36f, .27f)}, {.34f, .97f, .3f, FLinearColor(.24f, .31f, .33f)}, {.5f, .98f, .45f, FLinearColor(.3f, .2f, .3f)}};
 		const FStorm& W = Storms[int32(Kind)];
 		WeatherSeen = Seen;
 		for (UStaticMeshComponent* C : Snow) if (C && PC && PC->PlayerCameraManager) C->SetWorldLocation(PC->PlayerCameraManager->GetCameraLocation());
-		if (Storm) { Storm->SetScalarParameterValue("Size", Seen * (Kind == EWild::Jungle ? 1.f : 1.6f)); Snow[1]->SetVisibility(Seen > .01f); }
+		if (Storm) { Storm->SetScalarParameterValue("Size", Seen * (Kind == EWild::Jungle ? 1.f : Kind == EWild::Ruins ? .7f : 1.6f)); Snow[1]->SetVisibility(Seen > .01f); }
 		Fog->SetFogDensity(FMath::Lerp(FogThickness, W.Thick, Seen));
 		Fog->SetFogMaxOpacity(FMath::Lerp(FogMost, W.Most, Seen));
 		Fog->SetFogInscatteringColor(FMath::Lerp(FogColour, W.Colour, Seen));

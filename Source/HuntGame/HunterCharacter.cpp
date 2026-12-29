@@ -156,7 +156,32 @@ bool AHunterCharacter::PickUp(EHuntItem Item)
 
 void AHunterCharacter::MulticastPickedUp_Implementation() { if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Tick", GetActorLocation(), 1.f, 1500.f); }
 
-void AHunterCharacter::PlaceTrap() { if (!IsFrozen() && !Carried && Traps > 0) ServerPlaceTrap(); }
+void AHunterCharacter::PlaceTrap()
+{
+	if (IsFrozen() || Carried || Traps <= 0) return;
+	if (AWildWorld::Kind == EWild::Ruins) ServerBlink(GetBaseAimRotation().Yaw); else ServerPlaceTrap();
+}
+
+void AHunterCharacter::ServerBlink_Implementation(float Yaw)
+{
+	if (IsFrozen() || Carried || Traps <= 0 || AWildWorld::Kind != EWild::Ruins) return;
+	const FVector From = GetActorLocation(), Way = FRotator(0, Yaw, 0).Vector();
+	for (float Far = BlinkFar; Far > 180.f; Far -= 90.f)
+	{
+		const FVector P = From + Way * Far;
+		if (FMath::Max(FMath::Abs(P.X), FMath::Abs(P.Y)) > AWildWorld::PlayHalfSize || !TeleportTo(AWildWorld::Surface(P.X, P.Y, 97.f), GetActorRotation())) continue;
+		if (Traps-- >= FreeBlinks) NextBlink = GetWorld()->GetTimeSeconds() + BlinkSeconds;
+		MulticastBlink(From);
+		return;
+	}
+}
+
+void AHunterCharacter::MulticastBlink_Implementation(FVector_NetQuantize From)
+{
+	SparkUntil = GetWorld()->GetTimeSeconds() + .6f;
+	UE_LOG(LogHunt, Log, TEXT("Teleported %d cm, %d left"), FMath::RoundToInt(FVector::Dist2D(From, GetActorLocation())), Traps);
+	if (UHuntArt* Art = UHuntArt::Get(this)) { Art->PlayAt(this, "S_Blink", From, .8f, 3500.f); Art->PlayAt(this, "S_Blink", GetActorLocation(), 1.f, 3500.f, 1.2f); }
+}
 
 void AHunterCharacter::ServerPlaceTrap_Implementation()
 {
@@ -218,7 +243,8 @@ void AHunterCharacter::Tick(float Dt)
 	const bool bDazed = IsDazed();
 	FallBlend = FMath::FInterpTo(FallBlend, bDazed ? 1.f : 0.f, Dt, bDazed ? 9.f : 4.f);
 	Rig->SetRelativeLocationAndRotation(FVector(-60.f, 0, 22.f) * FallBlend, FRotator(86.f * FallBlend, 0, Reel * 14.f));
-	Stars->SetVisibility(bDazed);
+	Stars->SetVisibility(bDazed || GetWorld()->GetTimeSeconds() < SparkUntil);
+	if (HasAuthority() && AWildWorld::Kind == EWild::Ruins && Traps < FreeBlinks && GetWorld()->GetTimeSeconds() > NextBlink) { ++Traps; NextBlink = GetWorld()->GetTimeSeconds() + BlinkSeconds; }
 	Stars->SetRelativeRotation(FRotator(0, GetWorld()->GetTimeSeconds() * 220.f, 0));
 	HeldRifle->SetVisibility(bArmed);
 	for (int32 i = 0; i < 2; ++i)
@@ -244,7 +270,7 @@ void AHunterCharacter::Tick(float Dt)
 		if (Controller) Controller->SetControlRotation(FRotator(Controller->GetControlRotation().Pitch, Controller->GetControlRotation().Yaw, FallBlend * 38.f + Reel * 19.f));
 		const float Lower = (1.f - ReloadFraction()) * 9.f;   // the rifle dips while reloading
 		ViewRifle->SetRelativeLocation(FVector(30 - Kick * 9.f, 13 + FMath::Cos(Stride) * Swing * .03f, -15 - Lower + FMath::Abs(FMath::Sin(Stride)) * Swing * .04f));
-		ViewRifle->SetRelativeRotation(FRotator(Kick * 7.f - Lower * 1.5f, 0, 0));
+		ViewRifle->SetRelativeRotation(FRotator(Kick * 7.f - Lower * 1.5f + (AWildWorld::Kind == EWild::Ruins ? 12.f : 0.f), 0, 0));
 		ViewRifle->SetVisibility(!bZoom && bArmed && !Carried);
 	}
 }

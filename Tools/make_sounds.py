@@ -83,3 +83,10 @@ def pluck(t):
     return v
 save("S_Tiptoe", 5.6, pluck)
 sp = lowpass(.35); save("S_Pot", 1.4, lambda t: sum(math.exp(-(t - s) * 16) * tone(190 + 60 * n + 900 * (t - s), t) for n, s in enumerate((.1, .32, .5, .78, .95, 1.1)) if t > s) + .5 * sp(noise()) * math.exp(-t * 5))
+
+# Dragon ruins: a roar that ends in a squeak, a sleep spell, a teleport and a breath of smoke
+dr = lowpass(.3); ds = lowpass(.6)
+save("S_TauntDragon", 1.7, lambda t: (dr(buzz(sweep(120, 62, t, 1.1) + .5 * math.sin(2 * math.pi * 19 * t), 12) + .5 * noise()) * min(1, t * 9) * min(1, (1.1 - t) * 9) if t < 1.1 else .5 * tone(1150 + 500 * math.sin((t - 1.1) * 9), t) * min(1, (t - 1.1) * 30) * min(1, (1.6 - t) * 9) if t < 1.6 else 0))
+save("S_Spell", .7, lambda t: sum(note(t, k * .035, f, 9) for k, f in enumerate((660, 880, 1175, 1568, 2093))) + .5 * ds(noise()) * math.exp(-t * 14) + .5 * tone(420 - 300 * t, t) * math.exp(-t * 9))
+save("S_Blink", .55, lambda t: math.sin(2 * math.pi * (260 * t + 1700 * t * t)) * min(1, t * 30) * math.exp(-t * 5) + note(t, .28, 1760, 12) + note(t, .33, 2637, 12))
+br = lowpass(.16); save("S_Breath", 1.1, lambda t: br(noise()) * min(1, t * 6) * min(1, (1.1 - t) * 3) * (1 + .3 * math.sin(2 * math.pi * 27 * t)) + .12 * tone(70, t) * min(1, (1.1 - t) * 3))

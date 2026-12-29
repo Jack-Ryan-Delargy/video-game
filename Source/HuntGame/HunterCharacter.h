@@ -28,6 +28,9 @@ public:
 	/** 0 just after a shot, 1 when the next dart is ready. */
 	float ReloadFraction() const;
 	void PlaceTrap();
+	/** A wizard's Q: a jump of up to 10 m through anything. Traps counts how many are ready. */
+	static constexpr int32 FreeBlinks = 2;
+	static constexpr float BlinkSeconds = 9.f, BlinkFar = 1000.f;
 	bool PickUp(EHuntItem Item);
 	/** Hit by an animal's dart: the world swims and the legs will not behave. */
 	bool IsWoozy() const { return ServerNow() < WoozyUntil; }
@@ -74,6 +77,9 @@ protected:
 	UFUNCTION(Server, Reliable) void ServerFire(FVector_NetQuantize From, FVector_NetQuantizeNormal Direction);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastFired();
 	UFUNCTION(Server, Reliable) void ServerPlaceTrap();
+	UFUNCTION(Server, Reliable) void ServerBlink(float Yaw);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastBlink(FVector_NetQuantize From);
+	float NextBlink = 0.f, SparkUntil = 0.f;
 	UFUNCTION(NetMulticast, Unreliable) void MulticastPickedUp();
 	void ShotEffects();
 	void ZoomOn() { bZoom = true; }

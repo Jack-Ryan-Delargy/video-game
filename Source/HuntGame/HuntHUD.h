@@ -31,7 +31,9 @@ private:
 	void DrawAim(const class AHunterCharacter* Hunter);
 	void DrawLobby();
 	void DrawPause();
-	/** The four time limits. The host changes them with the keys 6 to 9. */
+	/** On the dragon map the texts speak of wizards and spells. */
+	FString Words(const FString& Str) const;
+	/** The four time limits. The host changes them with the keys 7, 8, 9 and 0. */
 	void DrawTimes(float Mid, float Y);
 	/** Coins, and what they buy with the keys 1 to 4. */
 	void DrawShop(const class AHuntCharacter* Me);

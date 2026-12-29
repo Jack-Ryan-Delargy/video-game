@@ -32,9 +32,25 @@ static EIcon Beast() { return WildRig::Species(AWildWorld::Kind).Icon; }
 
 static FSlateFontInfo FontFor(float Pixels, bool bBold) { return FCoreStyle::GetDefaultFontStyle(bBold ? "Black" : "Bold", FMath::Max(6, FMath::RoundToInt(Pixels))); }
 
+FString AHuntHUD::Words(const FString& Str) const
+{
+	if (AWildWorld::Kind != EWild::Ruins) return Str;
+	static const TPair<const TCHAR*, const TCHAR*> Pairs[] = {{TEXT("An animal"), TEXT("A dragon")}, {TEXT("Animal"), TEXT("Dragon")}, {TEXT("animal"), TEXT("dragon")}, {TEXT("Hunter"), TEXT("Wizard")}, {TEXT("hunter"), TEXT("wizard")}, {TEXT("dart gun"), TEXT("magic staff")}, {TEXT("Dart"), TEXT("Spell")}, {TEXT("dart"), TEXT("spell")}, {TEXT("Net trap"), TEXT("Teleport")}, {TEXT("Extra trap"), TEXT("Extra teleport")}, {TEXT("Throw gun"), TEXT("Throw staff")}};
+	const AGameStateBase* GS = GetWorld()->GetGameState();
+	FString Out = Str;
+	for (const auto& P : Pairs)
+	{
+		if (!Out.Contains(P.Key, ESearchCase::CaseSensitive)) continue;
+		bool bName = false;   // somebody may be called Hunter
+		if (GS) for (const APlayerState* Who : GS->PlayerArray) bName |= Who && Who->GetPlayerName().Contains(P.Key, ESearchCase::CaseSensitive) && Str.Contains(Who->GetPlayerName().Left(22));
+		if (!bName) Out.ReplaceInline(P.Key, P.Value, ESearchCase::CaseSensitive);
+	}
+	return Out;
+}
+
 float AHuntHUD::Wide(const FString& Str, float Size, bool bBold) const
 {
-	return FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Str, FontFor(Size * S, bBold)).X / S : 0.f;
+	return FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Words(Str), FontFor(Size * S, bBold)).X / S : 0.f;
 }
 
 void AHuntHUD::Text(const FString& Str, float X, float Y, float Size, FLinearColor Color, bool bCenter, bool bBold, bool bOutline)
@@ -42,7 +58,7 @@ void AHuntHUD::Text(const FString& Str, float X, float Y, float Size, FLinearCol
 	FSlateFontInfo Font = FontFor(Size * S, bBold);
 	if (bCenter) X -= Wide(Str, Size, bBold) * .5f;
 	if (bOutline) Font.OutlineSettings = FFontOutlineSettings(FMath::Max(1, FMath::RoundToInt(Size * S * .11f)), Ink.CopyWithNewOpacity(Color.A));
-	FCanvasTextItem Item(FVector2D(X * S, Y * S), FText::FromString(Str), BaseFont, Color);
+	FCanvasTextItem Item(FVector2D(X * S, Y * S), FText::FromString(Words(Str)), BaseFont, Color);
 	Item.SlateFontInfo = Font;   // the exact size, instead of a scaled one
 	Item.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Item);
@@ -80,6 +96,7 @@ void AHuntHUD::Pill(float X, float Y, float W1, float H1, float Alpha) { Box("T_
 
 void AHuntHUD::Icon(EIcon Which, float X, float Y, float Size, FLinearColor Color)
 {
+	if (AWildWorld::Kind == EWild::Ruins) Which = Which == EIcon::Hunter ? EIcon::Wizard : Which == EIcon::Dart ? EIcon::Spell : Which == EIcon::Net ? EIcon::Blink : Which;
 	const int32 N = int32(Which);
 	Picture("T_Icons", X - Size * .5f, Y - Size * .5f, Size, Size, Color, FVector2D(N % 4 * .25f, float(N / 4) / IconRows), FVector2D((N % 4 + 1) * .25f, float(N / 4 + 1) / IconRows));
 }
@@ -182,7 +199,7 @@ void AHuntHUD::DrawTimes(float Mid, float Y)
 		Icon(Icons[i], X + 30, Y + 24, 42, DeerGreen);
 		Text(FString::Printf(TEXT("%d:%02d"), T / 60, T % 60), X + 56, Y + 8, 22, Gold);
 		Text(Names[i], X + 78, Y + 48, 14, HudCream, true);
-		if (bHost) Key(FString::FromInt(i + 6), X + 60, Y + 74, 38);
+		if (bHost) Key(FString::FromInt((i + 7) % 10), X + 60, Y + 74, 38);
 	}
 }
 
@@ -389,7 +406,7 @@ void AHuntHUD::DrawRound()
 	Board(Mid - 135, 12, 270, 106);
 	Icon(EIcon::Clock, Mid - 76, 60, 62, bFinal ? HuntOrange : HudCream);
 	Text(FString::Printf(TEXT("%d:%02d"), Left / 60, Left % 60), Mid + 34, 27, 38, bFinal ? HuntOrange : HudCream, true);
-	if (GS->Phase == EHuntPhase::Hide) Text(TEXT("Hide!"), Mid, 178, 24, DeerGreen, true); else if (bFinal) Text(TEXT("Final push: cages locked"), Mid, 178, 20, HuntOrange, true);
+	if (GS->Phase == EHuntPhase::Hide) Banner(TEXT("Hide!"), 170, 21, DeerGreen, EIcon::Bush); else if (bFinal) Banner(TEXT("Final push: cages locked"), 170, 19, HuntOrange, EIcon::Lock);
 	for (int32 i = 0; i < GS->AnimalsTotal; ++i)
 		Icon(Beast(), Mid + (i - (GS->AnimalsTotal - 1) * .5f) * 52, 146, 54, i < GS->AnimalsFree ? DeerGreen : FLinearColor(.13f, .1f, .085f, .9f));
 
@@ -482,8 +499,8 @@ void AHuntHUD::DrawRound()
 			Text(FString::Printf(TEXT("+%d"), It->Worth), P.X / S, P.Y / S, 13, C, true);
 		}
 		if (Deer->State == EAnimalState::Asleep) Shade(0, 0, W, H, FLinearColor(.02f, .03f, .06f, .62f));
-		static const TCHAR* Tricks[] = {TEXT("Bush costume"), TEXT("Mega bounce"), TEXT("Drop kick"), TEXT("Ram"), TEXT("Fish slap"), TEXT("Throw poop")};
-		static const EIcon TrickIcons[] = {EIcon::Bush, EIcon::Bounce, EIcon::Kick, EIcon::Ram, EIcon::Fish, EIcon::Poop};
+		static const TCHAR* Tricks[] = {TEXT("Bush costume"), TEXT("Mega bounce"), TEXT("Drop kick"), TEXT("Ram"), TEXT("Fish slap"), TEXT("Throw poop"), TEXT("Breathe smoke")};
+		static const EIcon TrickIcons[] = {EIcon::Bush, EIcon::Bounce, EIcon::Kick, EIcon::Ram, EIcon::Fish, EIcon::Poop, EIcon::Smoke};
 		if (Deer->Gun) Slot(W - 300, 904, EIcon::Aim, TEXT("Click"), Deer->Gun == 2 ? TEXT("Fire!") : TEXT("Throw gun!"), 1.f, HuntOrange);
 		else Slot(W - 300, 904, EIcon::Star, TEXT("Click"), Deer->Species().Shove, Deer->ButtFraction(), HuntOrange);
 		Slot(W - 440, 904, EIcon::Taunt, TEXT("G"), TEXT("Taunt"), Deer->TauntFraction(), Gold);
@@ -494,6 +511,7 @@ void AHuntHUD::DrawRound()
 			Icon(EIcon::Aim, P.X / S, P.Y / S - 26, 46, HuntOrange);
 			Text(TEXT("Steal it!"), P.X / S, P.Y / S, 15, HuntOrange, true);
 		}
+		if (Deer->Kind == EWild::Ruins && Deer->GetCharacterMovement()->IsFalling() && Deer->CanAct() && !Deer->IsHurt() && Deer->GlideLeft > 0.f) { Prompt(TEXT("Space"), TEXT("Hold to glide"), 800); Bar(Mid - 110, 868, 220, 24, Deer->GlideLeft / AAnimalCharacter::GlideSeconds, DeerGreen); }
 		if (Deer->IsDressed()) Banner(TEXT("Wrong costume! You are stuck in it for a moment."), 660, 24, HuntOrange, EIcon::Hunter);
 		else if (Deer->Gun) Banner(FString::Printf(TEXT("%s (%d)"), Deer->Gun == 2 ? TEXT("You have a dart gun! One shot, and it kicks") : TEXT("Empty! Throw it at a hunter"), FMath::Max(0, FMath::CeilToInt(Deer->GunSlipsAt - Deer->ServerNow()))), 660, 24, HuntOrange, EIcon::Aim);
 		if (GS->Phase == EHuntPhase::Hide && Deer->Kind == EWild::Forest) Prompt(TEXT("R"), Deer->Trick == ETrick::Bush ? TEXT("Swap your trick for the mega bounce") : TEXT("Swap your trick for the bush costume"), 300);
@@ -618,7 +636,7 @@ void AHuntHUD::DrawSplat(const AHunterCharacter* Hunter)
 		const FBlot& B = Blots[i];
 		const float Size = B.Size * Pop * FMath::Lerp(.72f, 1.f, Fade), Down = B.Slide * Age;
 		const FVector2D Flip(i & 1, (i >> 1) & 1);
-		Picture("T_Splat", W * .5f + (B.X - .5f) * 1920.f - Size * .5f, B.Y * H - Size * .5f + Down, Size, Size * (1.f + Age * .03f), FLinearColor(1, 1, 1, Fade), Flip, FVector2D(1, 1) - Flip);
+		Picture("T_Splat", W * .5f + (B.X - .5f) * 1920.f - Size * .5f, B.Y * H - Size * .5f + Down, Size, Size * (1.f + Age * .03f), AWildWorld::Kind == EWild::Ruins ? FLinearColor(.1f, .08f, .1f, Fade) : FLinearColor(1, 1, 1, Fade), Flip, FVector2D(1, 1) - Flip);
 	}
 }
 

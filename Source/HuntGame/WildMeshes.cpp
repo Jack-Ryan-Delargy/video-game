@@ -541,4 +541,5 @@ static bool Things(const FString& N, FLowPoly& M, FName& Mat)
 	return true;
 }
 
-bool BuildWildMesh(const FString& N, FLowPoly& M, FName& Material) { return Animal(N, M) || Plants(N, M) || Things(N, M, Material); }
+bool BuildRuinsMesh(const FString& N, FLowPoly& M, FName& Material);
+bool BuildWildMesh(const FString& N, FLowPoly& M, FName& Material) { return BuildRuinsMesh(N, M, Material) || Animal(N, M) || Plants(N, M) || Things(N, M, Material); }

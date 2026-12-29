@@ -77,6 +77,7 @@ UClass* AAnimalCharacter::ClassFor(EWild Kind)
 	case EWild::Mountain: return AMountainGoat::StaticClass();
 	case EWild::Swamp: return AOtter::StaticClass();
 	case EWild::Jungle: return AMonkey::StaticClass();
+	case EWild::Ruins: return ADragon::StaticClass();
 	default: return AAnimalCharacter::StaticClass();
 	}
 }
@@ -189,7 +190,7 @@ void AAnimalCharacter::MulticastAct_Implementation(bool bTrick)
 	(bTrick ? TrickBlend : ButtBlend) = 1.f;
 	UHuntArt* Art = UHuntArt::Get(this);
 	if (!Art) return;
-	const FName Sound = !bTrick ? "S_Leap" : Trick == ETrick::DropKick ? "S_Boing" : Trick == ETrick::Ram ? "S_Bleat" : Trick == ETrick::Fish ? "S_Slap" : "S_Leap";
+	const FName Sound = !bTrick ? "S_Leap" : Trick == ETrick::DropKick ? "S_Boing" : Trick == ETrick::Ram ? "S_Bleat" : Trick == ETrick::Fish ? "S_Slap" : Trick == ETrick::Breath ? "S_Breath" : "S_Leap";
 	Art->PlayAt(this, Sound, GetActorLocation(), bTrick ? 1.f : .6f, bTrick ? 3000.f : 1800.f, bTrick ? 1.f : .8f);
 }
 
@@ -241,6 +242,7 @@ void AAnimalCharacter::Jump()
 		if (Kind == EWild::Jungle) ServerSwing(GetControlRotation().Yaw); else ServerLeaveTree(GetControlRotation().Yaw);
 		return;
 	}
+	bWings = true;
 	Super::Jump();
 }
 
@@ -404,6 +406,20 @@ void AAnimalCharacter::ServerTrick_Implementation(FVector_NetQuantizeNormal Aim)
 		MulticastAct(true);
 		break;
 	}
+	case ETrick::Breath:
+	{
+		TrickReady = ServerNow() + TrickSeconds();
+		const FVector P = GetActorLocation() + Forward * 560.f;
+		GetWorld()->SpawnActor<ASmoke>(AWildWorld::Surface(P.X, P.Y, 0.f), FRotator::ZeroRotator);
+		if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>())
+			for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It)
+			{
+				const FVector To = It->GetActorLocation() - GetActorLocation();
+				if (To.Size() < 950.f && (To.GetSafeNormal2D() | Forward) > .6f) GM->Splat(this, *It);
+			}
+		MulticastAct(true);
+		break;
+	}
 	case ETrick::Bush:
 		bBush = true;
 		MulticastSound("S_Rustle", 900.f);
@@ -534,7 +550,7 @@ void AAnimalCharacter::ServerTaunt_Implementation()
 void AAnimalCharacter::MulticastTaunt_Implementation()
 {
 	TauntEnds = GetWorld()->GetTimeSeconds() + 2.2f;
-	static const FName Noises[WildCount] = {"S_TauntDeer", "S_TauntRoo", "S_TauntGoat", "S_TauntOtter", "S_TauntMonkey"};
+	static const FName Noises[WildCount] = {"S_TauntDeer", "S_TauntRoo", "S_TauntGoat", "S_TauntOtter", "S_TauntMonkey", "S_TauntDragon"};
 	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, Noises[int32(Kind)], GetActorLocation(), 1.f, 9000.f, FMath::FRandRange(.92f, 1.1f));
 }
 
@@ -547,7 +563,7 @@ void AAnimalCharacter::Yelp()
 
 void AAnimalCharacter::MulticastYelp_Implementation()
 {
-	static const FName Noises[WildCount] = {"S_TauntDeer", "S_TauntRoo", "S_TauntGoat", "S_TauntOtter", "S_TauntMonkey"};
+	static const FName Noises[WildCount] = {"S_TauntDeer", "S_TauntRoo", "S_TauntGoat", "S_TauntOtter", "S_TauntMonkey", "S_TauntDragon"};
 	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, Noises[int32(Kind)], GetActorLocation(), 1.f, 9000.f, FMath::FRandRange(1.45f, 1.7f));
 }
 
@@ -700,6 +716,14 @@ void AAnimalCharacter::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	if (HasAuthority()) ServerRules(Dt);
+	if (Kind == EWild::Ruins && IsLocallyControlled())
+	{
+		const bool bAir = GetCharacterMovement()->IsFalling(), bGlide = bWings && bAir && GetVelocity().Z < 40.f && GlideLeft > 0.f && CanAct() && !IsHurt();
+		GlideLeft = bGlide ? GlideLeft - Dt : bAir ? GlideLeft : GlideSeconds;
+		if (bGlide && !HuntMove()->bWantsGlide) UE_LOG(LogHunt, Log, TEXT("Gliding at height %d"), FMath::RoundToInt(GetActorLocation().Z - AWildWorld::Height(GetActorLocation().X, GetActorLocation().Y)));
+		HuntMove()->bWantsGlide = bGlide;
+	}
+	if (HasAuthority() && HuntMove()->bWantsGlide) bPouncing = true;   // folding the wings above a wizard hurts, but not the dragon
 	if (bInTree) MoveInTree();
 	MoveLifted();
 	// With a gun in its grip an animal faces where its player looks, even when that means walking backwards.

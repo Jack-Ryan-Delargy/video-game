@@ -8,7 +8,7 @@ enum class EAnimalState : uint8 { Free, Asleep, Caged, Carried, Cooking };
 
 /** What Q does. A deer has one of the first two, which its player picks; every other animal has its own. */
 UENUM()
-enum class ETrick : uint8 { Bush, Bounce, DropKick, Ram, Fish, Poop };
+enum class ETrick : uint8 { Bush, Bounce, DropKick, Ram, Fish, Poop, Breath };
 
 /** The ways an animal can hit a hunter. */
 enum class EHit : uint8 { Shove, Above, DropKick, Ram, Fish };
@@ -34,6 +34,11 @@ public:
 	virtual float LeapBoost() const override { return IsHurt() || bBush || IsDressed() ? 0.f : Species().Leap; }
 	virtual bool IsFrozen() const override { return State != EAnimalState::Free || bInTree || IsTangled() || Super::IsFrozen(); }
 	virtual void Jump() override;
+	virtual void StopJumping() override { bWings = false; Super::StopJumping(); }
+	/** A dragon can stay up for this long after each leap, while its player holds Space. */
+	static constexpr float GlideSeconds = 2.4f;
+	float GlideLeft = GlideSeconds;
+	bool bWings = false;
 	/** Awake, not tangled, and the round is on. Also true up in a tree. */
 	bool CanAct() const { return State == EAnimalState::Free && !IsTangled() && !AHuntCharacter::IsFrozen(); }
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
@@ -114,7 +119,7 @@ public:
 	// ---- Silly tricks
 	void DoTrick();
 	float TrickFraction() const { return FMath::Clamp(1.f - (TrickReady - ServerNow()) / TrickSeconds(), 0.f, 1.f); }
-	float TrickSeconds() const { static const float All[] = {16, 16, 11, 9, 8, 5}; return All[int32(Trick)]; }
+	float TrickSeconds() const { static const float All[] = {16, 16, 11, 9, 8, 5, 13}; return All[int32(Trick)]; }
 	UPROPERTY(Replicated) ETrick Trick = ETrick::Bush;
 	UPROPERTY(Replicated) bool bBush = false;
 	/** Now and then a deer pulls out the wrong costume: a hunter's. It is slow, wobbly and stuck on for a while. */
@@ -226,3 +231,4 @@ UCLASS() class AKangaroo : public AAnimalCharacter { GENERATED_BODY() public: AK
 UCLASS() class AMountainGoat : public AAnimalCharacter { GENERATED_BODY() public: AMountainGoat(const FObjectInitializer& I) : Super(I, EWild::Mountain) {} };
 UCLASS() class AOtter : public AAnimalCharacter { GENERATED_BODY() public: AOtter(const FObjectInitializer& I) : Super(I, EWild::Swamp) {} };
 UCLASS() class AMonkey : public AAnimalCharacter { GENERATED_BODY() public: AMonkey(const FObjectInitializer& I) : Super(I, EWild::Jungle) {} };
+UCLASS() class ADragon : public AAnimalCharacter { GENERATED_BODY() public: ADragon(const FObjectInitializer& I) : Super(I, EWild::Ruins) {} };

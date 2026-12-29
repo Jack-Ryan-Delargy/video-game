@@ -255,7 +255,7 @@ for wav in glob.glob(os.path.join(os.environ["HUNT_SOUNDS"], "*.wav")):
     tools.import_asset_tasks([t])
 
 levels = unreal.EditorLevelLibrary
-for name, mode in [(n, "HuntGameMode") for n in ("Forest", "Savanna", "Mountain", "Swamp", "Jungle")] + [("MainMenu", "MenuGameMode")]:
+for name, mode in [(n, "HuntGameMode") for n in ("Forest", "Savanna", "Mountain", "Swamp", "Jungle", "Ruins")] + [("MainMenu", "MenuGameMode")]:
     path = "/Game/Maps/" + name
     if lib.does_asset_exist(path):
         levels.load_level(path)

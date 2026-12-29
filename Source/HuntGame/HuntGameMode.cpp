@@ -469,7 +469,7 @@ void AHuntGameMode::Splat(AAnimalCharacter* Animal, AHunterCharacter* Hunter)
 	if (State()->Phase == EHuntPhase::Hide || Hunter->ServerNow() < Hunter->SplatUntil - 2.f) return;
 	Hunter->SplatUntil = Hunter->ServerNow() + AHunterCharacter::SplatSeconds;
 	if (AHuntPlayerState* P = Animal->GetPlayerState<AHuntPlayerState>()) P->AddPoints(5);
-	State()->Announce(Animal->PlayerLabel() + TEXT(" got ") + Hunter->PlayerLabel() + TEXT(" right in the face"), "S_Splat");
+	State()->Announce(Animal->PlayerLabel() + (AWildWorld::Kind == EWild::Ruins ? TEXT(" breathed smoke all over ") + Hunter->PlayerLabel() : TEXT(" got ") + Hunter->PlayerLabel() + TEXT(" right in the face")), AWildWorld::Kind == EWild::Ruins ? "S_Poof" : "S_Splat");
 }
 
 void AHuntGameMode::Drug(AHuntCharacter* Shooter, AHunterCharacter* Hunter)
@@ -500,7 +500,7 @@ void AHuntGameMode::KnockDown(AAnimalCharacter* Animal, AHunterCharacter* Hunter
 		ADroppedItem::Drop(GetWorld(), P, Item, true);
 	};
 	if (Hunter->bArmed) Drop(EHuntItem::Rifle);
-	for (int32 i = 0; i < Hunter->Traps; ++i) Drop(EHuntItem::Trap);
+	if (AWildWorld::Kind != EWild::Ruins) for (int32 i = 0; i < Hunter->Traps; ++i) Drop(EHuntItem::Trap);
 	Hunter->bArmed = false;
 	Hunter->Traps = 0;
 	if (AHuntPlayerState* P = Animal->GetPlayerState<AHuntPlayerState>()) P->AddPoints(20);

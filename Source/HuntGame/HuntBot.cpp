@@ -226,7 +226,7 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 		if (Me->Kind == EWild::Jungle && Me->CanClimb()) { Me->Climb(); return; }
 		if (Me->IsSwimming() && Closest < 1500.f && Now > NextDive) { NextDive = Now + 6.f; DiveUntil = Now + 3.2f; }
 		if (Now < DiveUntil && Me->IsSwimming()) Me->Crouch();
-		if (FMath::FRand() < Dt * .35f && Now > DiveUntil) Me->Jump();
+		if (FMath::FRand() < Dt * (Me->Kind == EWild::Ruins ? 2.f : .35f) && Now > DiveUntil) Me->Jump();
 		if (Me->Kind == EWild::Forest && Now > NextTrick && Closest < 2000.f)
 		{
 			NextTrick = Now + 6.f;
@@ -316,7 +316,7 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 bool AHuntBot::Trick(AAnimalCharacter* Me, const AHunterCharacter* Target, float Away)
 {
 	const float Now = GetWorld()->GetTimeSeconds();
-	const float Reach = Me->Trick == ETrick::DropKick ? 560.f : Me->Trick == ETrick::Ram ? 620.f : Me->Trick == ETrick::Fish ? 260.f : Me->Trick == ETrick::Poop ? 1500.f : 0.f;
+	const float Reach = Me->Trick == ETrick::DropKick ? 560.f : Me->Trick == ETrick::Ram ? 620.f : Me->Trick == ETrick::Fish ? 260.f : Me->Trick == ETrick::Poop ? 1500.f : Me->Trick == ETrick::Breath ? 800.f : 0.f;
 	if (Away > Reach || Now < NextTrick || Me->TrickFraction() < 1.f || Me->IsDiving() || Me->GetCharacterMovement()->IsFalling() || !CanSee(Me, Target)) return false;
 	NextTrick = Now + FMath::FRandRange(1.f, 5.f);
 	FVector At = Target->GetActorLocation() + Target->GetVelocity() * (Away / 1600.f);
@@ -427,7 +427,11 @@ void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
 			}
 		}
 		FVector Track;
-		if (Now - LastSeenTime < 4.f) { Goal = LastSeen; GoalUntil = Now + 1.f; }
+		if (Now - LastSeenTime < 4.f)
+		{
+			Goal = LastSeen; GoalUntil = Now + 1.f;
+			if (AWildWorld::Kind == EWild::Ruins && FVector::Dist2D(Goal, Here) > 1400.f && FMath::FRand() < Dt * .6f) { SetControlRotation((Goal - Here).Rotation()); Me->PlaceTrap(); }
+		}
 		else if (AWildWorld* F = AWildWorld::Get(this)) if (F->FindFreshTrack(Here, 2500.f, Track)) { Goal = Track; GoalUntil = Now + 2.f; }
 		if (Now > GoalUntil || FVector::Dist2D(Goal, Here) < 250.f) { if (FMath::FRand() < .3f) Me->PlaceTrap(); Goal = RandomSpot(FVector(0, -1500, 0), 7000.f); GoalUntil = Now + 14.f; }
 		Me->SetSprint(false);

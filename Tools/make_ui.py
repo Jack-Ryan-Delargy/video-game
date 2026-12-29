@@ -228,9 +228,20 @@ i = Icon(); i.arc(26, 50, 22, 0, 360, 11).line((46, 50), (94, 50), w=11).line((7
 i = deer(Icon(), 0, 12, .68); i.d = i.d; deer(i, 40, 0, .6); icons["decoy"] = i
 i = Icon(); i.dot(34, 58, 26, 30).dot(62, 58, 27, 30).line((49, 34), (56, 10), w=7).dot(72, 18, 15, 7); i.dot(28, 50, 6, 9, on=0); icons["food"] = i
 i = Icon(); i.arc(50, 52, 36, -50, 230, 11).poly((82, 6), (90, 40), (58, 30)).line((50, 32), (50, 54), w=9).line((50, 54), (66, 62), w=9); icons["reload"] = i
+i = Icon()
+for s in (-1, 1):
+    X = lambda v: 50 + s * v
+    i.poly((X(10), 30), (X(22), 2), (X(28), 34)).poly((X(26), 40), (X(48), 26), (X(44), 56), (X(28), 58))
+i.dot(50, 44, 28, 24).poly((28, 50), (72, 50), (66, 86), (34, 86)).dot(50, 84, 18, 12)
+for s in (-1, 1): i.poly((50 + s * 7, 46), (50 + s * 20, 36), (50 + s * 18, 50), on=0).dot(50 + s * 8, 80, 3.4, 4.4, on=0)
+icons["dragon"] = i
+i = Icon(); i.dot(50, 74, 46, 13).poly((24, 72), (40, 30), (62, 4), (84, 14), (68, 22), (76, 72)); i.line((27, 62), (74, 62), w=6, on=0); i.dot(52, 42, 6, on=0); icons["wizard"] = i
+i = Icon(); i.arc(50, 50, 40, 20, 160, 8).arc(50, 50, 40, 200, 340, 8).arc(50, 50, 24, 110, 250, 7).arc(50, 50, 24, 290, 430, 7).dot(50, 50, 9); icons["blink"] = i
+i = Icon(); i.poly(*[(62 + math.sin(k * math.pi / 4) * (34 if k % 2 == 0 else 12), 38 - math.cos(k * math.pi / 4) * (34 if k % 2 == 0 else 12)) for k in range(8)]); i.line((40, 58), (8, 90), w=8).line((56, 70), (38, 90), w=5).line((30, 46), (12, 64), w=5); icons["spell"] = i
 ORDER = ["deer", "hunter", "clock", "dart", "net", "bush", "bounce", "taunt", "lock", "tree", "star", "bolt", "paw", "eye", "aim", "friends",
          "kangaroo", "goat", "otter", "monkey", "kick", "ram", "fish", "poop", "map", "shuffle", "swing", "drop",
-         "coin", "whistle", "drone", "smoke", "key", "decoy", "food", "reload"]
+         "coin", "whistle", "drone", "smoke", "key", "decoy", "food", "reload",
+         "dragon", "wizard", "blink", "spell"]
 sheet = Image.new("RGBA", (1024, 256 * math.ceil(len(ORDER) / 4)))   # IconRows in LowPoly.h is the number of rows
 for n, name in enumerate(ORDER):
     shape = grow(icons[name].m.resize((400, 400), Image.Resampling.LANCZOS), 5)

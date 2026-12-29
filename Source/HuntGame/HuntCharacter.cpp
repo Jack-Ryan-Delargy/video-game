@@ -14,22 +14,25 @@
 class FSavedMove_Hunt : public FSavedMove_Character
 {
 public:
-	bool bSprint = false;
-	virtual void Clear() override { FSavedMove_Character::Clear(); bSprint = false; }
-	virtual uint8 GetCompressedFlags() const override { return FSavedMove_Character::GetCompressedFlags() | (bSprint ? FLAG_Custom_0 : 0); }
+	bool bSprint = false, bGlide = false;
+	virtual void Clear() override { FSavedMove_Character::Clear(); bSprint = bGlide = false; }
+	virtual uint8 GetCompressedFlags() const override { return FSavedMove_Character::GetCompressedFlags() | (bSprint ? FLAG_Custom_0 : 0) | (bGlide ? FLAG_Custom_1 : 0); }
 	virtual bool CanCombineWith(const FSavedMovePtr& New, ACharacter* C, float MaxDelta) const override
 	{
-		return bSprint == static_cast<FSavedMove_Hunt*>(New.Get())->bSprint && FSavedMove_Character::CanCombineWith(New, C, MaxDelta);
+		const FSavedMove_Hunt* Next = static_cast<FSavedMove_Hunt*>(New.Get());
+		return bSprint == Next->bSprint && bGlide == Next->bGlide && FSavedMove_Character::CanCombineWith(New, C, MaxDelta);
 	}
 	virtual void SetMoveFor(ACharacter* C, float Dt, FVector const& Accel, FNetworkPredictionData_Client_Character& Data) override
 	{
 		FSavedMove_Character::SetMoveFor(C, Dt, Accel, Data);
 		bSprint = CastChecked<UHuntMovement>(C->GetCharacterMovement())->bWantsSprint;
+		bGlide = CastChecked<UHuntMovement>(C->GetCharacterMovement())->bWantsGlide;
 	}
 	virtual void PrepMoveFor(ACharacter* C) override
 	{
 		FSavedMove_Character::PrepMoveFor(C);
 		CastChecked<UHuntMovement>(C->GetCharacterMovement())->bWantsSprint = bSprint;
+		CastChecked<UHuntMovement>(C->GetCharacterMovement())->bWantsGlide = bGlide;
 	}
 };
 
@@ -40,9 +43,17 @@ public:
 	virtual FSavedMovePtr AllocateNewMove() override { return FSavedMovePtr(new FSavedMove_Hunt()); }
 };
 
+FVector UHuntMovement::NewFallVelocity(const FVector& Before, const FVector& Gravity, float Dt) const
+{
+	FVector V = Super::NewFallVelocity(Before, Gravity, Dt);
+	if (bWantsGlide) V.Z = FMath::Max(V.Z, -double(GlideFall));
+	return V;
+}
+
 float UHuntMovement::GetMaxSpeed() const
 {
 	const AHuntCharacter* C = Cast<AHuntCharacter>(CharacterOwner);
+	if (bWantsGlide && IsFalling()) return GlideSpeed;
 	return C ? (C->IsFrozen() ? 0.f : C->SpeedFor(bWantsSprint, IsCrouching())) : Super::GetMaxSpeed();
 }
 
@@ -58,6 +69,7 @@ void UHuntMovement::UpdateFromCompressedFlags(uint8 Flags)
 {
 	Super::UpdateFromCompressedFlags(Flags);
 	bWantsSprint = (Flags & FSavedMove_Character::FLAG_Custom_0) != 0;
+	bWantsGlide = (Flags & FSavedMove_Character::FLAG_Custom_1) != 0;
 }
 
 FNetworkPredictionData_Client* UHuntMovement::GetPredictionData_Client() const

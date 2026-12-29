@@ -4,8 +4,8 @@
 enum class EIcon : uint8;
 
 /** The maps. Each has its own animal. */
-enum class EWild : uint8 { Forest, Savanna, Mountain, Swamp, Jungle };
-static constexpr int32 WildCount = 5;
+enum class EWild : uint8 { Forest, Savanna, Mountain, Swamp, Jungle, Ruins };
+static constexpr int32 WildCount = 6;
 
 /** Everything that makes one map's animal different from the others, apart from its body. Lengths are in cm. */
 struct FSpecies

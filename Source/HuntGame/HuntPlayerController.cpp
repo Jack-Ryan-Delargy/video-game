@@ -1,4 +1,5 @@
 #include "HuntPlayerController.h"
+#include "HuntGame.h"
 #include "AnimalCharacter.h"
 #include "WildWorld.h"
 #include "HunterCharacter.h"
@@ -79,10 +80,11 @@ void AHuntPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &AHuntPlayerController::MapKey<2>);
 	InputComponent->BindKey(EKeys::Four, IE_Pressed, this, &AHuntPlayerController::MapKey<3>);
 	InputComponent->BindKey(EKeys::Five, IE_Pressed, this, &AHuntPlayerController::MapKey<4>);
-	InputComponent->BindKey(EKeys::Six, IE_Pressed, this, &AHuntPlayerController::TimeKey<0>);
-	InputComponent->BindKey(EKeys::Seven, IE_Pressed, this, &AHuntPlayerController::TimeKey<1>);
-	InputComponent->BindKey(EKeys::Eight, IE_Pressed, this, &AHuntPlayerController::TimeKey<2>);
-	InputComponent->BindKey(EKeys::Nine, IE_Pressed, this, &AHuntPlayerController::TimeKey<3>);
+	InputComponent->BindKey(EKeys::Six, IE_Pressed, this, &AHuntPlayerController::MapKey<5>);
+	InputComponent->BindKey(EKeys::Seven, IE_Pressed, this, &AHuntPlayerController::TimeKey<0>);
+	InputComponent->BindKey(EKeys::Eight, IE_Pressed, this, &AHuntPlayerController::TimeKey<1>);
+	InputComponent->BindKey(EKeys::Nine, IE_Pressed, this, &AHuntPlayerController::TimeKey<2>);
+	InputComponent->BindKey(EKeys::Zero, IE_Pressed, this, &AHuntPlayerController::TimeKey<3>);
 	InputComponent->BindAction("Scores", IE_Pressed, this, &AHuntPlayerController::ScoresOn);
 	InputComponent->BindAction("Scores", IE_Released, this, &AHuntPlayerController::ScoresOff);
 	InputComponent->BindAction("Jump", IE_Pressed, this, &AHuntPlayerController::NextWatched).bConsumeInput = false;
@@ -190,7 +192,8 @@ void AHuntPlayerController::TestDrive(float Dt)
 		Me->SetInteracting(false);
 	}
 	const AAnimalCharacter* Hiding = Cast<AAnimalCharacter>(Me);
-	if (FMath::Fmod(Now, Hiding && Hiding->bInTree ? 9.f : 3.f) < Dt) Me->Jump(); else if (FMath::Fmod(Now, 3.f) > .5f) Me->StopJumping();
+	static const bool bSteady = FParse::Param(FCommandLine::Get(), TEXT("HuntFly"));
+	if (!bSteady) { if (FMath::Fmod(Now, Hiding && Hiding->bInTree ? 9.f : 3.f) < Dt) Me->Jump(); else if (FMath::Fmod(Now, 3.f) > .5f) Me->StopJumping(); }
 	if (AHunterCharacter* H = Cast<AHunterCharacter>(Me)) { H->Fire(); H->SetZoom(FMath::Fmod(Now, 8.f) > 5.f); if (FMath::Fmod(Now, 9.f) < Dt) H->PlaceTrap(); }
 	if (AAnimalCharacter* D = Cast<AAnimalCharacter>(Me))
 	{
@@ -209,6 +212,17 @@ void AHuntPlayerController::TestDrive(float Dt)
 			for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) if (!Foe || It->GetDistanceTo(D) < Foe->GetDistanceTo(D)) Foe = *It;
 			if (Foe) SetControlRotation((Foe->GetActorLocation() + FVector(0, 0, D->Gun == 1 ? Foe->GetDistanceTo(D) * .09f : 0.f) - D->GetActorLocation() - FVector(0, 0, 60)).Rotation());
 			if (Foe && Foe->GetDistanceTo(D) < 1500.f && D->CanUseGun()) { UE_LOG(LogTemp, Log, TEXT("HuntDrive uses gun %d"), D->Gun); D->Headbutt(); }
+			return;
+		}
+		static const bool bFly = FParse::Param(FCommandLine::Get(), TEXT("HuntFly"));   // holds Space the way a player would
+		if (bFly)
+		{
+			if (!D->GetCharacterMovement()->IsFalling() && FMath::Fmod(Now, 4.f) < .3f) D->Jump();
+			else if (FMath::Fmod(Now, 4.f) > 3.7f) D->StopJumping();
+			static FVector Last;
+			if (FVector::Dist(Last, D->GetActorLocation()) > 260.f) UE_LOG(LogHunt, Log, TEXT("Fly: jerked %d cm in one frame"), FMath::RoundToInt(FVector::Dist(Last, D->GetActorLocation())));
+			Last = D->GetActorLocation();
+			if (Now > NextDriveLog) { NextDriveLog = Now + .4f; UE_LOG(LogHunt, Log, TEXT("Fly: up %d, speed %d, left %.1f"), FMath::RoundToInt(Last.Z - AWildWorld::Height(Last.X, Last.Y)), FMath::RoundToInt(D->GetVelocity().Size2D()), D->GlideLeft); }
 			return;
 		}
 		if (FMath::Fmod(Now, 5.f) < Dt) D->Taunt();

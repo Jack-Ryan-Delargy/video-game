@@ -1,6 +1,6 @@
 # Unfair Game
 
-Hunters against animals: a team game where friends hunt each other in the wilderness. Five maps, each with its own animal: forest (deer), savanna (kangaroo), snowy mountain (goat), swamp (otter) and jungle (monkey).
+Hunters against animals: a team game where friends hunt each other in the wilderness. Six maps, each with its own animal: forest (deer), savanna (kangaroo), snowy mountain (goat), swamp (otter), jungle (monkey) and ruins (dragon, hunted by wizards).
 
 Made with Unreal Engine 5.2.
 

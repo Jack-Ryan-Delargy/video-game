@@ -34,7 +34,7 @@ T      choose hunters or animals. Any mix works, such as 3 against 1
 M      next map (host)
 R      pick your deer trick: bush costume or mega bounce (forest)
 B      computer players on or off (host)
-6 to 9 change the time limits (host)
+7 to 0 change the time limits (host)
 Enter  start the round (host)
 
 IN THE GAME, FOR EVERYONE
@@ -63,6 +63,10 @@ Q      lay a net trap       E      hold to catch, carry and cook
   every animal on a map for a few seconds, faster reloading.
 - Hold E at a cage to carry the animal to the cooking pot. If nobody saves it
   in time, it is out for the round.
+
+DRAGON RUINS
+Dragons can hold Space in the air to glide, and Q breathes smoke. Hunters are
+wizards there: Q teleports a short way instead of laying a trap.
 
 Every map has its own bad weather that makes it hard for hunters to see.
 

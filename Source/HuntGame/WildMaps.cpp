@@ -24,9 +24,10 @@ float AWildWorld::Height(float X, float Y)
 	{
 	case EWild::Forest:
 	case EWild::Jungle:
+	case EWild::Ruins:
 	{
 		const bool bForest = Kind == EWild::Forest;
-		H = bForest ? Noise(X, Y, 3100.f, 7.3f) * 330.f + Noise(X, Y, 900.f, 41.7f) * 55.f : Noise(X, Y, 2700.f, 17.3f) * 520.f + Noise(X, Y, 800.f, 61.7f) * 80.f;
+		H = bForest ? Noise(X, Y, 3100.f, 7.3f) * 330.f + Noise(X, Y, 900.f, 41.7f) * 55.f : Kind == EWild::Ruins ? Noise(X, Y, 3400.f, 47.3f) * 560.f + Noise(X, Y, 1000.f, 13.7f) * 60.f : Noise(X, Y, 2700.f, 17.3f) * 520.f + Noise(X, Y, 800.f, 61.7f) * 80.f;
 		const float Creek = CreekDistance(X, Y);
 		H *= FMath::SmoothStep(300.f, 1900.f, Creek);
 		H = FMath::Lerp(H, -135.f, 1.f - FMath::SmoothStep(130.f, 520.f, Creek));
@@ -108,6 +109,12 @@ FLinearColor AWildWorld::GroundColour(const FVector& P)
 		if (CreekDistance(P.X, P.Y) < 440.f) Col = FMath::Lerp(FLinearColor(186, 160, 112), Col, FMath::SmoothStep(280.f, 440.f, CreekDistance(P.X, P.Y)));
 		Trodden = FLinearColor(122, 88, 56);
 		break;
+	case EWild::Ruins:
+		Col = FMath::Lerp(FLinearColor(104, 84, 116), FLinearColor(124, 98, 132), FMath::SmoothStep(-.22f, .22f, Patch));
+		Col = FMath::Lerp(Col, FLinearColor(82, 104, 104), .6f * FMath::SmoothStep(.08f, .32f, Fine));
+		if (CreekDistance(P.X, P.Y) < 440.f) Col = FMath::Lerp(FLinearColor(150, 128, 150), Col, FMath::SmoothStep(260.f, 440.f, CreekDistance(P.X, P.Y)));
+		Trodden = FLinearColor(134, 112, 112);
+		break;
 	}
 	if (Wet > 0.f) Col *= .8f;
 	const float Camping = ToCamp(P.X, P.Y);
@@ -126,6 +133,7 @@ void AWildWorld::SetMood()
 		{FRotator(-29, -140, 0), 5.2f, FLinearColor(1.f, .93f, .84f), 1.4f, .012f, .75f, .05f, FLinearColor(.5f, .58f, .7f), .1f, FLinearColor(1.3f, 1.55f, 1.9f)},
 		{FRotator(-38, 60, 0), 3.8f, FLinearColor(1.f, .94f, .72f), 3.4f, .17f, .96f, .1f, FLinearColor(.24f, .3f, .2f), .6f, FLinearColor::White},
 		{FRotator(-52, 50, 0), 7.6f, FLinearColor(1.f, .92f, .74f), 2.f, .02f, .75f, .1f, FLinearColor(.26f, .38f, .28f), .45f, FLinearColor(1.4f, 1.7f, 2.1f)},
+		{FRotator(-21, 150, 0), 6.6f, FLinearColor(1.f, .7f, .5f), 2.4f, .012f, .7f, .1f, FLinearColor(.44f, .28f, .46f), .55f, FLinearColor(1.7f, 1.15f, 2.1f)},
 	};
 	const FMood& M = Moods[int32(Kind)];
 	Sun->SetRelativeRotation(M.Sun);
@@ -179,13 +187,14 @@ void AWildWorld::BuildPlants()
 	case EWild::Mountain: PlantMountain(Plant); break;
 	case EWild::Swamp: PlantSwamp(Plant); break;
 	case EWild::Jungle: PlantJungle(Plant); break;
+	case EWild::Ruins: PlantRuins(Plant); break;
 	}
 	int32 Total = 0;
 	for (const auto& S : Plant.Spots)
 	{
 		const FString Name = S.Key.ToString();
 		auto Is = [&](std::initializer_list<const TCHAR*> Names) { for (const TCHAR* N : Names) if (Name.StartsWith(N)) return true; return false; };
-		const bool bSolid = Is({TEXT("Maple"), TEXT("Pine"), TEXT("Rock"), TEXT("Log"), TEXT("Acacia"), TEXT("Baobab"), TEXT("Mound"), TEXT("SnowPine"), TEXT("SnowRock"), TEXT("Cypress"), TEXT("Kapok"), TEXT("Palm")});
+		const bool bSolid = Is({TEXT("Maple"), TEXT("Pine"), TEXT("Rock"), TEXT("Log"), TEXT("Acacia"), TEXT("Baobab"), TEXT("Mound"), TEXT("SnowPine"), TEXT("SnowRock"), TEXT("Cypress"), TEXT("Kapok"), TEXT("Palm"), TEXT("Tower"), TEXT("RuinWall"), TEXT("Pillar"), TEXT("Crystal")});
 		const bool bSmall = Is({TEXT("Grass"), TEXT("Mushroom"), TEXT("Reeds"), TEXT("Fern"), TEXT("Litter"), TEXT("Lily"), TEXT("Flower")}), bField = Is({TEXT("TallGrass")});
 		AddInstances(S.Key, S.Value, bSolid, !bSmall && !bField, bSmall ? 6000.f : bField ? 9500.f : 0.f);
 		Total += S.Value.Num();
@@ -460,5 +469,65 @@ void AWildWorld::PlantJungle(FPlanter& Plant)
 	{
 		const FVector2D P = Plant.Random(PlayHalfSize);
 		if (ToCamp(P.X, P.Y) > 1000.f && Dry(P, 380.f)) Plant.Put(Plant.Pick(TEXT("Flower"), 2), P, R.FRandRange(.8f, 1.5f));
+	}
+}
+
+void AWildWorld::PlantRuins(FPlanter& Plant)
+{
+	FRandomStream& R = Plant.R;
+	auto Dry = [](const FVector2D& P, float Gap) { return CreekDistance(P.X, P.Y) >= Gap; };
+	auto Even = [](const FVector2D& P, float Far) { float Low = 1e9f, High = -1e9f; for (int32 i = 0; i < 8; ++i) { const FVector2D Q = P + FVector2D(FRotator(0, i * 45.f, 0).Vector()) * Far; const float H = Height(Q.X, Q.Y); Low = FMath::Min(Low, H); High = FMath::Max(High, H); } return High - Low; };
+	int32 Towers = 0;
+	for (int32 i = 0; i < 900 && Towers < 14; ++i)
+	{
+		const FVector2D P = Plant.Random(PlayHalfSize - 500.f);
+		if (!Plant.Free(P, 900.f, 2600.f) || !Dry(P, 900.f) || Even(P, 240.f) > 90.f) continue;
+		Plant.Put(Plant.Pick(TEXT("Tower"), 2), P, R.FRandRange(.95f, 1.2f));
+		Plant.Block(P, 340.f);
+		++Towers;
+	}
+	for (int32 i = 0; i < 700 && Obstacles.Num() < 52; ++i)   // long broken walls
+	{
+		const FVector2D P = Plant.Random(PlayHalfSize - 300.f);
+		if (!Plant.Free(P, 420.f, 1900.f) || !Dry(P, 780.f) || Even(P, 300.f) > 130.f) continue;
+		Plant.Put(Plant.Pick(TEXT("RuinWall"), 2), P, R.FRandRange(.9f, 1.15f));
+		Plant.Block(P, 330.f);
+	}
+	for (int32 i = 0; i < 110; ++i)
+	{
+		const FVector2D P = Plant.Random(PlayHalfSize);
+		if (!Plant.Free(P, 130.f, 1500.f) || !Dry(P, 560.f)) continue;
+		Plant.Put(Plant.Pick(TEXT("Pillar"), 2), P, R.FRandRange(.85f, 1.2f));
+		Plant.Block(P, 80.f);
+	}
+	for (int32 i = 0; i < 1200 && Obstacles.Num() < 400; ++i)
+	{
+		const FVector2D P = Plant.Random(PlayHalfSize + 1800.f);
+		if (!Plant.Free(P, 260.f, 1500.f) || !Dry(P, 440.f)) continue;
+		if (R.FRand() < .3f) { Plant.Put(Plant.Pick(TEXT("Crystal"), 3), P, R.FRandRange(.6f, 1.7f), 6.f, true); Plant.Block(P, 110.f); }
+		else { Plant.Put(R.FRand() < .5f ? "Maple4" : "Maple5", P, R.FRandRange(.75f, 1.15f)); Plant.Block(P, 170.f); }
+	}
+	for (int32 i = 0; i < 150; ++i)
+	{
+		const FVector2D Middle = Plant.Random(PlayHalfSize - 200.f);
+		for (int32 j = R.RandRange(1, 5); j > 0; --j)
+		{
+			const FVector2D P = Middle + Plant.Random(260.f);
+			if (ToCamp(P.X, P.Y) < 1600.f || !Dry(P, 480.f)) continue;
+			Plant.Put("BushMagic", P, R.FRandRange(1.05f, 1.6f), 8.f);
+			Bushes.Add(FVector(P.X, P.Y, 1.f));
+		}
+	}
+	for (int32 i = 0; i < 6500; ++i)
+	{
+		const FVector2D P = Plant.Random(PlayHalfSize + 300.f);
+		if (ToCamp(P.X, P.Y) < 1000.f || !Dry(P, 340.f)) continue;
+		if (i % 8 == 0) Plant.Put("FernMagic", P, R.FRandRange(.9f, 1.6f));
+		else if (Noise(P.X, P.Y, 700.f, 3.f) > -.12f) Plant.Put("GrassMagic", P, R.FRandRange(.8f, 1.7f));
+	}
+	for (int32 i = 0; i < 260; ++i)
+	{
+		const FVector2D P = Plant.Random(PlayHalfSize);
+		if (Dry(P, 400.f)) Plant.Put("Mushroom", P, R.FRandRange(.9f, 2.4f));
 	}
 }

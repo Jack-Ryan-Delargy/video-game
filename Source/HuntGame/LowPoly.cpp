@@ -1,4 +1,5 @@
 #include "LowPoly.h"
+#include "WildWorld.h"
 #include "HuntGame.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
@@ -13,6 +14,15 @@
 #include "Sound/SoundBase.h"
 #include "StaticMeshAttributes.h"
 #include "Async/ParallelFor.h"
+
+/** In the dragon ruins the hunters are wizards: they look and sound different, but play by the same rules. */
+static FName Costume(FName Name)
+{
+	if (AWildWorld::Kind != EWild::Ruins) return Name;
+	static const TMap<FName, FName> Wizard = {{"HunterTorso", "WizardTorso"}, {"HunterHead", "WizardHead"}, {"HunterArms", "WizardArms"}, {"HunterThigh", "WizardThigh"}, {"HunterShin", "WizardShin"}, {"Rifle", "Staff"}, {"Dart", "Spell"}, {"Tent", "WizardTent"}, {"S_Shot", "S_Spell"}};
+	const FName* Other = Wizard.Find(Name);
+	return Other ? *Other : Name;
+}
 
 static FColor Mix(FColor A, FColor B, float T)
 {
@@ -504,7 +514,7 @@ void UHuntArt::PlayAt(const UObject* Context, FName Name, const FVector& Where, 
 		Att->Attenuation.FalloffDistance = Radius;
 		Att->Attenuation.bSpatialize = true;
 	}
-	if (USoundBase* S = Sound(Name)) UGameplayStatics::PlaySoundAtLocation(Context, S, Where, Volume, Pitch, 0.f, Att);
+	if (USoundBase* S = Sound(Costume(Name))) UGameplayStatics::PlaySoundAtLocation(Context, S, Where, Volume, Pitch, 0.f, Att);
 }
 
 void UHuntArt::Play2D(const UObject* Context, FName Name, float Volume)
@@ -512,8 +522,9 @@ void UHuntArt::Play2D(const UObject* Context, FName Name, float Volume)
 	if (USoundBase* S = Sound(Name)) UGameplayStatics::PlaySound2D(Context, S, Volume);
 }
 
-UStaticMesh* UHuntArt::Mesh(FName Name)
+UStaticMesh* UHuntArt::Mesh(FName Asked)
 {
+	const FName Name = Costume(Asked);
 	if (TObjectPtr<UStaticMesh>* Found = Meshes.Find(Name)) return *Found;
 
 	FLowPoly M;
@@ -521,7 +532,9 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 	const FString N = Name.ToString();
 
 	const FColor Fur(156, 98, 56), FurDark(112, 68, 40), Cream(226, 200, 164), Black(28, 24, 24), White(244, 240, 230), Antler(206, 178, 138);
-	const FColor Bark(134, 98, 70), BarkDark(104, 76, 56), Wood(150, 108, 66), Metal(108, 114, 122), Orange(236, 112, 34), Olive(86, 92, 56), Skin(228, 176, 138), Denim(66, 78, 100);
+	const FColor Bark(134, 98, 70), BarkDark(104, 76, 56), Wood(150, 108, 66), Metal(108, 114, 122), Orange(236, 112, 34), Skin(228, 176, 138);
+	const bool bWizard = N.StartsWith(TEXT("Wizard"));
+	const FColor Olive = bWizard ? FColor(56, 76, 172) : FColor(86, 92, 56), Denim = bWizard ? FColor(48, 62, 140) : FColor(66, 78, 100);
 
 	// ---- Trees and plants
 	// Trunks and boughs are solid, leaves never are: darts and players pass through them.
@@ -530,8 +543,8 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 	else if (N.StartsWith(TEXT("Maple")))
 	{
 		const int32 V = FCString::Atoi(*N.Mid(5));
-		const FColor Leaves[4] = {FColor(236, 122, 40), FColor(208, 66, 40), FColor(244, 184, 60), FColor(220, 98, 38)};
-		const FColor L = Leaves[V % 4];
+		const FColor Leaves[6] = {FColor(236, 122, 40), FColor(208, 66, 40), FColor(244, 184, 60), FColor(220, 98, 38), FColor(168, 92, 196), FColor(226, 122, 178)};
+		const FColor L = Leaves[V % 6];
 		FRandomStream R(V + 90);
 		M.Trunk({FVector4(0, 0, -60, 37), FVector4(3, 0, 130, 32), FVector4(10, -6, 330, 25), FVector4(3, 2, 520, 18), FVector4(-6, 8, 700, 9)}, .75f, Bark, V);
 		for (int32 i = 0; i < 4; ++i)   // boughs, each carrying its own ball of leaves
@@ -576,7 +589,7 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 		const FString Sort = N.Mid(4);   // a number in the forest, a word on the other maps
 		const int32 V = FCString::Atoi(*Sort);
 		const FColor B[3] = {FColor(164, 160, 66), FColor(214, 122, 54), FColor(132, 148, 66)};
-		const FColor L = Sort == TEXT("Dry") ? FColor(168, 146, 78) : Sort == TEXT("Snow") ? FColor(222, 230, 240) : Sort == TEXT("Marsh") ? FColor(96, 116, 56) : Sort == TEXT("Leafy") ? FColor(74, 132, 52) : B[V % 3];
+		const FColor L = Sort == TEXT("Dry") ? FColor(168, 146, 78) : Sort == TEXT("Snow") ? FColor(222, 230, 240) : Sort == TEXT("Marsh") ? FColor(96, 116, 56) : Sort == TEXT("Leafy") ? FColor(74, 132, 52) : Sort == TEXT("Magic") ? FColor(134, 92, 172) : B[V % 3];
 		FRandomStream R(V + 40);
 		for (int32 i = 0; i < 7; ++i)
 		{
@@ -591,7 +604,7 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 	{
 		const bool bFern = N.StartsWith(TEXT("Fern")), bReeds = N == TEXT("Reeds");
 		const float Wide = bFern ? 62 : bReeds ? 60 : 46, High = bFern ? 38 : bReeds ? 88 : 33;
-		const FColor Base = bFern ? (N.EndsWith(TEXT("1")) ? FColor(196, 128, 58) : N.EndsWith(TEXT("Jungle")) ? FColor(74, 146, 58) : N.EndsWith(TEXT("Marsh")) ? FColor(94, 124, 54) : FColor(112, 142, 62)) : bReeds ? FColor(160, 160, 88) : N == TEXT("GrassFrost") ? FColor(214, 220, 214) : N == TEXT("GrassMarsh") ? FColor(120, 134, 62) : N == TEXT("GrassLush") ? FColor(98, 158, 56) : FColor(204, 176, 84);
+		const FColor Base = bFern ? (N.EndsWith(TEXT("1")) ? FColor(196, 128, 58) : N.EndsWith(TEXT("Jungle")) ? FColor(74, 146, 58) : N.EndsWith(TEXT("Marsh")) ? FColor(94, 124, 54) : N.EndsWith(TEXT("Magic")) ? FColor(84, 146, 160) : FColor(112, 142, 62)) : bReeds ? FColor(160, 160, 88) : N == TEXT("GrassFrost") ? FColor(214, 220, 214) : N == TEXT("GrassMarsh") ? FColor(120, 134, 62) : N == TEXT("GrassLush") ? FColor(98, 158, 56) : N == TEXT("GrassMagic") ? FColor(158, 118, 178) : FColor(204, 176, 84);
 		for (int32 i = 0; i < 3; ++i)
 		{
 			FColor C = FLowPoly::Shade(Base, i * .07f - .07f);
@@ -646,11 +659,11 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 		if (N == TEXT("LogSnow")) M.Blob(FVector(0, 110, 66), FVector(25, 96, 9), FColor(230, 236, 246), .1f, 4);
 	}
 	// ---- Hunters' camp
-	else if (N == TEXT("Tent"))
+	else if (N == TEXT("Tent") || N == TEXT("WizardTent"))
 	{
 		// A round ridge and full sides, like cloth over a frame.
 		auto Edge = [](float U) { return FVector2D(-150.f + 300.f * U, 232.f * (1.f - FMath::Pow(FMath::Abs(2.f * U - 1.f), 1.3f))); };
-		const FColor Cloth(182, 90, 44), Dark(50, 34, 28);
+		const FColor Cloth = bWizard ? FColor(70, 84, 176) : FColor(182, 90, 44), Dark(50, 34, 28);
 		M.Sheet([&](float U, float V) { const FVector2D E = Edge(U); return FVector(-170.f + 340.f * V, E.X, E.Y); }, 28, 10, FVector(0, 0, 60), [&](float U, float V)
 		{
 			const float Rib = FMath::Abs(FMath::Frac(V * 3.f + .5f) - .5f);
@@ -809,15 +822,15 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 		M.SoftBall(FVector(0, 0, 28), FVector(40, 40, 2.4f), Orange); M.AsPaint();
 		M.Melt(3.f, 1.1f);
 	}
-	else if (N == TEXT("HunterThigh")) { M.SoftTube(FVector(0, 0, -2), FVector(0, 0, -40), 11.5f, 8.8f, Denim); M.Melt(2.f, 1.6f); }
-	else if (N == TEXT("HunterShin"))
+	else if (N == TEXT("HunterThigh") || N == TEXT("WizardThigh")) { M.SoftTube(FVector(0, 0, -2), FVector(0, 0, -40), 11.5f, 8.8f, Denim); M.Melt(2.f, 1.6f); }
+	else if (N == TEXT("HunterShin") || N == TEXT("WizardShin"))
 	{
 		M.SoftTube(FVector(0, 0, -2), FVector(0, 0, -24), 8.8f, 8, Denim);
 		M.SoftTube(FVector(0, 0, -24), FVector(0, 0, -36), 9.4f, 8.6f, BarkDark);
 		M.SoftBall(FVector(6, 0, -39), FVector(15, 8.4f, 7), BarkDark);
 		M.Melt(5.f, 1.4f);
 	}
-	else if (N == TEXT("HunterArms"))
+	else if (N == TEXT("HunterArms") || N == TEXT("WizardArms"))
 	{
 		M.SoftTube(FVector(0, 27, 0), FVector(16, 27, -24), 9, 7.4f, Olive); M.SoftTube(FVector(16, 27, -24), FVector(32, 15, -11), 7.4f, 6, Olive); M.SoftBall(FVector(37, 12, -9), FVector(6.6f), Skin);
 		M.Melt(3.f, 1.3f);
