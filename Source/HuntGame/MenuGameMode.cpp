@@ -25,7 +25,7 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Text/STextBlock.h"
 
-static const FLinearColor MenuInk(.02f, .01f, .006f), MenuCream(1.f, .87f, .66f), Tan(.72f, .52f, .34f), Orange(1.f, .3f, .05f), Green(.36f, .72f, .14f);
+static const FLinearColor MenuInk(.02f, .01f, .006f), MenuCream(1.f, .87f, .66f), Tan(.72f, .52f, .34f), MenuOrange(1.f, .3f, .05f), MenuGreen(.36f, .72f, .14f);
 
 static FSlateFontInfo Fat(int32 Size, int32 Outline = 2)
 {
@@ -113,13 +113,13 @@ void AMenuPlayerController::BeginPlay()
 			+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Hosts, SVerticalBox)]
 			+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Address, SEditableTextBox).Font(FCoreStyle::GetDefaultFontStyle("Bold", 20)).HintText(FText::FromString(TEXT("ABCD-2345"))).Padding(FMargin(16, 12))]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 6)[Button(TEXT("Join"), EIcon::Friends, [this] { Join(Address->GetText().ToString()); })]
-			+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Status, STextBlock).AutoWrapText(true).Font(Fat(15)).ColorAndOpacity(Orange)]
+			+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Status, STextBlock).AutoWrapText(true).Font(Fat(15)).ColorAndOpacity(MenuOrange)]
 		]);
 	HelpBoard = Board(
 		SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 50, 0)[Controls(TEXT("Hunters"), EIcon::Hunter, Orange, TEXT("A dart in the head puts an animal to sleep, in the body it takes two. Caged animals earn you coins. Carry one to the pot to get rid of it."), {
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 50, 0)[Controls(TEXT("Hunters"), EIcon::Hunter, MenuOrange, TEXT("A dart in the head puts an animal to sleep, in the body it takes two. Caged animals earn you coins. Carry one to the pot to get rid of it."), {
 			{TEXT("{Fire}"), TEXT("Fire a dart")}, {TEXT("{Zoom}"), TEXT("Look through the scope")}, {TEXT("{Trick}"), TEXT("Lay a trap, or teleport")}, {TEXT("{Interact}"), TEXT("Hold to catch, carry and cook")}, {TEXT("{Special}"), TEXT("Freeze lava, or board up a hole")}, {TEXT("{Shop}"), TEXT("Open the team's shop")}, {TEXT("{Sprint}"), TEXT("Run")}, {TEXT("{Sneak}"), TEXT("Sneak")}})]
-		+ SHorizontalBox::Slot().AutoWidth()[Controls(TEXT("Animals"), EIcon::Deer, Green, TEXT("Keep at least half your team free until time runs out. Eat food and steal lunch for coins, gang up on lone hunters, fill the beast meter, and save friends from the pot."), {
+		+ SHorizontalBox::Slot().AutoWidth()[Controls(TEXT("Animals"), EIcon::Deer, MenuGreen, TEXT("Keep at least half your team free until time runs out. Eat food and steal lunch for coins, gang up on lone hunters, fill the beast meter, and save friends from the pot."), {
 			{TEXT("{Fire}"), TEXT("Shove a hunter")}, {TEXT("{Jump}"), TEXT("Leap, swing or hold to glide")}, {TEXT("{Trick}"), TEXT("Your animal's silly trick")}, {TEXT("{Interact}"), TEXT("Climb, pick a lock, tip the pot")}, {TEXT("{Spectate}"), TEXT("Watch the others when caged")}, {TEXT("{Shop}"), TEXT("Open the team's shop")}, {TEXT("{Sprint}"), TEXT("Run")}, {TEXT("{Sneak}"), TEXT("Lie low, graze or dive")}})]);
 	JoinBoard->SetVisibility(EVisibility::Collapsed);
 	SettingsBoard = Board(
@@ -189,7 +189,7 @@ void AMenuPlayerController::BeginPlay()
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[HelpBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[SettingsBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 60, 0)[MapBoard.ToSharedRef()]
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 11"), 12, Tan)];
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 12"), 12, Tan)];
 	GEngine->GameViewport->AddViewportWidgetContent(Menu.ToSharedRef(), 10);
 	const FString Problem = HuntSteam::TakeProblem();
 	static FString Straight;   // -HuntJoin=CODE joins a friend at once

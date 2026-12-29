@@ -1,5 +1,5 @@
-UNFAIR GAME: HOW TO PLAY TOGETHER
-=================================
+WILDLY UNFAIR: HOW TO PLAY TOGETHER
+===================================
 
 WHAT YOU NEED
 - A Windows 10 or 11 PC. A gaming PC or gaming laptop runs it best.
@@ -10,7 +10,7 @@ START THE GAME
 1. Right-click the zip file you downloaded and choose "Extract All".
    Do not run the game from inside the zip.
 2. Open Steam and sign in.
-3. Open the extracted folder and run Unfair Game.exe.
+3. Open the extracted folder and run Wildly Unfair.exe.
 4. Windows may say it "protected your PC", because this is a homemade game
    without a paid certificate. Click "More info", then "Run anyway".
 5. If it offers to install Microsoft files, say yes. That happens once.
@@ -85,7 +85,7 @@ Q      lay a net trap       E      hold to catch, carry and cook
 - Hold E at a cage to carry the animal to the cooking pot. If nobody saves it
   in time, it is out for the round.
 
-THE BEAST (new in version 11)
+THE BEAST (came with version 11)
 - The animals share a beast meter, beside the clock. Both teams can see it.
   It fills when an animal frees a friend (a lot), saves one from the pot (the
   most), steals the lunch, eats the good food near the camp, or knocks a
@@ -140,9 +140,11 @@ GROUNDHOG HILL
 Every map has its own bad weather that makes it hard for hunters to see.
 
 IF IT DOES NOT WORK
-- The main menu must say "version 11" for everyone. An older version cannot
+- The main menu must say "version 12" for everyone. An older version cannot
   join a newer one.
 - "Steam is not open": close the game, start Steam, open the game again.
 - Joining fails: check the code, check that everyone has the same version,
   then have both people restart Steam and the game.
+- Your own keys and time limits are gone after a new download: copy the folder
+  HuntGame\Saved from your old game folder into the new one.
 - Two people cannot use the same Steam account.

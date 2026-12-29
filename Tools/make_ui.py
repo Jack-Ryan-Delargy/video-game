@@ -385,15 +385,15 @@ def leaf_picture(size, colour, angle):
 
 
 def title():
-    one = fancy(letters("UNFAIR", 372, .035), (255, 190, 84), (232, 84, 24), 372)
-    two = fancy(letters("GAME", 372, .035), (206, 236, 116), (84, 156, 58), 372)
+    one = fancy(letters("WILDLY", 372, .035), (206, 236, 116), (84, 156, 58), 372)
+    two = fancy(letters("UNFAIR", 372, .035), (255, 190, 84), (232, 84, 24), 372)
     w = max(one.width, two.width) + 160
     im = Image.new("RGBA", (w, 1080))
     # antlers behind the first line
     a = Icon(); a.m = Image.new("L", (w, 1080), 0); a.d = ImageDraw.Draw(a.m)
     for s in (-1, 1):
         X = lambda v: w / 2 + s * v
-        for pts, fat in (([(70, 330), (150, 190), (330, 120), (470, 20)], 40), ([(200, 170), (190, 60), (150, 6)], 32), ([(330, 120), (330, 20)], 30)):
+        for pts, fat in (([(140, 215), (150, 190), (330, 120), (470, 20)], 40), ([(200, 170), (190, 60), (150, 6)], 32), ([(330, 120), (330, 20)], 30)):
             q = [(X(px), py + 36) for px, py in pts]
             a.d.line(q, fill=255, width=fat, joint="curve")
             for p in q: a.d.ellipse((p[0] - fat / 2, p[1] - fat / 2, p[0] + fat / 2, p[1] + fat / 2), fill=255)

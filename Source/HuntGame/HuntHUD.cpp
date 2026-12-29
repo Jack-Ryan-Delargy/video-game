@@ -1,4 +1,5 @@
 #include "HuntHUD.h"
+#include "HideShow.h"
 #include "AnimalCharacter.h"
 #include "WildWorld.h"
 #include "HunterCharacter.h"
@@ -405,6 +406,7 @@ void AHuntHUD::DrawRound()
 		{
 			Shade(0, 0, W, 84, FLinearColor(.008f, .004f, .003f)); Shade(0, 830, W, H - 830, FLinearColor(.008f, .004f, .003f));
 			Text(TEXT("The animals are hiding"), Mid, 850, 40, HudCream, true);
+			Text(AHideShow::Title, Mid, 28, 27, Dim, true);
 			Text(FString::FromInt(Left), Mid, 906, 74, HuntOrange, true);
 			Text(TEXT("Head: asleep in one dart.  Body: two darts.  Foot: a limp.  Carry caged animals to the pot!"), Mid, 1022, 19, Dim, true);
 			return;

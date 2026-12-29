@@ -1,4 +1,4 @@
-# Unfair Game
+# Wildly Unfair
 
 Hunters against animals: a team game where friends hunt each other in the wilderness. Seven maps, each with its own animal: forest (deer), savanna (kangaroo), snowy mountain (goat), swamp (otter), jungle (monkey), volcano (dragon, hunted by wizards; the map file is still called `Ruins`) and Groundhog hill (groundhog, in tunnels under a farm; `Burrow` in the code).
 
