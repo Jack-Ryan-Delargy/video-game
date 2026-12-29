@@ -210,6 +210,7 @@ void AFood::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimePro
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AFood, Worth);
+	DOREPLIFETIME(AFood, bBest);
 }
 
 AFood* AFood::Grow(UWorld* World, bool bNearCamp)
@@ -230,7 +231,9 @@ AFood* AFood::Grow(UWorld* World, bool bNearCamp)
 		for (TActorIterator<AFood> It(World); It && bFree; ++It) if (FVector2D::Distance(P, FVector2D(It->GetActorLocation())) < 700.f) bFree = false;
 		if (!bFree) continue;
 		AFood* F = World->SpawnActor<AFood>(AWildWorld::Surface(P.X, P.Y), FRotator::ZeroRotator);
-		if (F) F->Worth = bNearCamp ? 6 : Away < 6000.f ? 3 : 2;
+		const AHuntGameState* GS = World->GetGameState<AHuntGameState>();
+		if (F) F->Worth = FMath::RoundToInt((bNearCamp ? 6 : Away < 6000.f ? 3 : 2) * (GS ? GS->FoodRate : 1.f));
+		if (F) F->bBest = bNearCamp;
 		return F;
 	}
 	return nullptr;
@@ -242,7 +245,7 @@ void AFood::Tick(float Dt)
 	const float Now = GetWorld()->GetTimeSeconds() + GetActorLocation().X * .01f;
 	if (!Visual->GetStaticMesh())
 		if (UHuntArt* Art = UHuntArt::Get(this)) Visual->SetStaticMesh(Art->Mesh(AWildWorld::Kind == EWild::Swamp ? FName("Fish") : FName(*FString::Printf(TEXT("Food%d"), int32(AWildWorld::Kind)))));
-	Visual->SetRelativeScale3D(FVector(Worth > 5 ? 2.1f : 1.3f));
+	Visual->SetRelativeScale3D(FVector(bBest ? 2.1f : 1.3f));
 	Visual->SetRelativeLocationAndRotation(FVector(0, 0, 42 + 7 * FMath::Sin(Now * 2.4f)), FRotator(0, Now * 70.f, 0));
 	if (!HasAuthority()) return;
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)

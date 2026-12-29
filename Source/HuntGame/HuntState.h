@@ -20,6 +20,19 @@ enum class EHunterWare : uint8 { Whistle, Trap, Uav, Reload };
 enum class EAnimalWare : uint8 { Key, Decoy, Boost, Smoke };
 const FWare& Ware(bool bHunter, int32 Index);
 
+/** What a player did this round, for the silly awards. Only the host counts. */
+struct FHuntTally { int32 Shots = 0, Hits = 0, Shoves = 0, Food = 0, Lunches = 0, Pots = 0, Taunts = 0, Caught = 0, Downs = 0, Breakouts = 0, Spent = 0, Fooled = 0, PointsBefore = 0, RescuesBefore = 0; };
+
+USTRUCT()
+struct FHuntAward
+{
+	GENERATED_BODY()
+	UPROPERTY() FString Title;
+	UPROPERTY() FString Who;
+	UPROPERTY() FString Detail;
+	UPROPERTY() bool bHunter = false;
+};
+
 UCLASS()
 class AHuntPlayerState : public APlayerState
 {
@@ -29,7 +42,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	void AddPoints(int32 N) { Points += N; }
 	/** Into the purse of this player's team. */
-	void AddCoins(int32 N);
+	void AddCoins(float N);
 
 	UPROPERTY(Replicated) EHuntTeam Team = EHuntTeam::None;
 	UPROPERTY(Replicated) EHuntTeam Wish = EHuntTeam::None;
@@ -45,6 +58,7 @@ public:
 	int32 TimesCaught = 0;
 	int32 LastHunterRound = 0;
 	float NextBuy = 0.f;
+	FHuntTally Tally;
 };
 
 UCLASS()
@@ -66,11 +80,37 @@ public:
 	/** Someone shot a wild kangaroo. */
 	UFUNCTION(NetMulticast, Reliable) void WildDown(int32 Index, float Until);
 
-	/** Coins belong to the whole team, and stay from round to round. */
+	/** Coins belong to the whole team. Both start every round with nothing. */
 	UPROPERTY(Replicated) int32 HunterCoins = 0;
 	UPROPERTY(Replicated) int32 AnimalCoins = 0;
 	int32 Purse(bool bHunters) const { return bHunters ? HunterCoins : AnimalCoins; }
 	int32& Purse(bool bHunters) { return bHunters ? HunterCoins : AnimalCoins; }
+	/** What each team earned this round, spent or not, and the most it can earn. */
+	UPROPERTY(Replicated) int32 HunterEarned = 0;
+	UPROPERTY(Replicated) int32 AnimalEarned = 0;
+	UPROPERTY(Replicated) int32 HunterMost = 150;
+	UPROPERTY(Replicated) int32 AnimalMost = 120;
+	/** What food, lunch and the pot are worth, compared with a round of four animals. */
+	UPROPERTY(Replicated) float FoodRate = 1.f;
+	static constexpr int32 LunchPays = 15, PotPays = 15;
+	/** An animal broke the cooking pot, and it works again at this time. It cannot break again until a while after that. */
+	UPROPERTY(Replicated) float PotFixedAt = -100.f;
+	static constexpr float PotBreak = 40.f, PotRest = 50.f;
+	bool IsPotBroken() const { return float(GetServerWorldTimeSeconds()) < PotFixedAt; }
+	/** For the end of the round: up to four silly prizes, and the three best players. */
+	UPROPERTY(Replicated) TArray<FHuntAward> Awards;
+	UPROPERTY(Replicated) TArray<FHuntAward> Podium;
+	void GiveAwards();
+	bool ShowsPodium() const { return Phase == EHuntPhase::Results && Podium.Num() > 0 && SecondsLeft() > 9.f; }
+	int32 Earned(bool bHunters) const { return bHunters ? HunterEarned : AnimalEarned; }
+	int32 Most(bool bHunters) const { return bHunters ? HunterMost : AnimalMost; }
+	/** Host: empties both purses and works out the limits and rates that keep these team sizes even. */
+	void NewPurses(int32 Hunters, int32 Animals, float Seconds);
+	/** Host: into the purse, up to the limit. Parts of a coin are kept until they make a whole one. */
+	void Earn(bool bHunters, float Coins);
+	// Host only
+	float HunterRate = 1.f;
+	int32 HuntersAtStart = 1, AnimalsAtStart = 4;
 	UPROPERTY(Replicated) EHuntPhase Phase = EHuntPhase::Lobby;
 	UPROPERTY(Replicated) float PhaseEnds = 0.f;
 	/** When the whole round ends. During Hunt this is later than PhaseEnds. */
@@ -103,4 +143,6 @@ public:
 
 	struct FLine { FString Text; float Time; };
 	TArray<FLine> Feed;
+private:
+	float Part[2] = {0.f, 0.f};
 };

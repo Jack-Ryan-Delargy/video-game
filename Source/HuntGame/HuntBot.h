@@ -26,6 +26,8 @@ private:
 	/** Spends coins now and then on something that helps right now. */
 	bool Shop(AHuntCharacter* Me, int32 Index);
 	float NextShop = 0.f;
+	float NextErrand = 0.f;
+	int32 Errand = 9;   // 0: the lunch, 1: the pot
 	bool CanSee(const APawn* Me, const APawn* Them) const;
 	FVector RandomSpot(const FVector& Near, float Radius) const;
 

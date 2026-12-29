@@ -52,6 +52,11 @@ public:
 	void Tangle(AAnimalCharacter* Deer);
 	bool IsAlone(const AHunterCharacter* Hunter) const;
 	void Rescue(AAnimalCharacter* Rescuer, AAnimalCharacter* Deer);
+	/** The only animal of the round got out of the cage by itself. */
+	void BreakOut(AAnimalCharacter* Animal);
+	/** An animal got away with the hunters' lunch, or broke their cooking pot. */
+	void EatLunch(AAnimalCharacter* Thief);
+	void BreakPot(AAnimalCharacter* Animal);
 	/** Out of the cage and onto a hunter's shoulders. */
 	void Lift(AHunterCharacter* Hunter, AAnimalCharacter* Animal);
 	/** Into the pot. Its friends have a little time to get it out. */

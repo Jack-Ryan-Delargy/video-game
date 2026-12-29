@@ -284,9 +284,9 @@ void AWildWorld::BuildCamp()
 		for (int32 k = 0; k < 8; ++k) { const FVector E = G + FRotator(0, k * 45.f, 0).Vector() * 170.f; Rough = FMath::Max(Rough, FMath::Abs(Height(E.X, E.Y) - float(G.Z))); }
 		if (Room - Rough * 5.f > Best) { Best = Room - Rough * 5.f; Pot = G; }
 	}
-	AddInstances("Pot", {FTransform(Pot)}, true, true, 0);
-	AddInstances("PotFire", {FTransform(Pot)}, false, true, 0);
-	AddInstances("PotFlame", {FTransform(FQuat::Identity, Pot - FVector(0, 0, 6), FVector(1.25f, 1.25f, .72f))}, false, false, 0);
+	PotParts[0] = AddInstances("Pot", {FTransform(Pot)}, true, true, 0);
+	PotParts[1] = AddInstances("PotFire", {FTransform(Pot)}, false, true, 0);
+	PotParts[2] = AddInstances("PotFlame", {FTransform(FQuat::Identity, Pot - FVector(0, 0, 6), FVector(1.25f, 1.25f, .72f))}, false, false, 0);
 	FireLight->SetWorldLocation(Ground(Cx, Cy - 150, 90));
 	const FVector Eye = Ground(Cx + 900, Cy + 1050, 330);
 	Overview->SetWorldLocationAndRotation(Eye, (Ground(Cx - 100, Cy - 250, 160) - Eye).Rotation());
@@ -660,6 +660,16 @@ void AWildWorld::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const float Now = GetWorld()->GetTimeSeconds();
 	FireLight->SetIntensity(20.f + 5.f * FMath::Sin(Now * 11.f) + 3.f * FMath::Sin(Now * 23.f));
+	if (const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>(); GS && PotParts[0])
+	{
+		const float Was = PotFall;
+		PotFall = FMath::FInterpConstantTo(PotFall, GS->IsPotBroken() ? 1.f : 0.f, DeltaSeconds, 2.2f);
+		if (Was != PotFall)
+		{
+			PotParts[0]->UpdateInstanceTransform(0, FTransform(FRotator(0, 20.f, 82.f * PotFall * PotFall), Pot + FVector(0, 0, 92.f * PotFall)), true, true, true);
+			for (int32 i = 1; i < 3; ++i) PotParts[i]->SetVisibility(PotFall <= 0.f);
+		}
+	}
 	for (UStaticMeshComponent* P : Plumes) P->SetWorldRotation(FRotator(0, Now * .7f, 0));
 	static const bool bParade = FParse::Param(FCommandLine::Get(), TEXT("HuntParade"));
 	if (bParade && HasAuthority() && Now > 6.f) { Parade(DeltaSeconds); return; }

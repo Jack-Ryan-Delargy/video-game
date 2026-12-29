@@ -241,6 +241,36 @@ mel.connect_material_expressions(mel.create_material_expression(m, unreal.Materi
 mel.connect_material_property(lava, "", P.MP_EMISSIVE_COLOR)
 finish(m)
 
+# See-through ice: clear in the middle, white at the edges and along cracks. Steam is the opposite: thick in the middle.
+for name in ("M_Ice", "M_Steam"):
+    m = material(name)
+    ice = name == "M_Ice"
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    code = """struct F {
+  float2 h(float2 p) { p = float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3))); return frac(sin(p) * 43758.5453); }
+  float edge(float2 p) { float2 i = floor(p), f = frac(p); float a = 8, b = 8;
+    for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) { float2 g = float2(x, y); float d = length(g + h(i + g) - f); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+    return b - a; }
+} f;
+float3 q = (W - O) / 95;
+float crack = 1 - smoothstep(.015, .06, min(f.edge(q.xz + q.y * .6 + 20), f.edge(q.yz * .9 + q.x * .5 + 40)));
+float rim = pow(1 - saturate(abs(dot(N, V))), 2.2);
+float white = saturate(rim * .95 + crack * .6);
+""" if ice else ""
+    names = ("W", "O", "N", "V") if ice else ("N", "V")
+    look = custom(m, names, 3, -300, 0, code + ("return lerp(float3(.16, .5, .85), float3(.85, .96, 1), white);" if ice else "return float3(.8, .84, .88);"))
+    clear = custom(m, names, 1, -300, 400, code + ("return .13 + .6 * white;" if ice else "return .62 * pow(saturate(dot(N, V)), 1.6);"))
+    for e in (look, clear):
+        if ice:
+            mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -700, 0), "", e, "W")
+            mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionObjectPositionWS, -700, 100), "", e, "O")
+        mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionPixelNormalWS, -700, 200), "", e, "N")
+        mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionCameraVectorWS, -700, 300), "", e, "V")
+    mel.connect_material_property(look, "", P.MP_EMISSIVE_COLOR)
+    mel.connect_material_property(clear, "", P.MP_OPACITY)
+    finish(m)
+
 # Snowflakes: each is moved whole by the wind, and comes back on the other side of a box around the camera.
 m = material("M_Snow")
 m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)

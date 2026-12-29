@@ -118,6 +118,7 @@ void AHunterCharacter::ServerFire_Implementation(FVector_NetQuantize From, FVect
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	GetWorld()->SpawnActor<ADart>(From, FVector(Direction).Rotation(), P);
 	MulticastFired();
+	if (AHuntPlayerState* Me = GetPlayerState<AHuntPlayerState>()) ++Me->Tally.Shots;
 }
 
 void AHunterCharacter::ClientHit_Implementation(bool bHead) { LastHit = GetWorld()->GetTimeSeconds(); if (bHead) LastHead = LastHit; }
@@ -248,11 +249,11 @@ AHuntCharacter* AHunterCharacter::FindInteractTarget() const
 	const AWildWorld* W = AWildWorld::Get(this);
 	bool bPotFull = false;
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) bPotFull |= It->State == EAnimalState::Cooking;
-	if (Carried) return W && !bPotFull && FVector::Dist2D(W->PotSpot(), GetActorLocation()) < 330.f ? Carried.Get() : nullptr;
+	if (Carried) return W && !bPotFull && !(GetWorld()->GetGameState<AHuntGameState>() && GetWorld()->GetGameState<AHuntGameState>()->IsPotBroken()) && FVector::Dist2D(W->PotSpot(), GetActorLocation()) < 330.f ? Carried.Get() : nullptr;
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 		if ((It->State == EAnimalState::Asleep || (It->State == EAnimalState::Free && It->IsTangled())) && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 260.f) return *It;
 	if (!bPotFull) for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
-		if (It->State == EAnimalState::Caged && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 270.f) return *It;
+		if (It->State == EAnimalState::Caged && !It->HasChance() && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 270.f) return *It;
 	return nullptr;
 }
 

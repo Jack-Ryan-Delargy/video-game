@@ -6,6 +6,7 @@
 #include "HuntGame.h"
 #include "Herd.h"
 #include "HuntItems.h"
+#include "HuntCamp.h"
 #include "HuntState.h"
 #include "CollisionQueryParams.h"
 #include "Components/CapsuleComponent.h"
@@ -54,6 +55,7 @@ void AHuntBot::Tick(float Dt)
 	if (!Me || !GS || !GS->IsRoundRunning()) return;
 	if (AAnimalCharacter* D = Cast<AAnimalCharacter>(Me))
 	{
+		if (D->CanLoosen() && FMath::FRand() < Dt * (D->HasChance() ? .13f : .03f)) D->ServerLoosen(true);
 		if (D->State != EAnimalState::Free) return;
 		if (D->IsTangled()) { if (FMath::FRand() < Dt * 3.f) D->Jump(); return; }
 		if (D->bInTree)
@@ -288,6 +290,44 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 			}
 	Me->SetInteracting(false);
 
+	// Run off with the lunch, or steal it when nobody is at home.
+	const AHuntGameState* Game = GetWorld()->GetGameState<AHuntGameState>();
+	const bool bPoor = Game->Earned(false) < Game->Most(false);
+	if (const ALunch* Lunch = ALunch::Get(GetWorld()))
+	{
+		const FVector Home = ALunch::Table();
+		if (Lunch->Thief == Me)
+		{
+			FVector Out = (Here - Home).GetSafeNormal2D();
+			if (Out.Y < .3f) Out = FVector(Out.X, .8f, 0).GetSafeNormal();   // the edge of the map is behind the camp
+			Me->SetSprint(true);
+			Steer(Me, Here + Out * 900.f, Dt);
+			return;
+		}
+		if (Now > NextErrand) { NextErrand = Now + 20.f; Errand = FMath::RandRange(0, 5); }
+		if (Errand == 0 && bPoor && bCampClear && Lunch->bServed && !Lunch->Thief && FVector::Dist2D(Here, Home) < 7000.f)
+		{
+			if (Me->bIsCrouched) Me->UnCrouch();
+			if (Me->bBush) Me->DoTrick();
+			Me->SetSprint(true);
+			Steer(Me, Home, Dt);
+			return;
+		}
+	}
+	if (const AWildWorld* World = AWildWorld::Get(this); World && Errand == 1 && bPoor && Game->Phase == EHuntPhase::Hunt && float(Game->GetServerWorldTimeSeconds()) > Game->PotFixedAt + AHuntGameState::PotRest && FVector::Dist2D(Here, World->PotSpot()) < 7000.f)
+	{
+		if (Me->bIsCrouched) Me->UnCrouch();
+		if (Me->bBush) Me->DoTrick();
+		if (Me->CanSabotage())
+		{
+			AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
+			if (GM && FMath::FRand() < Dt * .25f) GM->BreakPot(Me);
+			return;
+		}
+		Steer(Me, World->PotSpot() + (Here - World->PotSpot()).GetSafeNormal2D() * 200.f, Dt);
+		return;
+	}
+
 	// Never rest beside the cages: run out of camp on the side of the cage row we are already on.
 	if (FVector2D::Distance(FVector2D(Here), AWildWorld::Camp) < 2500.f)
 	{
@@ -309,8 +349,9 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 
 	if (Now < PauseUntil) return;
 	// A snack on the way.
+	static const float Hungry = FParse::Param(FCommandLine::Get(), TEXT("HuntHungry")) ? 6000.f : 1600.f;   // -HuntHungry: looks for coins as keenly as a person would
 	for (TActorIterator<AFood> It(GetWorld()); It; ++It)
-		if (!bWantsTree && FVector::Dist2D(It->GetActorLocation(), Here) < 1600.f && FVector2D::Distance(FVector2D(It->GetActorLocation()), AWildWorld::Camp) > 3000.f)
+		if (!bWantsTree && FVector::Dist2D(It->GetActorLocation(), Here) < Hungry && FVector2D::Distance(FVector2D(It->GetActorLocation()), AWildWorld::Camp) > 3000.f)
 		{
 			if (Me->bIsCrouched) Me->UnCrouch();
 			Steer(Me, It->GetActorLocation(), Dt);

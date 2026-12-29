@@ -5,6 +5,7 @@
 #include "HunterCharacter.h"
 #include "HuntGameMode.h"
 #include "HideShow.h"
+#include "HuntCamp.h"
 #include "HuntSetup.h"
 #include "HuntKeys.h"
 #include "HuntShop.h"
@@ -210,6 +211,14 @@ void AHuntPlayerController::PlayerTick(float Dt)
 	const bool bWait = Cast<AHunterCharacter>(GetPawn()) && Game && Game->Phase == EHuntPhase::Hide;
 	if (bWait && !Show) Show = GetWorld()->SpawnActor<AHideShow>(FVector(0, 0, 60000), FRotator(0, -90.f, 0));
 	if (!bWait && Show) { Show->Destroy(); Show = nullptr; }
+	const bool bPodium = Game && Game->ShowsPodium();
+	if (bPodium && !Podium) Podium = GetWorld()->SpawnActor<APodium>(FVector(0, 0, 60000), FRotator(0, -90.f, 0));
+	if (!bPodium && Podium) { Podium->Destroy(); Podium = nullptr; }
+	if (Podium)
+	{
+		if (GetViewTarget() != Podium) SetViewTarget(Podium);
+		return;
+	}
 	static const bool bTestLook = FParse::Param(FCommandLine::Get(), TEXT("HuntSpectate"));   // for tests: looks at everybody in turn
 	if (bTestLook)
 	{
@@ -278,11 +287,38 @@ void AHuntPlayerController::TestDrive(float Dt)
 		if (T < Dt) { SetControlRotation(FRotator(-14, 25, 0)); for (FConstPlayerControllerIterator P = GetWorld()->GetPlayerControllerIterator(); P; ++P) if (APawn* Human = P->Get()->GetPawn()) Human->TeleportTo(FVector(-900.f, AWildWorld::LavaMiddle(-900.f) - 80.f, AWildWorld::WaterZ() + 60.f), Human->GetActorRotation()); }
 		AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
 		if (bFreeze && T >= 3.f && T - Dt < 3.f && GM) for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) { GM->Freeze(*It, FVector(-900.f, AWildWorld::LavaMiddle(-900.f), 0)); break; }
-		if (bFreeze && T > 7.f && T < 9.f) Me->Jump();
+		if (bFreeze && T > 4.5f && T < 9.f && FMath::Fmod(T, .35f) < Dt) Me->Jump();   // the way a person taps
 		return;
 	}
 	static const bool bBuyAll = FParse::Param(FCommandLine::Get(), TEXT("HuntShop"));   // buys everything in turn
 	if (bBuyAll && FMath::Fmod(Now, 6.f) < Dt) ServerBuy(int32(Now / 6.f) % WareCount);
+	static const bool bPranks = FParse::Param(FCommandLine::Get(), TEXT("HuntPranks"));   // steals the lunch, then breaks the pot, then frees somebody
+	if (AAnimalCharacter* Joker = bPranks && HasAuthority() ? Cast<AAnimalCharacter>(Me) : nullptr; Joker && Joker->State == EAnimalState::Free)
+	{
+		const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+		static float Began = -1.f;
+		if (GS->Phase != EHuntPhase::Hunt) { Began = -1.f; return; }
+		if (Began < 0.f) Began = Now;
+		const float T = Now - Began;
+		Joker->SafeUntil = Joker->ServerNow() + 5.f;
+		auto Put = [&](const FVector& P, float Yaw) { Joker->TeleportTo(P + FVector(0, 0, 90), FRotator(0, Yaw, 0)); SetControlRotation(FRotator(-10, Yaw, 0)); };
+		const FVector Pot = AWildWorld::Get(this)->PotSpot();
+		if (T < Dt) Put(ALunch::Table() + FVector(0, 300, 0), -90.f);
+		else if (T < 2.f) Joker->AddMovementInput(FVector(0, -1, 0), .4f);
+		else if (T < 11.f) { SetControlRotation(FRotator(-10, 90, 0)); Joker->AddMovementInput(FVector(0, 1, 0)); Joker->SetSprint(true); if (FMath::Fmod(T, 2.f) < Dt) Joker->Jump(); }
+		else if (T < 11.f + Dt) Put(Pot + FVector(0, 270, 0), -90.f);
+		else if (T > 26.f && T < 26.f + Dt) Put(AWildWorld::Get(this)->CageSpot(3) + FVector(0, 240, 0), -90.f);
+		if (Joker->bPicking) { if (FMath::Abs(Joker->PickMarker() - Joker->PickZone) < Joker->PickWidth() * .3f) Joker->InteractOn(); }
+		else if (T > 13.f && (Joker->CanSabotage() || Joker->FindInteractTarget()) && FMath::Fmod(T, 1.f) < Dt) Joker->InteractOn();
+		return;
+	}
+	static const bool bLoosen = FParse::Param(FCommandLine::Get(), TEXT("HuntLoosen"));   // plays the game in the cage, with a mistake now and then
+	if (AAnimalCharacter* Caged = Cast<AAnimalCharacter>(Me))
+		if (Caged->State == EAnimalState::Caged)
+		{
+			if (bLoosen && Caged->Moves.IsValidIndex(Caged->MoveAt) && FMath::Fmod(Now, .3f) < Dt) Caged->PressMove(FMath::FRand() < .04f ? 3 - Caged->Moves[Caged->MoveAt] : Caged->Moves[Caged->MoveAt]);
+			return;
+		}
 	if (AAnimalCharacter* Picker = Cast<AAnimalCharacter>(Me))
 		if (Picker->bPicking)
 		{

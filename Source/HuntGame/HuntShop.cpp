@@ -74,7 +74,7 @@ void SHuntShop::Construct(const FArguments& Args, AHuntPlayerController* InOwner
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Font(ShopFont(28)).ColorAndOpacity(ShopCream).Text(FText::FromString(HuntWords(InOwner, bHunter ? TEXT("Hunter shop") : TEXT("Animal shop"))))]
-						+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(24, 6, 0, 0)[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(ShopTan).Text(FText::FromString(TEXT("Your whole team shares these coins.")))]
+						+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(24, 6, 0, 0)[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(ShopTan).Text_Lambda([this] { const AHuntGameState* G = Game(); return FText::FromString(G ? FString::Printf(TEXT("Shared by your team. Earned this round: %d of %d."), G->Earned(bHunter), G->Most(bHunter)) : FString()); })]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SImage).Image(Art->Icon(EIcon::Coin, 56.f, ShopGold))]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 2)[SNew(STextBlock).Font(ShopFont(30)).ColorAndOpacity(ShopGold).Text_Lambda([this] { const AHuntGameState* G = Game(); return FText::AsNumber(G ? G->Purse(bHunter) : 0); })]
 					]

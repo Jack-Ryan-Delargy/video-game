@@ -3,6 +3,8 @@
 #include "HuntGame.h"
 #include "HunterCharacter.h"
 #include "HuntGameMode.h"
+#include "HuntKeys.h"
+#include "HuntPlayerController.h"
 #include "HuntItems.h"
 #include "HuntState.h"
 #include "LowPoly.h"
@@ -49,6 +51,19 @@ AAnimalCharacter::AAnimalCharacter(const FObjectInitializer& Init, EWild InKind)
 	NetWrap = AddPart("NetWrap", GetMesh(), FVector::ZeroVector);
 	NetWrap->SetRelativeScale3D(FVector(Sp.Half / 68.f));
 	NetWrap->SetVisibility(false);
+	if (Kind == EWild::Ruins)
+	{
+		Ice = AddPart("IceBlock", GetMesh(), FVector::ZeroVector);
+		Ice->SetVisibility(false);
+		Ice->SetCastShadow(false);
+		for (int32 i = 0; i < 26; ++i)
+		{
+			Steam.Add(AddPart("Steam", GetMesh(), FVector::ZeroVector));
+			Steam.Last()->SetVisibility(false);
+			Steam.Last()->SetCastShadow(false);
+		}
+		Clouds.SetNum(Steam.Num());
+	}
 	if (Kind == EWild::Swamp)
 	{
 		Bubbles = AddPart("Bubbles", GetCapsuleComponent(), FVector::ZeroVector);
@@ -127,6 +142,8 @@ void AAnimalCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AAnimalCharacter, Heat);
 	DOREPLIFETIME(AAnimalCharacter, HotUntil);
 	DOREPLIFETIME(AAnimalCharacter, bStone);
+	DOREPLIFETIME(AAnimalCharacter, Bolts);
+	DOREPLIFETIME(AAnimalCharacter, ChanceEnds);
 }
 
 float AAnimalCharacter::SpeedFor(bool bSprint, bool bSneak) const
@@ -575,6 +592,7 @@ void AAnimalCharacter::ServerTaunt_Implementation()
 {
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (!CanAct() || IsDiving() || bBush || IsDressed() || Now < TauntEnds) return;
+	if (AHuntPlayerState* P = GetPlayerState<AHuntPlayerState>()) ++P->Tally.Taunts;
 	MulticastTaunt();
 }
 
@@ -624,7 +642,7 @@ void AAnimalCharacter::InteractOn()
 		}
 		NewPin();
 	}
-	else if (FindInteractTarget()) { bPicking = true; Pin = 0; NewPin(); }
+	else if (FindInteractTarget() || CanSabotage()) { bPicking = true; Pin = 0; NewPin(); }
 	else Climb();
 }
 
@@ -635,11 +653,166 @@ void AAnimalCharacter::ServerPickMiss_Implementation()
 		MulticastSound("S_Clang", 9000.f);
 		GetWorld()->GetGameState<AHuntGameState>()->Announce(CastChecked<AAnimalCharacter>(Cage)->State == EAnimalState::Cooking ? TEXT("Clang! Someone is at the cooking pot") : TEXT("Clang! Someone is picking a lock at the camp"), NAME_None);
 	}
+	else if (CanSabotage())
+	{
+		MulticastSound("S_Clang", 9000.f);
+		GetWorld()->GetGameState<AHuntGameState>()->Announce(TEXT("Clang! Someone is messing with the cooking pot"), NAME_None);
+	}
 }
 
 void AAnimalCharacter::ServerPickDone_Implementation()
 {
 	if (AHuntCharacter* Cage = IsFrozen() ? nullptr : FindInteractTarget()) { bMasterKey = false; FinishInteract(Cage); }
+	else if (CanSabotage()) if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->BreakPot(this);
+}
+
+int32 AAnimalCharacter::PinsNeeded() const
+{
+	const AAnimalCharacter* Friend = Cast<AAnimalCharacter>(FindInteractTarget());
+	if (!Friend) return CanSabotage() ? 2 : Pins;
+	return bMasterKey ? 1 : FMath::Max(1, Pins - (Friend->State == EAnimalState::Caged ? Friend->Bolts : 0));
+}
+
+bool AAnimalCharacter::CanSabotage() const
+{
+	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	const AWildWorld* W = AWildWorld::Get(this);
+	if (!GS || !W || (GS->Phase != EHuntPhase::Hunt && GS->Phase != EHuntPhase::FinalPush) || !CanAct() || bInTree || bDecoy || ServerNow() < GS->PotFixedAt + AHuntGameState::PotRest) return false;
+	if (FVector::Dist2D(W->PotSpot(), GetActorLocation()) > 330.f) return false;
+	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State == EAnimalState::Cooking) return false;
+	return true;
+}
+
+// ---- In the cage
+
+bool AAnimalCharacter::CanLoosen() const
+{
+	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	if (State != EAnimalState::Caged || !GS) return false;
+	return HasChance() ? Bolts < BoltsAlone : ChanceEnds <= 0.f && GS->Phase == EHuntPhase::Hunt && Bolts < BoltsForFriend;
+}
+
+void AAnimalCharacter::NewMoves()
+{
+	Moves.Reset();
+	for (int32 i = 0; i < 5 + Bolts; ++i) Moves.Add(uint8(FMath::RandRange(0, 3)));
+	MoveAt = 0;
+}
+
+void AAnimalCharacter::PressMove(int32 Way)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (!Moves.IsValidIndex(MoveAt)) return;
+	if (Moves[MoveAt] != Way)
+	{
+		MoveFlash = Now;
+		NewMoves();
+		ServerLoosen(false);
+		return;
+	}
+	if (MoveAt == 0) MovesEnd = Now + MovesSeconds;
+	if (UHuntArt* Art = UHuntArt::Get(this)) Art->Play2D(this, "S_Tick", .8f);
+	if (++MoveAt < Moves.Num()) return;
+	Moves.Reset();
+	MoveAt = 0;
+	NextMoves = Now + (HasChance() ? 1.f : 8.f);   // long enough for the host to answer
+	ServerLoosen(true);
+}
+
+void AAnimalCharacter::TickLoosen()
+{
+	const AHuntPlayerController* PC = Cast<AHuntPlayerController>(GetController());
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (!PC || !CanLoosen() || PC->bSpectate) { Moves.Reset(); return; }
+	if (Now < NextMoves) return;
+	if (!Moves.Num()) NewMoves();
+	if (MoveAt > 0 && Now > MovesEnd) { MoveFlash = Now; NewMoves(); ServerLoosen(false); }
+	for (int32 i = 0; i < 4; ++i) if (PC->WasInputKeyJustPressed(HuntKeys::Get(EAct(int32(EAct::Forward) + i)))) { PressMove(i); return; }
+}
+
+void AAnimalCharacter::ServerLoosen_Implementation(bool bGood)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
+	if (!GM || !CanLoosen()) return;
+	if (!bGood) { MulticastSound("S_Clang", 3500.f); return; }
+	if (Now < LastBolt + .8f) return;
+	LastBolt = Now;
+	++Bolts;
+	MulticastSound("S_Cage", 2500.f);
+	if (HasChance()) { if (Bolts >= BoltsAlone) GM->BreakOut(this); }
+	else GetWorld()->GetGameState<AHuntGameState>()->Announce(FString::Printf(TEXT("%s loosened a bolt. That lock has %d %s left"), *PlayerLabel(), Pins - Bolts, Pins - Bolts == 1 ? TEXT("pin") : TEXT("pins")), "S_Tick");
+	ForceNetUpdate();
+}
+
+// ---- Ice
+
+void AAnimalCharacter::AnimateIce(float Dt)
+{
+	if (!Ice) return;
+	const float Now = GetWorld()->GetTimeSeconds();
+	const bool bIce = bStone && State == EAnimalState::Free;
+	auto Puff = [&](float Size, float Up)
+	{
+		int32 Old = 0;
+		for (int32 i = 1; i < Clouds.Num(); ++i) if (Clouds[i].Age / Clouds[i].Life > Clouds[Old].Age / Clouds[Old].Life) Old = i;
+		FSteam& C = Clouds[Old];
+		const FVector Way = FRotator(0, FMath::FRandRange(0.f, 360.f), 0).Vector();
+		C.At = FVector(Way.X * IceSize.X * .5f, Way.Y * IceSize.Y * .5f, IceFrom + IceSize.Z * FMath::FRandRange(.25f, 1.f));
+		C.Go = Way * FMath::FRandRange(25.f, 70.f) + FVector(0, 0, Up * FMath::FRandRange(.7f, 1.3f));
+		C.Age = 0.f;
+		C.Life = FMath::FRandRange(.9f, 1.6f);
+		C.Size = Size * FMath::FRandRange(.7f, 1.3f);
+	};
+	if (bIce && !Ice->IsVisible())
+	{
+		// As big as the whole animal, with the wings and the tail.
+		FBox Body(ForceInit);
+		const FTransform ToMe = GetMesh()->GetComponentTransform().Inverse();
+		for (const UStaticMeshComponent* L : Limbs) if (L->GetStaticMesh()) Body += L->GetStaticMesh()->GetBoundingBox().TransformBy(L->GetComponentTransform() * ToMe);
+		IceSize = Body.GetSize() * .88f + FVector(34.f, 34.f, 34.f);
+		IceFrom = -14.f;
+		Ice->SetRelativeLocation(FVector(Body.GetCenter().X, Body.GetCenter().Y, 0));
+		IceUntil = TangledUntil;
+		IceShake = 1.f;
+		IceMelt = 0.f;
+		for (int32 i = 0; i < 12; ++i) Puff(.5f, 90.f);
+	}
+	if (bIce)
+	{
+		// Every push shakes the block and lets off steam.
+		if (TangledUntil < IceUntil - .1f)
+		{
+			IceUntil = TangledUntil;
+			IceShake = 1.f;
+			for (int32 i = 0; i < 5; ++i) Puff(.62f, 230.f);
+		}
+		if (Now > NextSteam) { NextSteam = Now + .22f; Puff(.26f, 80.f); }
+		IceShake = FMath::Max(0.f, IceShake - Dt * 3.f);
+		IceMelt = FMath::FInterpTo(IceMelt, 1.f - FMath::Clamp((TangledUntil - ServerNow()) / AFrostRock::Seconds, 0.f, 1.f), Dt, 5.f);
+		const float Rise = -SinkDown;
+		Ice->SetRelativeLocation(FVector(Ice->GetRelativeLocation().X, Ice->GetRelativeLocation().Y, Rise + IceFrom));
+		Ice->SetRelativeRotation(FRotator(FMath::Sin(Now * 47.f) * 2.6f * IceShake, 0, FMath::Cos(Now * 39.f) * 3.2f * IceShake));
+		Ice->SetRelativeScale3D(IceSize / 100.f * (1.f - .07f * IceMelt));
+	}
+	else if (Ice->IsVisible())
+	{
+		for (int32 i = 0; i < Clouds.Num(); ++i) Puff(.6f, 170.f);
+		if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Freeze", GetActorLocation(), 1.f, 5000.f, 1.5f);
+	}
+	Ice->SetVisibility(bIce);
+	for (int32 i = 0; i < Clouds.Num(); ++i)
+	{
+		FSteam& C = Clouds[i];
+		C.Age += Dt;
+		const float T = C.Age / C.Life;
+		Steam[i]->SetVisibility(T < 1.f);
+		if (T >= 1.f) continue;
+		C.At += C.Go * Dt;
+		Steam[i]->SetRelativeLocation(C.At + FVector(0, 0, FMath::Max(0.f, -SinkDown)));
+		Steam[i]->SetRelativeRotation(FRotator(0, i * 71.f + C.Age * 50.f, 0));
+		Steam[i]->SetRelativeScale3D(FVector(FMath::Max(.01f, C.Size * FMath::Sin(FMath::Min(1.f, T * 1.02f + .12f) * PI))));
+	}
 }
 
 /** Things only the host decides, checked every frame. */
@@ -781,7 +954,8 @@ void AAnimalCharacter::Tick(float Dt)
 	// With a gun in its grip an animal faces where its player looks, even when that means walking backwards.
 	GetCharacterMovement()->bOrientRotationToMovement = !Gun;
 	GetCharacterMovement()->bUseControllerDesiredRotation = Gun > 0;
-	if (bPicking && (IsFrozen() || GetVelocity().Size2D() > 260.f || !FindInteractTarget())) bPicking = false;
+	if (bPicking && (IsFrozen() || GetVelocity().Size2D() > 260.f || (!FindInteractTarget() && !CanSabotage()))) bPicking = false;
+	if (IsLocallyControlled()) TickLoosen();
 	if (IsLocallyControlled() && IsDiving())
 	{
 		// Holding its breath.
@@ -811,7 +985,9 @@ void AAnimalCharacter::Animate(float Dt)
 	}
 	NetWrap->SetVisibility(State == EAnimalState::Free && IsTangled() && !bStone);
 	if (bStone || bPassing) PassRocks();
-	Ease(SinkDown, bStone ? Species().Half * .62f : IsInLava() && !GetCharacterMovement()->IsFalling() ? 14.f : 0.f, 9.f);
+	const AFrostRock* Rock = bStone ? AFrostRock::At(GetWorld(), GetActorLocation(), 200.f) : nullptr;
+	// Frozen: the whole animal is in the block, so it stands on top of the rock.
+	Ease(SinkDown, Rock ? -FMath::Clamp(float(Rock->GetActorLocation().Z) + 14.f - float(GetActorLocation().Z) + GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), 0.f, 170.f) : bStone ? SinkDown : IsInLava() && !GetCharacterMovement()->IsFalling() ? 14.f : 0.f, 9.f);
 	for (int32 i = 0; i < Flames.Num(); ++i)
 	{
 		Flames[i]->SetVisibility(IsHot());
@@ -832,6 +1008,8 @@ void AAnimalCharacter::Animate(float Dt)
 		for (int32 i = 0; i < Limbs.Num(); ++i) Limbs[i]->SetRelativeTransform(Placed[i]);
 		return;
 	}
+	AnimateIce(Dt);
+	if (bStone) { FVector At = Rig->GetRelativeLocation(); At.Z = -SinkDown; Rig->SetRelativeLocation(At); return; }   // frozen stiff
 	const float Speed = GetVelocity().Size2D();
 	const bool bAir = (GetCharacterMovement()->IsFalling() && !IsLifted()) || (bInTree && Kind == EWild::Forest);
 	const bool bHang = bInTree && bSwinging && ServerNow() - ClimbStart < ClimbSeconds;

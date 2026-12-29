@@ -97,6 +97,9 @@ private:
 	void BuildCamp();
 
 	FVector Pot = FVector::ZeroVector;
+	/** The pot, its fire and its flame. */
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> PotParts[3];
+	float PotFall = 0.f;
 	TArray<FVector> Trees;   // X, Y, scale
 	TArray<FVector> Bushes;
 	struct FTrack { FVector Where; float Time; bool bDart; };

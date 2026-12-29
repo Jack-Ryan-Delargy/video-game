@@ -41,7 +41,9 @@ Mouse  at the bottom, the host drags the sliders to set the time limits, and
 
 IN THE GAME, FOR EVERYONE
 Caps Lock    open the shop. Click what you want, or press 1 to 4. Your whole
-             team shares the same coins.
+             team shares the same coins. Both teams start every round with
+             none, and can earn about the same worth of things. A side that is
+             badly outnumbered earns more for everything it does.
 Left, right  mouse speed
 Esc          mouse speed, your own keys (press K) and leaving. The host can
              also change the map, the playlist and the time limits here, and
@@ -54,10 +56,18 @@ Space  leap                 Click  shove a hunter
 Q      your silly trick     G      taunt (everyone nearby hears it)
 E      climb a tree, or pick a lock
 - Food gives you coins. The best food is near the hunters' camp.
+- Steal the lunch beside the hunters' campfire and get far away with it for
+  more coins. Every hunter sees who has it, and one dart makes you drop it.
+- Knock over the cooking pot (E) for coins. The hunters cannot cook for a
+  while.
 - Shop: a lock that needs one pin, a decoy, a speed boost, a smoke bomb.
 - Knock a lone hunter down and they drop their dart gun. Run over it to steal
   it: you have ten seconds for one wild shot and one good throw.
-- Caged? Press F to watch the other players while you wait. Out for the round?
+- Caged? Press the keys on the screen in order to loosen the bolts. Each bolt
+  is one pin less for the friend who picks your lock.
+- The only animal of a round gets one chance to break out alone: loosen three
+  bolts in 25 seconds.
+- You can also press F to watch the other players while you wait. Out for the round?
   Then you watch them anyway. Click for the next player.
 - Being carried to the pot? Tap Space to wriggle free. Friends can also bump
   the hunter, or pull you out of the soup before the timer ends.
@@ -78,12 +88,14 @@ VOLCANO
   with their tail on fire, and leave glowing prints that wizards can follow.
 - Hunters are wizards here. Q teleports a short way instead of laying a trap.
   R freezes a patch of lava for a few seconds: walk across it, or catch a
-  dragon that is stuck in it. Stuck dragons tap Space to wiggle free.
+  dragon in a block of ice. Frozen dragons tap Space to break out.
 - Lava burns wizards. Use the stone bridges, freeze it, or teleport across.
 
 Every map has its own bad weather that makes it hard for hunters to see.
 
 IF IT DOES NOT WORK
+- The main menu must say "version 10 B" for everyone. An older version 10
+  cannot join a newer one.
 - "Steam is not open": close the game, start Steam, open the game again.
 - Joining fails: check the code, check that everyone has the same version,
   then have both people restart Steam and the game.

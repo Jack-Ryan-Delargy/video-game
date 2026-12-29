@@ -78,6 +78,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 	UPROPERTY(Replicated) int32 Worth = 2;
+	/** Near the hunters' camp. */
+	UPROPERTY(Replicated) bool bBest = false;
 	/** Host: puts a piece somewhere that an animal can reach. */
 	static AFood* Grow(UWorld* World, bool bNearCamp);
 private:

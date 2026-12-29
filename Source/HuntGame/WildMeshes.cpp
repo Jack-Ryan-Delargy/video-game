@@ -469,6 +469,56 @@ static bool Things(const FString& N, FLowPoly& M, FName& Mat)
 		for (int32 i = 0; i < 3; ++i) M.Tube(FRotator(0, i * 120.f, 0).Vector() * 52, FRotator(0, i * 120.f, 0).Vector() * 56 + FVector(0, 0, 52), 6, 7, 7, Iron);
 		M.Solid(0, 14.f);
 	}
+	else if (N == TEXT("Lunch"))   // a picnic basket with a checked cloth, bread and a sausage
+	{
+		const FColor Straw(196, 142, 74), Dark(150, 100, 50);
+		for (int32 i = 0; i < 5; ++i) M.Box(FVector(0, 0, 4 + i * 6), FVector(31 + i * .8f, 21 + i * .8f, 2.9f), i % 2 ? Dark : Straw);
+		for (int32 x = -4; x <= 4; ++x) for (int32 y = -3; y <= 3; ++y) M.Box(FVector(x * 7.6f, y * 7.2f, 31 + ((x * 5 + y * 3) & 1)), FVector(3.8f, 3.6f, 1.6f), (x + y) & 1 ? FColor(214, 44, 40) : FColor(250, 244, 232));
+		M.Blob(FVector(-11, 5, 39), FVector(19, 10, 9), FColor(218, 150, 72));
+		for (int32 i = -1; i <= 1; ++i) M.Blob(FVector(-11 + i * 9, 5, 46.5f), FVector(2, 6, 1.6f), FColor(246, 206, 140));
+		M.Tube(FVector(4, -11, 37), FVector(28, -4, 41), 5, 5, 9, FColor(182, 62, 44));
+		M.Blob(FVector(17, 11, 39), FVector(8, 8, 8), FColor(214, 52, 38));
+		for (int32 i = 0; i < 9; ++i) { const float A = PI * i / 9, B = PI * (i + 1) / 9; M.Tube(FVector(0, FMath::Cos(A) * 24, 28 + FMath::Sin(A) * 38), FVector(0, FMath::Cos(B) * 24, 28 + FMath::Sin(B) * 38), 2.7f, 2.7f, 6, Dark); }
+	}
+	else if (N == TEXT("Podium"))
+	{
+		const float High[] = {105, 70, 40}, At[] = {0, -260, 260};
+		const FColor Colours[] = {FColor(250, 190, 48), FColor(206, 214, 226), FColor(206, 128, 66)};
+		for (int32 i = 0; i < 3; ++i)
+		{
+			M.Box(FVector(At[i], 0, High[i] * .5f - 3), FVector(122, 104, High[i] * .5f - 3), FLowPoly::Shade(FColor(158, 108, 62), i * .05f));
+			M.Box(FVector(At[i], 0, High[i] - 5), FVector(128, 110, 5), Colours[i]);
+		}
+	}
+	else if (N.StartsWith(TEXT("Paper")))
+	{
+		const FColor Colours[] = {FColor(240, 70, 60), FColor(250, 196, 50), FColor(80, 186, 96), FColor(84, 150, 236)};
+		M.Box(FVector(0), FVector(6, 4, .4f), Colours[FCString::Atoi(*N.RightChop(5)) % 4]);
+	}
+	else if (N == TEXT("IceBlock"))   // one metre each way, standing on the ground, with cut corners
+	{
+		Mat = "M_Ice";
+		const FColor Clear(255, 255, 255);
+		FRandomStream R(12);
+		const int32 Sides = 10;
+		auto Ring = [&](int32 i, float Z, float Size)
+		{
+			const float A = (i % Sides + .5f) * 2 * PI / Sides, C = FMath::Cos(A), S1 = FMath::Sin(A), Square = FMath::Min(1.f / FMath::Max(FMath::Abs(C), FMath::Abs(S1)), 1.22f) * 50.f;
+			FRandomStream Own((i % Sides) * 31 + int32(Z));
+			return FVector(C, S1, 0) * Square * Size * Own.FRandRange(.96f, 1.05f) + FVector(0, 0, Z + (Z > 1.f ? Own.FRandRange(-3.f, 3.f) : 0.f));
+		};
+		const float Zs[] = {0, 34, 70, 92, 103}, Sizes[] = {1.07f, 1.04f, 1.f, .93f, .7f};
+		for (int32 k = 0; k < 4; ++k) for (int32 i = 0; i < Sides; ++i) M.Quad(Ring(i, Zs[k], Sizes[k]), Ring(i + 1, Zs[k], Sizes[k]), Ring(i + 1, Zs[k + 1], Sizes[k + 1]), Ring(i, Zs[k + 1], Sizes[k + 1]), FVector(0, 0, 45), Clear);
+		for (int32 i = 0; i < Sides; ++i) M.Tri(Ring(i, Zs[4], Sizes[4]), Ring(i + 1, Zs[4], Sizes[4]), FVector(0, 0, 105), FVector(0, 0, 45), Clear);
+	}
+	else if (N == TEXT("Steam"))
+	{
+		Mat = "M_Steam";
+		const FColor Clear(255, 255, 255);
+		M.SoftBall(FVector(0), FVector(62, 62, 56), Clear);
+		for (int32 i = 0; i < 7; ++i) M.SoftBall(FRotator(-30 + (i % 3) * 34, i * 137.5f, 0).Vector() * 44, FVector(30 + i % 3 * 7), Clear);
+		M.Melt(9.f, 8.f);
+	}
 	else if (N == TEXT("Stage"))   // for the puppet show: boards, a red curtain and two painted trees
 	{
 		for (int32 i = 0; i < 13; ++i) M.Box(FVector(0, -330 + i * 60, -10), FVector(1500, 29.2f, 10), FLowPoly::Shade(FColor(158, 108, 62), .9f + (i * 37 % 20) * .01f));

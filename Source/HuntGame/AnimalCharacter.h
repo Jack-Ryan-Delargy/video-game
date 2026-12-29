@@ -43,7 +43,7 @@ public:
 	bool CanAct() const { return State == EAnimalState::Free && !IsTangled() && !AHuntCharacter::IsFrozen(); }
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 	virtual AHuntCharacter* FindInteractTarget() const override;
-	virtual float InteractSeconds() const override { return bMasterKey ? 3.f : 9.f; }   // computer players only; people pick the lock
+	virtual float InteractSeconds() const override { return 3.f * PinsNeeded(); }   // computer players only; people pick the lock
 	virtual void FinishInteract(AHuntCharacter* Target) override;
 	/** For test pictures: stays in this pose. */
 	void HoldPose(const FGait& G) { Gait = G; bHeld = true; }
@@ -69,7 +69,7 @@ public:
 	static constexpr float BoostSeconds = 5.f;
 	/** The next lock needs only one pin. */
 	UPROPERTY(Replicated) bool bMasterKey = false;
-	int32 PinsNeeded() const { return bMasterKey ? 1 : Pins; }
+	int32 PinsNeeded() const;
 	/** Not a player: a copy that runs away to fool the hunters. */
 	UPROPERTY(Replicated) bool bDecoy = false;
 	float DecoyYaw = 0.f;
@@ -164,6 +164,25 @@ public:
 	/** Host: starts or ends that. */
 	void SetStone(bool bOn);
 
+	// ---- In the cage: press the keys in the right order to loosen a bolt. Each bolt is one pin less for the friend who picks the lock.
+	UPROPERTY(Replicated) int32 Bolts = 0;
+	static constexpr int32 BoltsForFriend = 2, BoltsAlone = 3;
+	/** The only animal of a round gets one chance to break out by itself, until this time. */
+	UPROPERTY(Replicated) float ChanceEnds = 0.f;
+	static constexpr float ChanceSeconds = 25.f, MovesSeconds = 4.f;
+	bool HasChance() const { return State == EAnimalState::Caged && ServerNow() < ChanceEnds; }
+	bool CanLoosen() const;
+	UFUNCTION(Server, Reliable) void ServerLoosen(bool bGood);
+	/** 0 to 3: forward, back, left, right. */
+	void PressMove(int32 Way);
+	TArray<uint8> Moves;
+	int32 MoveAt = 0;
+	float MovesEnd = 0.f, MoveFlash = -10.f, NextMoves = 0.f;
+	/** Host: darts and nets do nothing before this time. */
+	float SafeUntil = 0.f, LastBolt = 0.f;
+	/** Beside a pot that nobody sits in. */
+	bool CanSabotage() const;
+
 	// ---- Lock picking (runs on the player's own PC, which tells the host about misses and success)
 	static constexpr int32 Pins = 3;
 	bool bPicking = false;
@@ -186,6 +205,9 @@ protected:
 	virtual void InteractOff() override {}
 	virtual void Landed(const FHitResult& Hit) override;
 	void NewPin();
+	void TickLoosen();
+	void NewMoves();
+	void AnimateIce(float Dt);
 	UFUNCTION() void OnRep_InTree();
 	UFUNCTION(Server, Reliable) void ServerHeadbutt(float Yaw);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastSound(FName Sound, float Radius);
@@ -228,6 +250,13 @@ protected:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> BushCostume;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Bubbles;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> NetWrap;
+	/** A block of ice around the whole body, and the steam that comes off it. */
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Ice;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Steam;
+	struct FSteam { FVector At = FVector::ZeroVector, Go = FVector::ZeroVector; float Age = 9.f, Life = 1.f, Size = 1.f; };
+	TArray<FSteam> Clouds;
+	FVector IceSize = FVector::ZeroVector;
+	float IceFrom = 0.f, IceUntil = 0.f, IceShake = 0.f, IceMelt = 0.f, NextSteam = 0.f;
 	virtual void OnFootstep(float Speed) override;
 	virtual void OnJumped_Implementation() override;
 	virtual int32 StepCount() const override { return FMath::FloorToInt(Gait.Stride / (Kind == EWild::Savanna ? 2.f * PI : PI)); }

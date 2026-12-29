@@ -1,7 +1,7 @@
 // Models for the volcano: the dragon, its wizards, broken castles, black rock and the mountain itself.
 #include "LowPoly.h"
 
-static const FColor Scale1(150, 124, 196), Scale2(112, 90, 164), DragonBelly(242, 214, 150), Spike(244, 150, 66), Web(222, 112, 116), Robe(56, 76, 172), RobeTrim(240, 196, 84), Stone(86, 77, 80);
+static const FColor Scale1(76, 76, 85), Scale2(54, 54, 62), DragonBelly(134, 114, 106), Spike(196, 34, 28), Web(158, 22, 24), Robe(56, 76, 172), RobeTrim(240, 196, 84), Stone(86, 77, 80);
 
 /** A thin flap of skin, seen from both sides. */
 static void Flap(FLowPoly& M, TFunctionRef<FVector(float, float)> Shape, FColor Color)

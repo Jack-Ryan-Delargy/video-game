@@ -15,7 +15,39 @@ const FWare& Ware(bool bHunter, int32 Index)
 	return (bHunter ? Hunters : Animals)[FMath::Clamp(Index, 0, WareCount - 1)];
 }
 
-void AHuntPlayerState::AddCoins(int32 N) { if (AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>()) if (Team != EHuntTeam::None) GS->Purse(Team == EHuntTeam::Hunters) += N; }
+void AHuntPlayerState::AddCoins(float N) { if (AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>()) if (Team != EHuntTeam::None) GS->Earn(Team == EHuntTeam::Hunters, N); }
+
+/**
+ * Both teams can earn the same buying power in a round, however many people share it: 150 against 120, because the hunters' shop costs
+ * a quarter more. About two to four animals for each hunter is a fair fight. Outside that, the outnumbered side gets up to half more.
+ */
+void AHuntGameState::NewPurses(int32 Hunters, int32 Animals, float Seconds)
+{
+	HuntersAtStart = FMath::Max(1, Hunters);
+	AnimalsAtStart = FMath::Max(1, Animals);
+	const float Ratio = float(AnimalsAtStart) / HuntersAtStart, Long = Seconds / 480.f;
+	const float AnimalHelp = FMath::Clamp(1.f + .3f * (2.f - Ratio), 1.f, 1.5f);
+	HunterRate = FMath::Clamp(Ratio / 4.f, 1.f, 1.5f);
+	// A small group finds less food, so each piece is worth more to it.
+	FoodRate = AnimalHelp * FMath::Max(1.f, FMath::Sqrt(4.f / AnimalsAtStart));
+	HunterMost = FMath::Max(50, FMath::RoundToInt(15.f * HunterRate * Long) * 10);
+	AnimalMost = FMath::Max(40, FMath::RoundToInt(12.f * AnimalHelp * Long) * 10);
+	HunterCoins = AnimalCoins = HunterEarned = AnimalEarned = 0;
+	Part[0] = Part[1] = 0.f;
+	UE_LOG(LogHunt, Log, TEXT("Coins: %d hunters can earn %d (rate %.2f), %d animals can earn %d (food %.2f)"), Hunters, HunterMost, HunterRate, Animals, AnimalMost, FoodRate);
+}
+
+void AHuntGameState::Earn(bool bHunters, float Coins)
+{
+	float& Rest = Part[bHunters];
+	int32& Sum = bHunters ? HunterEarned : AnimalEarned;
+	Rest += Coins * (bHunters ? HunterRate : 1.f);   // food already grows with its rate
+	const int32 Whole = FMath::FloorToInt(Rest + .001f), Get = FMath::Min(Whole, Most(bHunters) - Sum);
+	Rest -= Whole;
+	if (Get <= 0) return;
+	Sum += Get;
+	Purse(bHunters) += Get;
+}
 
 void AHuntPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
@@ -44,6 +76,14 @@ void AHuntGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AHuntGameState, Playlist);
 	DOREPLIFETIME(AHuntGameState, HunterCoins);
 	DOREPLIFETIME(AHuntGameState, AnimalCoins);
+	DOREPLIFETIME(AHuntGameState, FoodRate);
+	DOREPLIFETIME(AHuntGameState, PotFixedAt);
+	DOREPLIFETIME(AHuntGameState, Awards);
+	DOREPLIFETIME(AHuntGameState, Podium);
+	DOREPLIFETIME(AHuntGameState, HunterEarned);
+	DOREPLIFETIME(AHuntGameState, AnimalEarned);
+	DOREPLIFETIME(AHuntGameState, HunterMost);
+	DOREPLIFETIME(AHuntGameState, AnimalMost);
 	DOREPLIFETIME(AHuntGameState, PlayPos);
 	DOREPLIFETIME(AHuntGameState, bPlaying);
 	DOREPLIFETIME(AHuntGameState, bLoop);
@@ -78,6 +118,9 @@ int32 AHuntGameState::HuntersFor(int32 Players) const
 	int32 Hunt = 0, Hide = 0;
 	for (const APlayerState* P : PlayerArray)
 		if (const AHuntPlayerState* H = Cast<AHuntPlayerState>(P)) { Hunt += H->Wish == EHuntTeam::Hunters; Hide += H->Wish == EHuntTeam::Animals; }
+	static FString Test;   // -HuntTeams=3-1, for tests
+	if (Test.IsEmpty() && FParse::Value(FCommandLine::Get(), TEXT("HuntTeams="), Test)) {}
+	if (!Test.IsEmpty()) return FMath::Clamp(FCString::Atoi(*Test), 1, FMath::Max(1, Players - 1));
 	const int32 Usual = Players >= 6 ? 2 : 1;   // for people who do not mind
 	return FMath::Clamp(FMath::Max(Hunt, FMath::Min(Usual, Players - Hide)), 1, FMath::Max(1, Players - 1));
 }

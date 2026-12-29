@@ -57,6 +57,10 @@ private:
 	bool bMouse = false;
 	/** What hunters watch while the animals hide. */
 	UPROPERTY() TObjectPtr<class AHideShow> Show;
+public:
+	/** The three best players, after a round. */
+	UPROPERTY() TObjectPtr<class APodium> Podium;
+private:
 	void NextWatched() { if (Watching) ++WatchIndex; }
 	void LastWatched() { if (Watching) --WatchIndex; }
 	void ToggleSpectate();

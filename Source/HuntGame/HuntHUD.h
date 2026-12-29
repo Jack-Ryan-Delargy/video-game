@@ -49,6 +49,8 @@ private:
 	void DrawRound();
 	void DrawScores(float Y);
 	void DrawSplat(const class AHunterCharacter* Hunter);
+	void DrawCage(const AAnimalCharacter* Deer);
+	void DrawAwards();
 	void DrawLock(const class AAnimalCharacter* Deer);
 	UPROPERTY() TObjectPtr<class UFont> BaseFont;
 	float S = 1.f;   // scale compared with a 1080p screen
