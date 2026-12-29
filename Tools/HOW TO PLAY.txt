@@ -85,6 +85,32 @@ Q      lay a net trap       E      hold to catch, carry and cook
 - Hold E at a cage to carry the animal to the cooking pot. If nobody saves it
   in time, it is out for the round.
 
+THE BEAST (new in version 11)
+- The animals share a beast meter, beside the clock. Both teams can see it.
+  It fills when an animal frees a friend (a lot), saves one from the pot (the
+  most), steals the lunch, eats the good food near the camp, or knocks a
+  hunter down for the first time. It fills faster while friends are caged,
+  and every catch takes a bit off.
+- When it is full, and at least two minutes of the hunt have passed, the animal
+  that did the most may turn into the beast of the map for 45 seconds. Press R
+  to do it, or T to leave it to a friend. It happens once per round, and
+  nobody gets it two rounds in a row if there is somebody else.
+- A beast cannot hide, pick locks, use the shop or be missed. It knocks hunters
+  down with a click, and it can smash one cage open.
+- Q is its special move:
+  Bear (forest)           charges through everybody in its way
+  Lion (savanna)          roars, and hunters near it drop their guns. E is a
+                          pounce. Both share one recharge
+  Yeti (mountain)         throws giant snowballs
+  Alligator (swamp)       grabs a hunter to drag into the water
+  Gorilla (jungle)        grabs a hunter and throws them
+  Phoenix (volcano)       hold Space to fly, snatch a wizard, drop them
+  Giant badger (hill)     digs a big tunnel that hunters fit in too
+- Hunters: it takes several darts, more when there are more hunters. The red
+  bar above it shows how many are left. A dart in the head counts double. Then
+  catch it before it wakes up: it pays a lot of coins. If it has you, tap Space
+  fast to shake loose. The freeze spell knocks a phoenix out of the air.
+
 VOLCANO
 - Dragons can hold Space in the air to glide, and Q breathes smoke. They can
   bathe in lava, but only for ten seconds. Then they get too hot, shoot out
@@ -114,8 +140,8 @@ GROUNDHOG HILL
 Every map has its own bad weather that makes it hard for hunters to see.
 
 IF IT DOES NOT WORK
-- The main menu must say "version 10 E" for everyone. An older version 10
-  cannot join a newer one.
+- The main menu must say "version 11" for everyone. An older version cannot
+  join a newer one.
 - "Steam is not open": close the game, start Steam, open the game again.
 - Joining fails: check the code, check that everyone has the same version,
   then have both people restart Steam and the game.

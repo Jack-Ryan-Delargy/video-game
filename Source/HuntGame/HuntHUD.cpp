@@ -512,7 +512,7 @@ void AHuntHUD::DrawRound()
 			if (P.Z > 0) { Icon(EIcon::Aim, P.X / S, P.Y / S - 26, 50, HuntOrange); Text(TEXT("Has a gun!"), P.X / S, P.Y / S, 15, HuntOrange, true); }
 		}
 		if (Hunter->IsWoozy()) Banner(TEXT("You feel very strange"), 680, 26, Gold, EIcon::Star);
-		if (!Hunter->bArmed) Banner(Thief ? TEXT("An animal has a dart gun! Watch out") : TEXT("Your dart gun is on the ground!"), 740, 24, HuntOrange, EIcon::Aim);
+		if (!Hunter->bArmed && !Hunter->HeldBy) Banner(Thief ? TEXT("An animal has a dart gun! Watch out") : TEXT("Your dart gun is on the ground!"), 740, 24, HuntOrange, EIcon::Aim);
 	}
 	else
 	{

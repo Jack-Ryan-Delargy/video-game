@@ -31,6 +31,7 @@ void AHuntGameMode::FillBeast(AAnimalCharacter* Who, float Part)
 	const float Before = GS->BeastMeter;
 	GS->BeastMeter = FMath::Min(1.f, Before + Part);
 	P->BeastFill += Part;
+	UE_LOG(LogHunt, Log, TEXT("Meter: +%d%% from %s, now %d%% at %d s"), FMath::RoundToInt(Part * 100), *P->GetPlayerName(), FMath::RoundToInt(GS->BeastMeter * 100), FMath::RoundToInt(GS->RoundEnds - GS->GetServerWorldTimeSeconds()));
 	if (Before < 1.f && GS->BeastMeter >= 1.f && GS->GetServerWorldTimeSeconds() < GS->BeastFrom) GS->Announce(FString::Printf(TEXT("The beast meter is full! The %s comes soon"), *BeastName(AWildWorld::Kind)), "S_Horn");
 }
 

@@ -16,6 +16,7 @@ Made with Unreal Engine 5.2.
 
 - Time limits: the host sets them in the game. The first values are in `Config/DefaultGame.ini`
 - Coins: limits and team size rules in `NewPurses` in `HuntState.cpp`
+- Beasts: what fills the meter in `FillBeast` calls in `HuntGameMode.cpp`, everything they do in `WildBeasts.cpp`, their models in `WildBeastMeshes.cpp`
 - Lunch, the pot and the podium: `HuntCamp.cpp`. Awards: `HuntAwards.cpp`. The game in the cage: `TickLoosen` in `AnimalCharacter.cpp`
 - Shop: prices in `HuntState.cpp`, effects in `Buy` in `HuntGameMode.cpp`
 - Walking and running: step length, timing and pose of every animal in `WildRig.cpp`
@@ -43,6 +44,7 @@ Add these to `UnrealEditor-Cmd.exe HuntGame.uproject /Game/Maps/Forest -game`:
 - `-HuntPranks`: the host steals the lunch, breaks the pot and frees a friend
 - `-HuntLoosen`: a caged player plays the game in the cage (with `-HuntDrive`)
 - `-HuntSmoke` (with `-HuntDrive`): hunters throw smoke into small tunnels, and a groundhog sits in it
+- `-HuntBeast`: the beast meter is full as soon as the hunt begins (add `-HuntDrive -HuntBeastDrive` to play the beast by itself). With `-HuntPoses -HuntPhotos` it photographs the beast
 - `-HuntHungry`: computer animals look for food as keenly as a person would
 - `-HuntCaged`: start the hunt with one computer deer caged
 - `-HuntSoup`: and put it in the pot (with `-HuntCarry`, only onto a hunter's shoulders)
