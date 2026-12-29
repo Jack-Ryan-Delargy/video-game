@@ -3,9 +3,11 @@
 
 enum class EIcon : uint8;
 
-/** The maps. Each has its own animal. */
-enum class EWild : uint8 { Forest, Savanna, Mountain, Swamp, Jungle, Ruins, Burrow };
-static constexpr int32 WildCount = 7;
+/** The maps. Each has its own animal, and after those comes the beast of each map, in the same order. */
+enum class EWild : uint8 { Forest, Savanna, Mountain, Swamp, Jungle, Ruins, Burrow, Bear, Lion, Yeti, Gator, Gorilla, Phoenix, Badger };
+static constexpr int32 WildCount = 7, KindCount = 14;
+inline bool IsBeastKind(EWild Kind) { return int32(Kind) >= WildCount; }
+inline EWild BeastOf(EWild Map) { return EWild(int32(Map) + WildCount); }
 
 /** Everything that makes one map's animal different from the others, apart from its body. Lengths are in cm. */
 struct FSpecies
@@ -26,6 +28,7 @@ struct FSpecies
 	const TCHAR* Shove;                      // the quick attack: label and what the news says
 	const TCHAR* Shoved;
 	const TCHAR* Low;                        // what lying low is called
+	float Big = 1.f;                         // the body is built this much smaller than it is
 };
 
 /** What a body is doing. The numbers from 0 to 1 blend smoothly. */
@@ -67,6 +70,8 @@ namespace WildRig
 	void Leg(const FVector& Want, const FVector& Upper, const FVector& Lower, float Bend, FQuat& OutUpper, FQuat& OutLower);
 	inline FPace PaceOf(const FSpecies& S) { return {S.Walk, S.Sprint, S.HzWalk, S.HzRun, S.DutyWalk, S.DutyRun}; }
 	const FSpecies& Species(EWild Kind);
+	/** Whose skeleton a body has: a deer's, a monkey's, an otter's. */
+	EWild Plan(EWild Kind);
 	/** The parts of an animal's body. The first is the trunk, placed from the ground between its feet. */
 	const TArray<FBone>& Bones(EWild Kind);
 	/** Places every part, each relative to its parent. */

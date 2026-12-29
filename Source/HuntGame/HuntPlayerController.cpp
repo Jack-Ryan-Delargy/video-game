@@ -1,6 +1,7 @@
 #include "HuntPlayerController.h"
 #include "HuntGame.h"
 #include "AnimalCharacter.h"
+#include "WildBeasts.h"
 #include "WildWorld.h"
 #include "WildBurrow.h"
 #include "HunterCharacter.h"
@@ -69,7 +70,7 @@ bool AHuntPlayerController::CanShop() const
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
 	const AHunterCharacter* Hunter = Cast<AHunterCharacter>(GetPawn());
 	const AAnimalCharacter* Animal = Cast<AAnimalCharacter>(GetPawn());
-	return GS && GS->IsRoundRunning() && ((Hunter && GS->Phase != EHuntPhase::Hide && !Hunter->IsDazed()) || (Animal && Animal->State == EAnimalState::Free));
+	return GS && GS->IsRoundRunning() && ((Hunter && GS->Phase != EHuntPhase::Hide && !Hunter->IsDazed()) || (Animal && !Animal->IsBeast() && Animal->State == EAnimalState::Free));
 }
 
 void AHuntPlayerController::TickBoards()
@@ -177,7 +178,15 @@ void AHuntPlayerController::Start()
 
 void AHuntPlayerController::ToggleBots() { if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->ToggleBots(); }
 void AHuntPlayerController::NextMap() { AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>(); if (GM && IsLocalController()) GM->NextMap(); }
-void AHuntPlayerController::SwitchTeam() { ServerSwitchTeam(); }
+void AHuntPlayerController::SwitchTeam() { if (MayBeBeast()) ServerBeast(false); else ServerSwitchTeam(); }
+
+bool AHuntPlayerController::MayBeBeast() const
+{
+	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	return GS && GS->IsRoundRunning() && GS->BeastStage == EBeast::Choosing && GS->BeastWho && GS->BeastWho == PlayerState;
+}
+
+void AHuntPlayerController::ServerBeast_Implementation(bool bYes) { if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->AnswerBeast(PlayerState, bYes); }
 
 void AHuntPlayerController::ServerSwitchTeam_Implementation()
 {
@@ -187,6 +196,7 @@ void AHuntPlayerController::ServerSwitchTeam_Implementation()
 
 void AHuntPlayerController::SwitchTrick()
 {
+	if (MayBeBeast()) { ServerBeast(true); return; }
 	if (AHunterCharacter* H = AWildWorld::HasLava() || AWildWorld::Kind == EWild::Burrow ? Cast<AHunterCharacter>(GetPawn()) : nullptr) H->CastFreeze(); else ServerSwitchTrick();
 }
 
@@ -291,6 +301,46 @@ void AHuntPlayerController::TestDrive(float Dt)
 		AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
 		if (bFreeze && T >= 3.f && T - Dt < 3.f && GM) for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) { GM->Freeze(*It, FVector(-900.f, AWildWorld::LavaMiddle(-900.f), 0)); break; }
 		if (bFreeze && T > 4.5f && T < 9.f && FMath::Fmod(T, .35f) < Dt) Me->Jump();   // the way a person taps
+		return;
+	}
+	static const bool bHunt = FParse::Param(FCommandLine::Get(), TEXT("HuntBeastDrive"));   // plays the beast, or shakes loose from it, with the buttons a person has
+	if (bHunt)
+	{
+		static float Next = 0.f, Held = 0.f;
+		if (MayBeBeast() && FMath::Fmod(Now, 2.f) < Dt) { UE_LOG(LogHunt, Log, TEXT("Drive: says yes")); SwitchTrick(); }
+		if (AHunterCharacter* H = Cast<AHunterCharacter>(Me)) { if (H->HeldBy && FMath::Fmod(Now, .16f) < Dt) H->Jump(); }
+		AAnimalCharacter* B = Cast<AAnimalCharacter>(Me);
+		if (!B || !B->IsBeast() || B->State != EAnimalState::Free) return;
+		const FVector Here = B->GetActorLocation();
+		static FVector Last;
+		if (FVector::Dist(Last, Here) > 300.f) UE_LOG(LogHunt, Log, TEXT("Drive: jumped %d cm in one frame"), FMath::RoundToInt(FVector::Dist(Last, Here)));
+		Last = Here;
+		if (Now > NextDriveLog) { NextDriveLog = Now + 1.f; UE_LOG(LogHunt, Log, TEXT("Drive: speed %d, up %d, trick %.2f, prey %d, darts %d, fly %.1f"), FMath::RoundToInt(B->GetVelocity().Size2D()), FMath::RoundToInt(Here.Z - AWildWorld::Height(Here.X, Here.Y)), B->TrickFraction(), B->Prey != nullptr, B->DartsLeft, B->GlideLeft); }
+		B->SetSprint(true);
+		if (B->Prey)
+		{
+			Held += Dt;
+			if (B->Kind == EWild::Phoenix) { if (Held < .1f || FMath::Fmod(Held, .8f) < Dt) B->Jump(); if (Held > 3.f) { B->DoTrick(); Held = 0.f; } }
+			else if (B->Kind == EWild::Gorilla && Held > 1.4f) { SetControlRotation(FRotator(15, GetControlRotation().Yaw + 90.f, 0)); B->DoTrick(); Held = 0.f; }
+			B->AddMovementInput(FRotator(0, GetControlRotation().Yaw, 0).Vector());
+			return;
+		}
+		if (Held > 0.f) { Held = 0.f; B->StopJumping(); }
+		const AHunterCharacter* Foe = nullptr;
+		for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) if (!It->IsDazed() && (!Foe || FVector::Dist(It->GetActorLocation(), Here) < FVector::Dist(Foe->GetActorLocation(), Here))) Foe = *It;
+		if (B->Kind == EWild::Badger && B->TrickFraction() >= 1.f && Now > Next)
+		{
+			Next = Now + 1.f;
+			FVector Near, Far;
+			for (int32 i = 0; i < 24; ++i) if (ABadgerWay::Find(Here, i * 15.f, Near, Far)) { UE_LOG(LogHunt, Log, TEXT("Drive: digs %d cm"), FMath::RoundToInt(FVector::Dist2D(Near, Far))); SetControlRotation(FRotator(-8, i * 15.f, 0)); B->DoTrick(); return; }
+		}
+		if (!Foe) return;
+		const FVector To = Foe->GetActorLocation() - Here;
+		SetControlRotation(FRotator(B->Kind == EWild::Yeti ? -4.f + To.Size() * .004f : -10.f, FMath::FixedTurn(GetControlRotation().Yaw, To.Rotation().Yaw, 260.f * Dt), 0));
+		B->AddMovementInput(FRotator(0, GetControlRotation().Yaw, 0).Vector());
+		const float Reach = B->Kind == EWild::Bear ? 1300.f : B->Kind == EWild::Lion ? 1200.f : B->Kind == EWild::Yeti ? 2200.f : 420.f;
+		if (To.Size2D() < Reach && B->TrickFraction() >= 1.f && Now > Next && B->Kind != EWild::Badger) { Next = Now + 1.f; UE_LOG(LogHunt, Log, TEXT("Drive: does its move at %d cm"), FMath::RoundToInt(To.Size2D())); if (B->Kind == EWild::Lion && !Foe->bArmed) B->Pounce(); else B->DoTrick(); }
+		else if (To.Size2D() < 230.f && B->CanHeadbutt() && B->TrickFraction() < .9f) B->Headbutt();
 		return;
 	}
 	static const bool bBuyAll = FParse::Param(FCommandLine::Get(), TEXT("HuntShop"));   // buys everything in turn

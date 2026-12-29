@@ -8,10 +8,10 @@ enum class EAnimalState : uint8 { Free, Asleep, Caged, Carried, Cooking };
 
 /** What Q does. A deer has one of the first two, which its player picks; every other animal has its own. */
 UENUM()
-enum class ETrick : uint8 { Bush, Bounce, DropKick, Ram, Fish, Poop, Breath, Dig };
+enum class ETrick : uint8 { Bush, Bounce, DropKick, Ram, Fish, Poop, Breath, Dig, Charge, Roar, Snowball, Drag, Hurl, Snatch, Tunnel };
 
 /** The ways an animal can hit a hunter. */
-enum class EHit : uint8 { Shove, Above, DropKick, Ram, Fish, PopUp };
+enum class EHit : uint8 { Shove, Above, DropKick, Ram, Fish, PopUp, Beast };
 
 /** Any playable animal. This class on its own is the deer; the other animals are at the end of this file. */
 
@@ -24,6 +24,35 @@ public:
 	AAnimalCharacter(const FObjectInitializer& Init, EWild InKind);
 	EWild Kind = EWild::Forest;
 	const FSpecies& Species() const { return WildRig::Species(Kind); }
+	// ---- The beast of a map: one player of the animal team for a while
+	UFUNCTION(NetMulticast, Unreliable) void MulticastSound(FName Sound, float Radius);
+	UFUNCTION(NetMulticast, Reliable) void MulticastVoice(float Pitch);
+	bool IsBeast() const { return IsBeastKind(Kind); }
+	/** It turns back into its old self at this time. */
+	UPROPERTY(Replicated) float BeastEnds = 0.f;
+	static constexpr float BeastSeconds = 45.f;
+	/** How many more darts it takes, and how many it took at the start. */
+	UPROPERTY(Replicated) int32 DartsLeft = 5;
+	UPROPERTY(Replicated) int32 DartsAll = 5;
+	UPROPERTY(Replicated) float ChargeUntil = 0.f;
+	bool IsCharging() const { return State == EAnimalState::Free && ServerNow() < ChargeUntil; }
+	/** A hunter in its jaws, hands or claws. */
+	UPROPERTY(Replicated) TObjectPtr<class AHunterCharacter> Prey;
+	UPROPERTY(Replicated) float PreyUntil = 0.f;
+	/** Where that hunter is. */
+	FVector PreySpot() const;
+	/** Host: takes hold of a hunter, or lets go. */
+	void Grab(class AHunterCharacter* Hunter);
+	void DropPrey(const FVector& Velocity);
+	bool bSmashed = false;
+	float GrabUntil = 0.f, NextGrowl = 0.f;
+	/** The lion's second move, on E. */
+	void Pounce();
+	/** For computer players: beats its wings. */
+	void GlideHeld(bool bOn) { bWings = bOn; }
+	/** The phoenix stays up for this long. */
+	static constexpr float FlySeconds = 5.f;
+	FName Voice() const;
 	/** The animal that lives on a map. */
 	static UClass* ClassFor(EWild Kind);
 	virtual FVector GetPawnViewLocation() const override;
@@ -112,7 +141,7 @@ public:
 
 	// ---- Water (otters)
 	float WaterDepth() const;
-	bool IsSwimming() const { return Kind == EWild::Swamp && WaterDepth() > 45.f; }
+	bool IsSwimming() const { return (Kind == EWild::Swamp || Kind == EWild::Gator) && WaterDepth() > 45.f; }
 	/** Under water: nobody can see it, but a dart still hits it. Its bubbles give it away. */
 	bool IsDiving() const { return bIsCrouched && State == EAnimalState::Free && !IsTangled() && IsSwimming(); }
 
@@ -233,7 +262,6 @@ protected:
 	void AnimateIce(float Dt);
 	UFUNCTION() void OnRep_InTree();
 	UFUNCTION(Server, Reliable) void ServerHeadbutt(float Yaw);
-	UFUNCTION(NetMulticast, Unreliable) void MulticastSound(FName Sound, float Radius);
 	UFUNCTION(NetMulticast, Unreliable) void MulticastAct(bool bTrick);
 	UFUNCTION(Server, Reliable) void ServerSwing(float Yaw);
 	virtual void SneakOn() override;
@@ -246,6 +274,11 @@ protected:
 	UFUNCTION(Server, Reliable) void ServerLeaveTree(float Yaw);
 	UFUNCTION(Server, Reliable) void ServerTrick(FVector_NetQuantizeNormal Aim);
 	void Spring(const FVector& Forward);
+	UFUNCTION(Server, Reliable) void ServerPounce(FVector_NetQuantizeNormal Aim);
+	void BeastMove(const FVector& Aim);
+	/** The jump forward that grabs somebody. On the host and on the player's own PC. */
+	void Lunge(const FVector& Aim);
+	void BeastRules(float Dt);
 	void UseGun();
 	void Recoil(const FRotator& Aim);
 	UFUNCTION(Server, Reliable) void ServerUseGun(FVector_NetQuantizeNormal Aim);
@@ -308,3 +341,10 @@ UCLASS() class AOtter : public AAnimalCharacter { GENERATED_BODY() public: AOtte
 UCLASS() class AMonkey : public AAnimalCharacter { GENERATED_BODY() public: AMonkey(const FObjectInitializer& I) : Super(I, EWild::Jungle) {} };
 UCLASS() class ADragon : public AAnimalCharacter { GENERATED_BODY() public: ADragon(const FObjectInitializer& I) : Super(I, EWild::Ruins) {} };
 UCLASS() class AGroundhog : public AAnimalCharacter { GENERATED_BODY() public: AGroundhog(const FObjectInitializer& I) : Super(I, EWild::Burrow) {} };
+UCLASS() class ABearBeast : public AAnimalCharacter { GENERATED_BODY() public: ABearBeast(const FObjectInitializer& I) : Super(I, EWild::Bear) {} };
+UCLASS() class ALionBeast : public AAnimalCharacter { GENERATED_BODY() public: ALionBeast(const FObjectInitializer& I) : Super(I, EWild::Lion) {} };
+UCLASS() class AYetiBeast : public AAnimalCharacter { GENERATED_BODY() public: AYetiBeast(const FObjectInitializer& I) : Super(I, EWild::Yeti) {} };
+UCLASS() class AGatorBeast : public AAnimalCharacter { GENERATED_BODY() public: AGatorBeast(const FObjectInitializer& I) : Super(I, EWild::Gator) {} };
+UCLASS() class AGorillaBeast : public AAnimalCharacter { GENERATED_BODY() public: AGorillaBeast(const FObjectInitializer& I) : Super(I, EWild::Gorilla) {} };
+UCLASS() class APhoenixBeast : public AAnimalCharacter { GENERATED_BODY() public: APhoenixBeast(const FObjectInitializer& I) : Super(I, EWild::Phoenix) {} };
+UCLASS() class ABadgerBeast : public AAnimalCharacter { GENERATED_BODY() public: ABadgerBeast(const FObjectInitializer& I) : Super(I, EWild::Badger) {} };

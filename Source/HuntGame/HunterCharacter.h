@@ -52,6 +52,15 @@ public:
 	UPROPERTY(Replicated) float FreezeReady = 0.f;
 	static constexpr float FreezeSeconds = 35.f, FreezeFar = 3000.f;
 	/** Fell into lava: flies through the air with its robes on fire. */
+	/** In the jaws, hands or claws of a beast. Tapping Space shakes loose. */
+	UPROPERTY(Replicated) TObjectPtr<class AAnimalCharacter> HeldBy;
+	UPROPERTY(Replicated) float Shake = 0.f;
+	virtual void Jump() override;
+	UFUNCTION(Server, Reliable) void ServerShake();
+	/** Every PC works out the place by itself. */
+	void MoveHeld();
+	/** Host: thrown by this beast, and not back on the ground yet. */
+	TWeakObjectPtr<class AAnimalCharacter> FlungBy;
 	bool IsBurning() const { return ServerNow() < BurnUntil; }
 	UPROPERTY(Replicated) float BurnUntil = 0.f;
 	static constexpr float BurnSeconds = 4.5f;
@@ -116,7 +125,8 @@ protected:
 	void ZoomOn() { bZoom = true; }
 	void ZoomOff() { bZoom = false; }
 
-	bool bZoom = false;
+	bool bZoom = false, bWasHeld = false;
+	float LastShake = 0.f;
 	float LastShot = -100.f;
 	float LastHit = -100.f, LastHead = -100.f;
 	float Kick = 0.f;

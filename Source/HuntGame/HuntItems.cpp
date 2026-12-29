@@ -254,9 +254,9 @@ void AFood::Tick(float Dt)
 	Visual->SetRelativeLocationAndRotation(FVector(0, 0, 42 + 7 * FMath::Sin(Now * 2.4f)), FRotator(0, Now * 70.f, 0));
 	if (!HasAuthority()) return;
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
-		if (!It->bDecoy && It->CanAct() && !It->bInTree && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 130.f)
+		if (!It->bDecoy && !It->IsBeast() && It->CanAct() && !It->bInTree && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 130.f)
 		{
-			if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->Eat(*It, Worth);
+			if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->Eat(*It, Worth, bBest);
 			Destroy();
 			return;
 		}

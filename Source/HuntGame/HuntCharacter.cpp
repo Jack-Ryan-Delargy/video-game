@@ -3,6 +3,7 @@
 #include "Misc/Parse.h"
 #include "HuntGame.h"
 #include "HuntState.h"
+#include "AnimalCharacter.h"
 #include "HuntPlayerController.h"
 #include "LowPoly.h"
 #include "Components/CapsuleComponent.h"
@@ -48,7 +49,9 @@ public:
 FVector UHuntMovement::NewFallVelocity(const FVector& Before, const FVector& Gravity, float Dt) const
 {
 	FVector V = Super::NewFallVelocity(Before, Gravity, Dt);
-	if (bWantsGlide) V.Z = FMath::Max(V.Z, -double(GlideFall));
+	const AAnimalCharacter* Bird = bWantsGlide ? Cast<AAnimalCharacter>(CharacterOwner) : nullptr;
+	if (Bird && Bird->Kind == EWild::Phoenix) V.Z = FMath::Min(FMath::Max(Before.Z, -500.) + 1700.f * Dt, 430.);   // up and away
+	else if (bWantsGlide) V.Z = FMath::Max(V.Z, -double(GlideFall));
 	return V;
 }
 

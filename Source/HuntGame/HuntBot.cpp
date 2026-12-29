@@ -102,9 +102,10 @@ void AHuntBot::Tick(float Dt)
 			return;
 		}
 	}
+	if (AHunterCharacter* H = Cast<AHunterCharacter>(Me)) if (H->HeldBy && FMath::FRand() < Dt * 5.f) H->ServerShake();
 	if (Me->IsFrozen()) return;
 	if (AHunterCharacter* H = Cast<AHunterCharacter>(Me)) PlayHunter(H, Dt);
-	else if (AAnimalCharacter* D = Cast<AAnimalCharacter>(Me)) PlayDeer(D, Dt);
+	else if (AAnimalCharacter* D = Cast<AAnimalCharacter>(Me)) { if (D->IsBeast()) PlayBeast(D, Dt); else PlayDeer(D, Dt); }
 }
 
 void AHuntBot::Tunnel(ACharacter* Me, const FVector& To, float Dt)
@@ -212,6 +213,65 @@ void AHuntBot::Steer(ACharacter* Me, const FVector& To, float Dt)
 		Me->Jump();
 	}
 	else if (Me->GetCharacterMovement()->IsMovingOnGround()) Me->StopJumping();
+}
+
+void AHuntBot::PlayBeast(AAnimalCharacter* Me, float Dt)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	const FVector Here = Me->GetActorLocation();
+	Me->SetSprint(true);
+	Me->SetInteracting(false);
+	if (Me->Prey)
+	{
+		if (HeldSince <= 0.f) HeldSince = Now;
+		const float Held = Now - HeldSince;
+		if (Me->Kind == EWild::Gator)
+		{
+			// To the nearest deep water.
+			FVector Best = Here;
+			for (float R = 200.f; R < 5000.f && Best == Here; R += 200.f)
+				for (int32 i = 0; i < 16; ++i) { const FVector P = Here + FRotator(0, i * 22.5f, 0).Vector() * R; if (AWildWorld::Depth(P.X, P.Y) > 70.f) { Best = P; break; } }
+			Steer(Me, Best, Dt);
+		}
+		else if (Me->Kind == EWild::Gorilla) { if (Held > .9f) { SetControlRotation(FRotator(10, FMath::FRandRange(0.f, 360.f), 0)); Me->DoTrick(); } }
+		else if (Held < 2.2f) { SetControlRotation(FRotator(0, GetControlRotation().Yaw, 0)); if (Me->GetCharacterMovement()->IsMovingOnGround()) Me->Jump(); else Me->GlideHeld(true); Me->AddMovementInput(GetControlRotation().Vector()); }
+		else Me->DoTrick();
+		return;
+	}
+	HeldSince = 0.f;
+	// One cage first, if a friend sits in it.
+	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	if (CageUntil < Me->BeastEnds - 60.f) CageUntil = Now + 18.f;
+	const AAnimalCharacter* Caged = nullptr;
+	if (!Me->bSmashed && GS->Phase == EHuntPhase::Hunt && Me->BeastEnds - Me->ServerNow() > 20.f)
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State == EAnimalState::Caged) Caged = *It;
+	const AHunterCharacter* Foe = nullptr;
+	float Closest = 1e9f;
+	for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It)
+	{
+		const float D = FVector::Dist2D(It->GetActorLocation(), Here) + (It->ServerNow() < It->SafeUntil ? 6000.f : 0.f);
+		if (D < Closest && !It->IsFrozen()) { Closest = D; Foe = *It; }
+	}
+	if (Caged && (Closest > 900.f || !Foe))
+	{
+		const FVector At = Caged->GetActorLocation();
+		if (FVector::Dist2D(At, Here) < 390.f) { SetControlRotation((At - Here).Rotation()); if (Me->CanHeadbutt()) Me->Headbutt(); }
+		Steer(Me, At + FVector(0, 200, 0), Dt);
+		return;
+	}
+	if (!Foe) { if (Now > GoalUntil) { GoalUntil = Now + 5.f; Goal = RandomSpot(Here, 3000.f); } Steer(Me, Goal, Dt); return; }
+	const FVector At = Foe->GetActorLocation();
+	Steer(Me, At, Dt);
+	const float Far = Me->Kind == EWild::Bear ? 1300.f : Me->Kind == EWild::Lion ? 1100.f : Me->Kind == EWild::Yeti ? 2600.f : Me->Kind == EWild::Badger ? 0.f : 420.f;
+	if (Closest < Far && Now > NextTrick && Me->TrickFraction() >= 1.f && CanSee(Me, Foe))
+	{
+		NextTrick = Now + FMath::FRandRange(.6f, 2.f);
+		const float T = Closest / 2500.f;
+		SetControlRotation((At + Foe->GetVelocity() * T + FVector(0, 0, Me->Kind == EWild::Yeti ? 525.f * T * T - 240.f * T : 0.f) - Here - FVector(0, 0, Me->Kind == EWild::Yeti ? 120.f : 20.f)).Rotation());
+		if (Me->Kind == EWild::Lion && !Foe->bArmed) Me->Pounce(); else Me->DoTrick();
+		return;
+	}
+	if (Closest < 260.f && Me->CanHeadbutt() && Me->TrickFraction() < .9f) { SetControlRotation((At - Here).Rotation()); Me->Headbutt(); }
 }
 
 void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)

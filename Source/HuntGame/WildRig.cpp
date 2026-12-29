@@ -3,7 +3,7 @@
 
 const FSpecies& WildRig::Species(EWild Kind)
 {
-	static const FSpecies All[WildCount] = {
+	static const FSpecies All[KindCount] = {
 		{TEXT("Forest"), TEXT("Autumn forest"), TEXT("Deer hide in bushes and up trees"), TEXT("Deer"), EIcon::Deer, 42, 68, 43, 200, 480, 960, 5, 640, 260, 420, 2600, 8, .25f, 52, 95, 2.5f, 2.7f, .5f, .29f, TEXT("Hoofprint"), TEXT("Headbutt"), TEXT("headbutted"), TEXT("Lie low")},
 		{TEXT("Savanna"), TEXT("Savanna"), TEXT("Kangaroos vanish into tall grass and wild herds"), TEXT("Kangaroo"), EIcon::Kangaroo, 40, 74, 50, 190, 470, 980, 6, 820, 330, 1500, 12000, 16, .9f, 52, 100, 2.1f, 2.5f, .38f, .28f, TEXT("Rooprint"), TEXT("Punch"), TEXT("punched"), TEXT("Graze")},
 		{TEXT("Mountain"), TEXT("Snowy mountain"), TEXT("Goats climb cliffs, but leave footprints until a blizzard"), TEXT("Mountain goat"), EIcon::Goat, 40, 62, 42, 200, 470, 900, 6, 760, 240, 560, 3600, 9, .35f, 84, 90, 2.6f, 2.8f, .48f, .28f, TEXT("Snowprint"), TEXT("Headbutt"), TEXT("headbutted"), TEXT("Lie low")},
@@ -11,13 +11,32 @@ const FSpecies& WildRig::Species(EWild Kind)
 		{TEXT("Jungle"), TEXT("Jungle"), TEXT("Monkeys swing from tree to tree, armed with poop"), TEXT("Monkey"), EIcon::Monkey, 32, 50, 36, 180, 390, 730, 5, 700, 240, 720, 4200, 9, .5f, 56, 90, 2.9f, 3.4f, .5f, .32f, TEXT("Pawprint"), TEXT("Slap"), TEXT("slapped"), TEXT("Lie low")},
 		{TEXT("Ruins"), TEXT("Volcano"), TEXT("Dragons bathe in lava. Wizards freeze it, or fly"), TEXT("Dragon"), EIcon::Dragon, 42, 66, 44, 190, 460, 920, 5, 820, 260, 480, 3000, 9, .6f, 52, 100, 2.5f, 2.7f, .5f, .29f, TEXT("Pawprint"), TEXT("Tail whip"), TEXT("whipped"), TEXT("Curl up")},
 		{TEXT("Burrow"), TEXT("Groundhog hill"), TEXT("Groundhogs dig, and pop up right under hunters"), TEXT("Groundhog"), EIcon::Groundhog, 34, 38, 34, 190, 430, 800, 5, 610, 220, 720, 4200, 9, .4f, 58, 78, 3.7f, 4.5f, .5f, .35f, TEXT("Pawprint"), TEXT("Tackle"), TEXT("tackled"), TEXT("Lie low")},
+		// The beasts. Their skeletons are the size of the others, and Big makes them what they are.
+		{TEXT("Forest"), TEXT(""), TEXT(""), TEXT("Bear"), EIcon::Bear, 62, 86, 86, 200, 470, 860, 8, 560, 200, 330, 2600, 7, .25f, 56, 130, 2.0f, 2.3f, .5f, .32f, TEXT("Pawprint"), TEXT("Swipe"), TEXT("mauled"), TEXT(""), 1.36f},
+		{TEXT("Savanna"), TEXT(""), TEXT(""), TEXT("Lion"), EIcon::Lion, 54, 78, 78, 200, 480, 930, 8, 640, 260, 420, 3000, 8, .3f, 56, 120, 2.2f, 2.5f, .5f, .3f, TEXT("Pawprint"), TEXT("Bite"), TEXT("bit"), TEXT(""), 1.22f},
+		{TEXT("Mountain"), TEXT(""), TEXT(""), TEXT("Yeti"), EIcon::Yeti, 60, 112, 112, 200, 450, 780, 8, 720, 200, 360, 2600, 8, .3f, 78, 150, 1.6f, 2.0f, .52f, .36f, TEXT("Snowprint"), TEXT("Slam"), TEXT("slammed"), TEXT(""), 1.95f},
+		{TEXT("Swamp"), TEXT(""), TEXT(""), TEXT("Alligator"), EIcon::Gator, 58, 60, 60, 200, 430, 800, 8, 480, 180, 300, 3000, 8, .3f, 56, 140, 2.2f, 2.9f, .5f, .38f, TEXT("Pawprint"), TEXT("Bite"), TEXT("bit"), TEXT(""), 1.9f},
+		{TEXT("Jungle"), TEXT(""), TEXT(""), TEXT("Gorilla"), EIcon::Gorilla, 60, 98, 98, 200, 470, 850, 8, 760, 220, 420, 3000, 8, .4f, 58, 140, 1.9f, 2.4f, .5f, .32f, TEXT("Pawprint"), TEXT("Punch"), TEXT("punched"), TEXT(""), 1.75f},
+		{TEXT("Ruins"), TEXT(""), TEXT(""), TEXT("Phoenix"), EIcon::Phoenix, 48, 74, 74, 200, 440, 800, 8, 760, 260, 420, 3000, 8, .8f, 58, 130, 2.4f, 2.8f, .5f, .36f, TEXT("Pawprint"), TEXT("Peck"), TEXT("pecked"), TEXT(""), 1.f},
+		{TEXT("Burrow"), TEXT(""), TEXT(""), TEXT("Giant badger"), EIcon::Badger, 62, 64, 64, 200, 450, 830, 8, 540, 200, 380, 3000, 8, .3f, 58, 110, 2.4f, 3.0f, .5f, .36f, TEXT("Pawprint"), TEXT("Swipe"), TEXT("mauled"), TEXT(""), 1.85f},
 	};
 	return All[int32(Kind)];
 }
 
+EWild WildRig::Plan(EWild Kind)
+{
+	switch (Kind)
+	{
+	case EWild::Mountain: case EWild::Ruins: case EWild::Bear: case EWild::Lion: return EWild::Forest;
+	case EWild::Burrow: case EWild::Gator: case EWild::Badger: return EWild::Swamp;
+	case EWild::Yeti: case EWild::Gorilla: return EWild::Jungle;
+	default: return Kind;
+	}
+}
+
 const TArray<FBone>& WildRig::Bones(EWild Kind)
 {
-	static TArray<FBone> All[WildCount];
+	static TArray<FBone> All[KindCount];
 	TArray<FBone>& B = All[int32(Kind)];
 	if (B.Num()) return B;
 	auto Pair = [&](FName Mesh, int32 Parent, FVector At, bool bEachParent = false)
@@ -59,13 +78,45 @@ const TArray<FBone>& WildRig::Bones(EWild Kind)
 		for (int32 i = 0; i < 4; ++i) B.Add({"DragonShin", 4 + i, FVector(0, 0, -42)});
 		B.Append({{"DragonTailTip", 3, FVector(-46, 0, -8)}, {"DragonWingL", 0, FVector(16, -13, 23)}, {"DragonWingR", 0, FVector(16, 13, 23)}, {"DragonTipL", 13, FVector(6, -66, 12)}, {"DragonTipR", 14, FVector(6, 66, 12)}});
 		break;
+	case EWild::Bear:
+		B = {{"BearBody", -1, FVector(0, 0, 84)}, {"BearNeck", 0, FVector(46, 0, 8)}, {"BearHead", 1, FVector(24, 0, 10)}, {"BearTail", 0, FVector(-62, 0, 12)}};
+		Pair("BearThigh", 0, FVector(36, 21, -12)); Pair("BearThigh", 0, FVector(-40, 20, -12));
+		for (int32 i = 0; i < 4; ++i) B.Add({"BearShin", 4 + i, FVector(0, 0, -36)});
+		break;
+	case EWild::Lion:
+		B = {{"LionBody", -1, FVector(0, 0, 90)}, {"LionNeck", 0, FVector(46, 0, 12)}, {"LionHead", 1, FVector(20, 0, 16)}, {"LionTail", 0, FVector(-60, 0, 8)}};
+		Pair("LionThigh", 0, FVector(38, 16, -10)); Pair("LionThigh", 0, FVector(-42, 15, -10));
+		for (int32 i = 0; i < 4; ++i) B.Add({"LionShin", 4 + i, FVector(0, 0, -40)});
+		break;
+	case EWild::Yeti:
+		B = {{"YetiBody", -1, FVector(0, 0, 54)}, {"YetiHead", 0, FVector(8, 0, 48)}, {"BeastNub", 0, FVector(0)}, {"BeastNub", 2, FVector(0)}};
+		Pair("YetiArm", 0, FVector(2, 25, 36)); Pair("YetiHand", 4, FVector(0, 0, -28), true); Pair("YetiThigh", 0, FVector(0, 12, -3)); Pair("YetiShin", 8, FVector(0, 0, -24), true);
+		break;
+	case EWild::Gorilla:
+		B = {{"GorillaBody", -1, FVector(0, 0, 54)}, {"GorillaHead", 0, FVector(14, 0, 48)}, {"BeastNub", 0, FVector(0)}, {"BeastNub", 2, FVector(0)}};
+		Pair("GorillaArm", 0, FVector(6, 25, 36)); Pair("GorillaHand", 4, FVector(0, 0, -28), true); Pair("GorillaThigh", 0, FVector(0, 12, -3)); Pair("GorillaShin", 8, FVector(0, 0, -24), true);
+		break;
+	case EWild::Gator:
+		B = {{"GatorBody", -1, FVector(12, 0, 31)}, {"GatorHip", 0, FVector(-32, 0, 0)}, {"GatorHead", 0, FVector(30, 0, 6)}, {"GatorTail", 1, FVector(-30, 0, -2)}};
+		Pair("GatorLeg", 0, FVector(12, 18, -7)); Pair("GatorLeg", 1, FVector(-10, 18, -7));
+		B.Append({{"GatorJaw", 2, FVector(4, 0, -5)}, {"GatorTailTip", 3, FVector(-40, 0, 0)}});
+		break;
+	case EWild::Badger:
+		B = {{"BadgerBody", -1, FVector(12, 0, 33)}, {"BadgerHip", 0, FVector(-30, 0, 0)}, {"BadgerHead", 0, FVector(28, 0, 8)}, {"BadgerTail", 1, FVector(-28, 0, 2)}};
+		Pair("BadgerLeg", 0, FVector(10, 17, -9)); Pair("BadgerLeg", 1, FVector(-8, 17, -9));
+		break;
+	case EWild::Phoenix:
+		B = {{"PhoenixBody", -1, FVector(0, 0, 92)}, {"PhoenixNeck", 0, FVector(30, 0, 16)}, {"PhoenixHead", 1, FVector(16, 0, 32)}, {"PhoenixTail", 0, FVector(-36, 0, 2)}};
+		Pair("PhoenixThigh", 0, FVector(-2, 13, -16)); Pair("PhoenixShin", 4, FVector(0, 0, -34), true);
+		B.Append({{"PhoenixWingL", 0, FVector(14, -16, 16)}, {"PhoenixWingR", 0, FVector(14, 16, 16)}, {"PhoenixTipL", 8, FVector(0, -78, 0)}, {"PhoenixTipR", 9, FVector(0, 78, 0)}});
+		break;
 	}
 	return B;
 }
 
 const TArray<WildRig::FTarget>& WildRig::Targets(EWild Kind)
 {
-	static TArray<FTarget> All[WildCount];
+	static TArray<FTarget> All[KindCount];
 	TArray<FTarget>& T = All[int32(Kind)];
 	if (T.Num()) return T;
 	switch (Kind)
@@ -98,14 +149,40 @@ const TArray<WildRig::FTarget>& WildRig::Targets(EWild Kind)
 		T = {{0, FVector(-36, 0, 2), FVector(34, 0, 4), 27}, {1, FVector(-6, 0, -8), FVector(26, 0, 42), 15}, {2, FVector(2, 0, 7), FVector(28, 0, -1), 14}, {3, FVector(0), FVector(-46, 0, -8), 11}, {12, FVector(0), FVector(-60, 0, 5), 7}};
 		for (int32 i = 0; i < 4; ++i) { T.Add({4 + i, FVector(0), FVector(0, 0, -42), 10}); T.Add({8 + i, FVector(0), FVector(3, 0, -38), 7}); }
 		break;
+	case EWild::Bear:
+		T = {{0, FVector(-38, 0, 4), FVector(38, 0, 6), 34}, {1, FVector(-6, 0, 0), FVector(22, 0, 10), 21}, {2, FVector(2, 0, 4), FVector(28, 0, -2), 15}};
+		for (int32 i = 0; i < 4; ++i) { T.Add({4 + i, FVector(0), FVector(0, 0, -38), 13}); T.Add({8 + i, FVector(0), FVector(2, 0, -32), 9}); }
+		break;
+	case EWild::Lion:
+		T = {{0, FVector(-42, 0, 2), FVector(42, 0, 4), 25}, {1, FVector(0, 0, 2), FVector(18, 0, 14), 26}, {2, FVector(0, 0, 4), FVector(26, 0, -2), 16}, {3, FVector(0), FVector(-60, 0, -20), 5}};
+		for (int32 i = 0; i < 4; ++i) { T.Add({4 + i, FVector(0), FVector(0, 0, -42), 10}); T.Add({8 + i, FVector(0), FVector(2, 0, -36), 7}); }
+		break;
+	case EWild::Yeti: case EWild::Gorilla:
+		T = {{0, FVector(0, 0, 4), FVector(4, 0, 32), 27}, {1, FVector(2, 0, 6), FVector(6, 0, 12), 15}};
+		for (int32 i = 0; i < 2; ++i) for (int32 Limb : {4, 6, 8, 10}) T.Add({Limb + i, FVector(0), FVector(0, 0, -25), 9});
+		break;
+	case EWild::Gator:
+		T = {{0, FVector(-20, 0, 0), FVector(26, 0, 2), 20}, {1, FVector(8, 0, 0), FVector(-26, 0, 0), 19}, {2, FVector(0, 0, 0), FVector(48, 0, -3), 10}, {3, FVector(0), FVector(-40, 0, 0), 11}, {9, FVector(0), FVector(-50, 0, 0), 6}};
+		for (int32 i = 4; i < 8; ++i) T.Add({i, FVector(0), FVector(3, 0, -20), 7});
+		break;
+	case EWild::Badger:
+		T = {{0, FVector(-14, 0, 0), FVector(20, 0, 3), 23}, {1, FVector(6, 0, 0), FVector(-18, 0, 0), 23}, {2, FVector(0, 0, 3), FVector(24, 0, -1), 13}, {3, FVector(0), FVector(-22, 0, 2), 7}};
+		for (int32 i = 4; i < 8; ++i) T.Add({i, FVector(0), FVector(3, 0, -20), 8});
+		break;
+	case EWild::Phoenix:
+		T = {{0, FVector(-22, 0, 0), FVector(24, 0, 6), 23}, {1, FVector(0), FVector(16, 0, 32), 11}, {2, FVector(0, 0, 4), FVector(22, 0, 0), 12}, {3, FVector(0), FVector(-70, 0, -14), 12}};
+		for (int32 i = 0; i < 2; ++i) { T.Add({4 + i, FVector(0), FVector(0, 0, -34), 9}); T.Add({6 + i, FVector(0), FVector(0, 0, -38), 6}); T.Add({8 + i, FVector(0), FVector(0, i ? 78 : -78, 0), 14}); T.Add({10 + i, FVector(0), FVector(-10, i ? 80 : -80, 0), 12}); }
+		break;
 	}
 	return T;
 }
 
 EZone WildRig::Zone(EWild Kind, int32 Bone)
 {
-	const bool bOneNeck = Kind == EWild::Savanna || Kind == EWild::Jungle;
+	const bool bOneNeck = Kind == EWild::Savanna || Plan(Kind) == EWild::Jungle;
 	if (Bone == (bOneNeck ? 1 : 2)) return EZone::Head;
+	if (Kind == EWild::Gator && Bone == 8) return EZone::Head;
+	if (Bone >= 8 && (Kind == EWild::Gator || Kind == EWild::Phoenix)) return EZone::Body;
 	if (Bone >= 12 && Kind == EWild::Ruins) return EZone::Body;   // tail and wings
 	return Bone >= (Kind == EWild::Savanna ? 8 : 4) ? EZone::Foot : EZone::Body;
 }
@@ -304,7 +381,7 @@ static void PoseRoo(const FGait& G, TArray<FTransform>& Out)
 	}
 }
 
-static void PoseOtter(const FGait& G, TArray<FTransform>& Out)
+static void PoseOtter(const FGait& G, TArray<FTransform>& Out, bool bFish)
 {
 	auto Turn = [&](int32 Bone, float Pitch, float Yaw = 0.f, float Roll = 0.f) { Out[Bone].SetRotation(FRotator(Pitch, Yaw, Roll).Quaternion()); };
 	const float Land = 1.f - G.Swim, Wave = FMath::Sin(G.Stride), Flow = FMath::Sin(G.Time * FMath::Lerp(3.f, 11.f, G.Walk));
@@ -326,15 +403,15 @@ static void PoseOtter(const FGait& G, TArray<FTransform>& Out)
 		const float Paddle = bFront ? -62.f + Flow * 12.f : -78.f + FMath::Sin(G.Time * 13.f + i * PI) * 24.f * G.Walk;
 		Turn(4 + i, FMath::Lerp(FMath::Lerp(Step, bFront ? 60.f : -60.f, G.Air), Paddle, G.Swim), 0.f, (i % 2 ? -1.f : 1.f) * G.Low * Land * 50.f);
 	}
-	if (Out.Num() < 9) return;   // a groundhog has no fish
+	if (!bFish) return;
 	Out[8].SetScale3D(FVector(G.bHolding || G.Trick > .02f ? 1.f + Slap * 1.3f : .001f));
 	Turn(8, 0.f, 90.f);
 }
 
-static void PoseMonkey(const FGait& G, TArray<FTransform>& Out)
+static void PoseMonkey(const FGait& G, TArray<FTransform>& Out, bool bUpright = false)
 {
 	auto Turn = [&](int32 Bone, float Pitch, float Yaw = 0.f, float Roll = 0.f) { Out[Bone].SetRotation(FRotator(Pitch, Yaw, Roll).Quaternion()); };
-	const float Perch = G.Tree * (1.f - G.Swing), Four = FMath::Clamp(FMath::Max(G.Run * 1.6f, (ReachOf(G) - 52.f) / 14.f), 0.f, 1.f) * (1.f - G.Tree) * (1.f - G.Air) * (1.f - G.Low);
+	const float Perch = G.Tree * (1.f - G.Swing), Four = FMath::Clamp(FMath::Max(G.Run * 1.6f, (ReachOf(G) - 52.f) / 14.f), 0.f, 1.f) * (1.f - G.Tree) * (1.f - G.Air) * (1.f - G.Low) * (bUpright ? 0.f : 1.f);
 	const float Wave = FMath::Sin(G.Stride);
 	Out[0].AddToTranslation(FVector(0, 0, -Four * 12.f + Wave * G.Run * 6.f - (Crouch(G, 50.f) * (1.f - Four) + G.Sink) * (1.f - G.Tree) * (1.f - G.Air) * (1.f - G.Sleep) - G.Low * 22.f - G.Sleep * 36.f - Perch * 12.f));
 	const float Lean = -8.f * G.Walk - Four * 62.f - Wave * G.Run * 8.f + G.Nod - G.Low * 48.f + G.Swing * 14.f + G.Trick * 14.f;
@@ -376,6 +453,86 @@ static void PoseMonkey(const FGait& G, TArray<FTransform>& Out)
 	}
 }
 
+// ---- Beasts
+
+static void PoseBear(EWild Kind, const FGait& G, TArray<FTransform>& Out)
+{
+	const bool bLion = Kind == EWild::Lion;
+	PoseHoofed(G, Out, bLion ? 38.f : 34.f, bLion ? 64.f : 52.f);
+	auto Add = [&](int32 Bone, float Pitch, float Yaw = 0.f) { Out[Bone].SetRotation(Out[Bone].GetRotation() * FRotator(Pitch, Yaw, 0).Quaternion()); };
+	const float Butt = FMath::Max(G.Shove, G.Trick);
+	Add(1, Butt * (bLion ? 95.f : 55.f) + G.Run * 14.f);   // the head stays up: a lion roars at the sky
+	Add(5, G.Shove * 85.f);   // a swipe with one paw
+	Add(9, G.Shove * -40.f);
+	if (bLion) Out[3].SetRotation(FRotator(-24.f + G.Run * 34.f + FMath::Sin(G.Time * 1.7f) * 8.f, FMath::Sin(G.Time * 2.3f + G.Stride * .3f) * 24.f, 0).Quaternion());
+}
+
+static void PoseGator(const FGait& G, TArray<FTransform>& Out)
+{
+	FGait Low = G;
+	Low.Run *= .3f;
+	Low.Trick = Low.Shove = 0.f;
+	PoseOtter(Low, Out, false);
+	auto Add = [&](int32 Bone, float Pitch, float Yaw = 0.f) { Out[Bone].SetRotation(Out[Bone].GetRotation() * FRotator(Pitch, Yaw, 0).Quaternion()); };
+	const float Sway = FMath::Sin(G.Stride) * 9.f * G.Walk + FMath::Sin(G.Time * 1.3f) * 3.f, Later = FMath::Sin(G.Stride - 1.1f) * 16.f * G.Walk + FMath::Sin(G.Time * 1.3f - .8f) * 7.f;
+	Add(0, 0.f, Sway * .5f); Add(1, 0.f, -Sway); Add(2, 0.f, -Sway * .4f + G.Trick * 14.f);
+	Add(3, -4.f, Later); Add(9, 6.f, FMath::Sin(G.Stride - 2.f) * 24.f * G.Walk + FMath::Sin(G.Time * 1.3f - 1.7f) * 12.f);
+	const float Snap = FMath::Max(G.Trick, G.Shove), Open = FMath::Max3(FMath::Sin(Snap * PI) * 1.f, G.bHolding ? .45f : 0.f, .12f + .1f * FMath::Sin(G.Time * .9f));
+	Add(2, Open * 17.f); Add(8, Open * -44.f);
+}
+
+static void PoseBadger(const FGait& G, TArray<FTransform>& Out)
+{
+	FGait Low = G;
+	Low.Run *= .5f;
+	Low.Trick = 0.f;
+	PoseOtter(Low, Out, false);
+	auto Add = [&](int32 Bone, float Pitch) { Out[Bone].SetRotation(Out[Bone].GetRotation() * FRotator(Pitch, 0, 0).Quaternion()); };
+	for (int32 i = 0; i < 2; ++i) Add(4 + i, FMath::Max(G.Trick * (60.f + FMath::Sin(G.Time * 40.f + i * PI) * 50.f), i * G.Shove * 90.f));
+	Add(2, 16.f * G.Shove);
+}
+
+static void PoseApe(EWild Kind, const FGait& G, TArray<FTransform>& Out)
+{
+	const bool bYeti = Kind == EWild::Yeti;
+	PoseMonkey(G, Out, bYeti || G.bHolding);
+	Out[1].SetRotation(FQuat::Slerp(Out[1].GetRotation(), FQuat::Identity, .25f));
+	const float Up = FMath::Max(G.Shove, G.bHolding ? 1.f : 0.f);
+	if (Up > .01f)
+		for (int32 i = 0; i < 2; ++i)   // both fists, or a hunter over the head
+		{
+			const float Side = i ? 1.f : -1.f;
+			Out[4 + i].SetRotation(FQuat::Slerp(Out[4 + i].GetRotation(), FRotator(G.bHolding ? 168.f + FMath::Sin(G.Time * 9.f) * 4.f : 30.f + G.Shove * 130.f, 0, Side * 14.f).Quaternion(), Up));
+			Out[6 + i].SetRotation(FQuat::Slerp(Out[6 + i].GetRotation(), Tip(12.f), Up));
+		}
+}
+
+static void PosePhoenix(const FGait& G, TArray<FTransform>& Out)
+{
+	auto Turn = [&](int32 Bone, float Pitch, float Yaw = 0.f, float Roll = 0.f) { Out[Bone].SetRotation(FRotator(Pitch, Yaw, Roll).Quaternion()); };
+	const float Awake = 1.f - G.Sleep, Bob = FMath::Cos(2.f * G.Stride) * 3.f * G.Walk * (1.f - G.Air), Fast = G.Rise > -60.f ? 13.f : 6.f;
+	const float Beat = FMath::Sin(G.Time * Fast) * (G.Rise > -60.f ? 40.f : 9.f) + 10.f, Snatch = FMath::Max(G.Trick, G.bHolding ? 1.f : 0.f);
+	Out[0].AddToTranslation(FVector(0, 0, (-Crouch(G, 70.f) * .8f + Bob) * (1.f - G.Air) * Awake - G.Sink * Awake * .7f - G.Sleep * 62.f + G.Air * FMath::Cos(G.Time * Fast) * 5.f));
+	const float Lean = (-6.f * G.Walk - 10.f * G.Run + G.Nod) * (1.f - G.Air) + G.Air * (-8.f + G.Trick * 24.f) - G.Shove * 26.f;
+	Turn(0, Lean, 0.f, G.Lean * 1.4f);
+	Turn(1, -Lean * .7f - FMath::Sin(2.f * G.Stride) * 10.f * G.Walk * (1.f - G.Air) - G.Air * 22.f - G.Shove * 55.f - G.Sleep * 60.f, FMath::Clamp(G.Turn * .12f, -30.f, 30.f) + FMath::Sin(G.Time * .8f) * 18.f * (1.f - G.Walk) * (1.f - G.Air));
+	Turn(2, G.Air * 16.f + FMath::Sin(G.Time * 1.4f) * 5.f + G.Shove * 20.f, FMath::Sin(G.Time * .8f) * 12.f * (1.f - G.Walk));
+	Turn(3, -Lean * .5f + FMath::Sin(G.Time * 2.6f) * 7.f + G.Air * 8.f, FMath::Sin(G.Time * 1.9f + G.Stride * .5f) * 10.f - FMath::Clamp(G.Turn * .1f, -22.f, 22.f));
+	const float Length = 76.f;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const float S = i ? 1.f : -1.f;
+		const FVector Hip = Out[4 + i].GetTranslation(), Upper(0, 0, -34), Lower(0, 0, -(Length - 34.f));
+		FQuat A, B;
+		WildRig::Leg(Out[0].InverseTransformPosition(FVector(2.f, S * 14.f, 0.f) + WildRig::Foot(G, i * .5f, 18.f)) - Hip, Upper, Lower, 1.f, A, B);
+		Out[4 + i].SetRotation(FQuat::Slerp(FQuat::Slerp(A, Tip(FMath::Lerp(-34.f, 26.f, Snatch)), G.Air), Tip(20.f), G.Sleep));
+		Out[6 + i].SetRotation(FQuat::Slerp(FQuat::Slerp(B, Tip(FMath::Lerp(-30.f, -26.f, Snatch)), G.Air), Tip(-30.f), G.Sleep));
+		const float Open = FMath::Clamp(FMath::Max(G.Air, G.Trick), 0.f, 1.f), Lazy = FMath::Sin(G.Time * 2.f);
+		Out[8 + i].SetRotation(FRotator(0, S * FMath::Lerp(80.f, 4.f, Open), -S * FMath::Lerp(-14.f + 2.f * Lazy, Beat, Open)).Quaternion());
+		Out[10 + i].SetRotation(FRotator(0, S * FMath::Lerp(14.f, 12.f, Open), S * FMath::Lerp(4.f, 10.f - Beat * .55f, Open)).Quaternion());
+	}
+}
+
 /** The taunts: each animal has its own ridiculous dance. */
 static void DanceMoves(EWild Kind, const FGait& G, TArray<FTransform>& Out)
 {
@@ -413,6 +570,18 @@ static void DanceMoves(EWild Kind, const FGait& G, TArray<FTransform>& Out)
 		Add(0, 34.f + Beat * 3.f, Slow * 8.f); Add(1, -6.f, Slow * 16.f); Add(2, -10.f + Beat * 9.f, 0.f, Slow * 12.f);
 		for (int32 i = 0; i < 2; ++i) { Add(4 + i, 40.f + (i ? Beat : -Beat) * 22.f); Add(8 + i, -50.f); Add(6 + i, -34.f); }
 		break;
+	case EWild::Yeti: case EWild::Gorilla:   // drums on its chest
+		Add(0, 14.f, Slow * 8.f); Add(1, 16.f, Slow * 14.f);
+		for (int32 i = 0; i < 2; ++i) { Add(4 + i, 62.f + (i ? Beat : -Beat) * 24.f); Add(6 + i, 84.f); }
+		break;
+	case EWild::Bear: case EWild::Lion:   // rears up and roars
+		Out[0].AddToTranslation(FVector(0, 0, 22.f) * D);
+		Add(0, 40.f + Slow * 5.f); Add(1, 6.f + Beat * 6.f, Slow * 14.f);
+		for (int32 i = 0; i < 2; ++i) { Add(4 + i, 40.f + (i ? Beat : -Beat) * 26.f); Add(6 + i, -40.f); }
+		break;
+	default:
+		Add(2, 14.f + Beat * 8.f, Slow * 22.f); Add(3, 0.f, Beat * 24.f);
+		break;
 	}
 }
 
@@ -441,7 +610,12 @@ void WildRig::Pose(EWild Kind, const FGait& G, TArray<FTransform>& Out)
 	case EWild::Mountain: PoseHoofed(G, Out, 38.f, 66.f); break;
 	case EWild::Savanna: PoseRoo(G, Out); break;
 	case EWild::Swamp:
-	case EWild::Burrow: PoseOtter(G, Out); break;
+	case EWild::Burrow: PoseOtter(G, Out, Kind == EWild::Swamp); break;
+	case EWild::Bear: case EWild::Lion: PoseBear(Kind, G, Out); break;
+	case EWild::Yeti: case EWild::Gorilla: PoseApe(Kind, G, Out); break;
+	case EWild::Gator: PoseGator(G, Out); break;
+	case EWild::Badger: PoseBadger(G, Out); break;
+	case EWild::Phoenix: PosePhoenix(G, Out); break;
 	case EWild::Jungle: PoseMonkey(G, Out); break;
 	case EWild::Ruins: PoseDragon(G, Out); break;
 	}

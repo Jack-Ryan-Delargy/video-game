@@ -36,6 +36,7 @@ private:
 	void DrawPause();
 	FString Words(const FString& Str) const { return HuntWords(this, Str); }
 	/** For a player who is caged or out: who is where, and whom they are watching. */
+	void DrawBeast(const class AHuntCharacter* Me, const class AAnimalCharacter* Deer);
 	void DrawWatch(const class AAnimalCharacter* Mine);
 	/** The team's coins, the key of the shop, and what is working right now. */
 	void DrawShop(const class AHuntCharacter* Me);

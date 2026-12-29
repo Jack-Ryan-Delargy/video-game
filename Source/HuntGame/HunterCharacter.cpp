@@ -103,13 +103,19 @@ void AHunterCharacter::Landed(const FHitResult& Hit)
 {
 	Super::Landed(Hit);
 	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
-	if (GM && Highest - GetActorLocation().Z > 430.f) GM->Fell(this);
+	const float Drop = Highest - GetActorLocation().Z;
+	if (AAnimalCharacter* Thrower = GM ? FlungBy.Get() : nullptr)
+	{
+		FlungBy = nullptr;
+		if (Drop > 160.f && !IsDazed() && !AWildWorld::InLava(GetActorLocation() - FVector(0, 0, 92))) { GM->KnockDown(Thrower, this, TEXT(" was thrown by ") + Thrower->PlayerLabel()); return; }
+	}
+	if (GM && Drop > 430.f) GM->Fell(this);
 }
 
 bool AHunterCharacter::IsFrozen() const
 {
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
-	return Super::IsFrozen() || (GS && GS->Phase == EHuntPhase::Hide) || IsDazed();
+	return Super::IsFrozen() || (GS && GS->Phase == EHuntPhase::Hide) || IsDazed() || HeldBy;
 }
 
 float AHunterCharacter::ReloadFraction() const { return FMath::Clamp((GetWorld()->GetTimeSeconds() - LastShot) / (ReloadSeconds * (IsQuick() ? .45f : 1.f)), 0.f, 1.f); }
@@ -163,6 +169,8 @@ void AHunterCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AHunterCharacter, FreezeReady);
 	DOREPLIFETIME(AHunterCharacter, SmokeReady);
 	DOREPLIFETIME(AHunterCharacter, BurnUntil);
+	DOREPLIFETIME(AHunterCharacter, HeldBy);
+	DOREPLIFETIME(AHunterCharacter, Shake);
 }
 
 void AHunterCharacter::MulticastShoved_Implementation()
@@ -197,6 +205,11 @@ bool AHunterCharacter::FreezeSpot(FVector& Where) const
 	if (!AWildWorld::HasLava()) return false;
 	const FVector Eye = GetPawnViewLocation(), Look = GetBaseAimRotation().Vector();
 	const float Z = AWildWorld::WaterZ();
+	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)   // a phoenix can be frozen in the air
+	{
+		const FVector To = It->GetActorLocation() - Eye;
+		if (It->Kind == EWild::Phoenix && To.Size() < FreezeFar && (To.GetSafeNormal() | Look) > .985f) { Where = It->GetActorLocation(); return true; }
+	}
 	// Walk along the view until it dips into the lava. Looking over it is good enough.
 	FVector Best;
 	bool bFound = false;
@@ -292,7 +305,10 @@ void AHunterCharacter::CastFreeze()
 
 void AHunterCharacter::ServerFreeze_Implementation(FVector_NetQuantize Where)
 {
-	if (IsFrozen() || !bArmed || Carried || FreezeFraction() < .98f || !AWildWorld::HasLava() || FVector::Dist2D(Where, GetActorLocation()) > FreezeFar + 300.f || AWildWorld::Depth(Where.X, Where.Y) < 10.f) return;
+	if (IsFrozen() || !bArmed || Carried || FreezeFraction() < .98f || !AWildWorld::HasLava() || FVector::Dist2D(Where, GetActorLocation()) > FreezeFar + 300.f) return;
+	bool bBird = false;
+	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) bBird |= It->Kind == EWild::Phoenix && FVector::Dist(It->GetActorLocation(), Where) < 450.f;
+	if (!bBird && AWildWorld::Depth(Where.X, Where.Y) < 10.f) return;
 	if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>())
 	{
 		FreezeReady = ServerNow() + FreezeSeconds;
@@ -367,9 +383,39 @@ void AHunterCharacter::OnFootstep(float Speed)
 	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Step", GetActorLocation(), IsLocallyControlled() ? .25f : bRun ? .9f : .5f, bRun ? 3000.f : 1500.f, FMath::FRandRange(.85f, 1.1f));
 }
 
+void AHunterCharacter::Jump()
+{
+	if (HeldBy) { ServerShake(); return; }
+	Super::Jump();
+}
+
+void AHunterCharacter::ServerShake_Implementation()
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (!HeldBy || Now - LastShake < .09f) return;
+	LastShake = Now;
+	Shake += .058f;   // about three seconds of quick tapping
+}
+
+void AHunterCharacter::MoveHeld()
+{
+	const bool bNow = HeldBy != nullptr;
+	if (bNow != bWasHeld)
+	{
+		bWasHeld = bNow;
+		if (bIsCrouched) UnCrouch();
+		SetActorEnableCollision(!bNow);
+		GetCharacterMovement()->StopMovementImmediately();
+		GetCharacterMovement()->SetMovementMode(bNow ? MOVE_None : MOVE_Falling);
+	}
+	if (bNow) SetActorLocation(HeldBy->PreySpot());
+}
+
 void AHunterCharacter::Tick(float Dt)
 {
 	Super::Tick(Dt);
+	if (HasAuthority() && HeldBy && (!IsValid(HeldBy) || HeldBy->Prey != this)) HeldBy = nullptr;
+	MoveHeld();
 	const float Speed = GetVelocity().Size2D();
 	Highest = GetCharacterMovement()->IsFalling() ? FMath::Max(Highest, float(GetActorLocation().Z)) : float(GetActorLocation().Z);
 	if (HasAuthority() && GetWorld()->GetTimeSeconds() > LavaAgainAt && AWildWorld::InLava(GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight())))
@@ -390,11 +436,11 @@ void AHunterCharacter::Tick(float Dt)
 	Kick = FMath::FInterpTo(Kick, 0.f, Dt, 7.f);
 	WoozyBlend = FMath::FInterpTo(WoozyBlend, IsWoozy() ? 1.f : 0.f, Dt, 3.f);
 	const float Clock = GetWorld()->GetTimeSeconds(), Reel = WoozyBlend * FMath::Sin(Clock * 2.6f);
-	const bool bDazed = IsDazed();
-	const float Flail = bBurning ? FMath::Sin(Clock * 19.f) : 0.f;   // arms and legs everywhere
+	const bool bDazed = IsDazed() || (HeldBy && HeldBy->Kind == EWild::Gator);
+	const float Flail = bBurning || HeldBy ? FMath::Sin(Clock * 19.f) : 0.f;   // arms and legs everywhere
 	FallBlend = FMath::FInterpTo(FallBlend, bDazed ? 1.f : 0.f, Dt, bDazed ? 9.f : 4.f);
-	Rig->SetRelativeLocationAndRotation(FVector(-60.f, 0, 22.f) * FallBlend, FRotator(86.f * FallBlend, bBurning && GetCharacterMovement()->IsFalling() ? Clock * 420.f : 0.f, Reel * 14.f + Flail * 9.f));
-	Stars->SetVisibility(bDazed || GetWorld()->GetTimeSeconds() < SparkUntil);
+	Rig->SetRelativeLocationAndRotation(FVector(-60.f, 0, 22.f) * FallBlend, FRotator(86.f * FallBlend, bBurning && GetCharacterMovement()->IsFalling() ? Clock * 420.f : HeldBy && HeldBy->Kind == EWild::Gator ? 90.f : 0.f, Reel * 14.f + Flail * 9.f));
+	Stars->SetVisibility(IsDazed() || GetWorld()->GetTimeSeconds() < SparkUntil);
 	if (HasAuthority() && AWildWorld::Kind == EWild::Ruins && Traps < FreeBlinks && GetWorld()->GetTimeSeconds() > NextBlink) { ++Traps; NextBlink = GetWorld()->GetTimeSeconds() + BlinkSeconds; }
 	Stars->SetRelativeRotation(FRotator(0, GetWorld()->GetTimeSeconds() * 220.f, 0));
 	HeldRifle->SetVisibility(bArmed);
@@ -428,7 +474,7 @@ void AHunterCharacter::Tick(float Dt)
 	Torso->SetRelativeLocation(Hips);
 	Torso->SetRelativeRotation(FRotator(-Forward - Bend * 14.f + AirBlend * (Rising - .5f) * 10.f, HipYaw * .25f - Sway, Gait.Lean * .7f + Gait.Way.Y * Go * 5.f + FMath::Clamp(float(Gait.LastPush.Y) / 500.f, -5.f, 5.f)));
 	const float Pitch = FRotator::NormalizeAxis(GetBaseAimRotation().Pitch);
-	Arms->SetRelativeRotation(FRotator(Pitch * .8f + Kick * 8.f + Forward * .8f + Bend * 14.f + FMath::Cos(2.f * Stride) * 2.5f * Go + AirBlend * Rising * 9.f + (bBurning ? 70.f + Flail * 30.f : 0.f), Sway * .8f - HipYaw * .2f, 0));
+	Arms->SetRelativeRotation(FRotator(Pitch * .8f + Kick * 8.f + Forward * .8f + Bend * 14.f + FMath::Cos(2.f * Stride) * 2.5f * Go + AirBlend * Rising * 9.f + (bBurning || HeldBy ? 70.f + Flail * 30.f : 0.f), Sway * .8f - HipYaw * .2f, 0));
 	Head->SetRelativeRotation(FRotator(Pitch * .6f + Forward * .7f + Bend * 12.f, Sway - HipYaw * .25f + FMath::Clamp(Gait.Turn * .06f, -14.f, 14.f), Gait.Lean * -.5f));
 
 	if (IsLocallyControlled())

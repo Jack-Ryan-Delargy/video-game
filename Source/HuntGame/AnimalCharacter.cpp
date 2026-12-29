@@ -35,7 +35,7 @@ AAnimalCharacter::AAnimalCharacter(const FObjectInitializer& Init, EWild InKind)
 	M->bMaintainHorizontalGroundVelocity = Sp.Slope < 60.f;   // a goat does not run faster up a cliff
 	M->MaxStepHeight = FMath::Min(50.f, Sp.Half * .8f);
 	bUseControllerRotationYaw = false;
-	Trick = Kind == EWild::Forest ? ETrick::Bush : ETrick(int32(ETrick::DropKick) + int32(Kind) - 1);
+	Trick = Kind == EWild::Forest ? ETrick::Bush : IsBeast() ? ETrick(int32(ETrick::Charge) + int32(Kind) - WildCount) : ETrick(int32(ETrick::DropKick) + int32(Kind) - 1);
 
 	Arm = CreateDefaultSubobject<USpringArmComponent>("Arm");
 	Arm->SetupAttachment(GetCapsuleComponent());
@@ -79,6 +79,7 @@ AAnimalCharacter::AAnimalCharacter(const FObjectInitializer& Init, EWild InKind)
 
 	Rig = CreateDefaultSubobject<USceneComponent>("Rig");
 	Rig->SetupAttachment(GetMesh());
+	Rig->SetRelativeScale3D(FVector(Sp.Big));
 	HeldGun = AddPart("Rifle", GetMesh(), FVector::ZeroVector);
 	HeldGun->SetVisibility(false);
 	for (const FBone& B : WildRig::Bones(Kind)) Limbs.Add(AddPart(B.Mesh, B.Parent < 0 ? Rig.Get() : static_cast<USceneComponent*>(Limbs[B.Parent].Get()), B.At));
@@ -109,6 +110,13 @@ UClass* AAnimalCharacter::ClassFor(EWild Kind)
 	case EWild::Jungle: return AMonkey::StaticClass();
 	case EWild::Ruins: return ADragon::StaticClass();
 	case EWild::Burrow: return AGroundhog::StaticClass();
+	case EWild::Bear: return ABearBeast::StaticClass();
+	case EWild::Lion: return ALionBeast::StaticClass();
+	case EWild::Yeti: return AYetiBeast::StaticClass();
+	case EWild::Gator: return AGatorBeast::StaticClass();
+	case EWild::Gorilla: return AGorillaBeast::StaticClass();
+	case EWild::Phoenix: return APhoenixBeast::StaticClass();
+	case EWild::Badger: return ABadgerBeast::StaticClass();
 	default: return AAnimalCharacter::StaticClass();
 	}
 }
@@ -157,12 +165,25 @@ void AAnimalCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AAnimalCharacter, bStone);
 	DOREPLIFETIME(AAnimalCharacter, Bolts);
 	DOREPLIFETIME(AAnimalCharacter, ChanceEnds);
+	DOREPLIFETIME(AAnimalCharacter, BeastEnds);
+	DOREPLIFETIME(AAnimalCharacter, DartsLeft);
+	DOREPLIFETIME(AAnimalCharacter, DartsAll);
+	DOREPLIFETIME(AAnimalCharacter, ChargeUntil);
+	DOREPLIFETIME(AAnimalCharacter, Prey);
+	DOREPLIFETIME(AAnimalCharacter, PreyUntil);
 }
 
 float AAnimalCharacter::SpeedFor(bool bSprint, bool bSneak) const
 {
 	const FSpecies& Sp = Species();
 	float Base = bSneak ? Sp.Sneak : bBush ? 260.f : IsDressed() ? 230.f : bSprint ? Sp.Sprint : Sp.Walk;
+	if (IsBeast())
+	{
+		if (IsSwimming()) Base = bSprint ? 1050.f : 760.f;
+		if (IsCharging()) return 1450.f;
+		if (IsDizzy()) return 190.f;
+		return Prey ? Base * .85f : Base;
+	}
 	if (IsSwimming()) Base = bSneak ? 560.f : bSprint ? 1180.f : 720.f;
 	if (IsInLava()) Base *= .8f;
 	if (IsDigging()) Base = 640.f;
@@ -183,13 +204,13 @@ void AAnimalCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 bool AAnimalCharacter::DartTouches(const FVector& From, const FVector& To, float& Along, EZone* Zone) const
 {
 	Along = 2.f;
-	const float Forgive = IsDiving() ? 10.f : 4.f;   // a dart that brushes the fur counts; under water there are only bubbles to aim at
+	const float Forgive = IsDiving() ? 10.f : 4.f, Big = Species().Big;   // a dart that brushes the fur counts; under water there are only bubbles to aim at
 	auto Test = [&](const USceneComponent* Part, const FVector& A, const FVector& B, float Radius, EZone Where)
 	{
 		FVector OnDart, OnBody;
 		const FTransform& T = Part->GetComponentTransform();
 		FMath::SegmentDistToSegmentSafe(From, To, T.TransformPosition(A), T.TransformPosition(B), OnDart, OnBody);
-		if (FVector::DistSquared(OnDart, OnBody) < FMath::Square(Radius + Forgive))
+		if (FVector::DistSquared(OnDart, OnBody) < FMath::Square(Radius * Big + Forgive))
 		{
 			const float Here = FVector::Dist(From, OnDart) / FMath::Max(1.f, FVector::Dist(From, To));
 			if (Here >= Along) return;
@@ -225,7 +246,7 @@ void AAnimalCharacter::ServerHeadbutt_Implementation(float Yaw)
 	if (IsFrozen() || IsDressed() || Gun || Now < NextButt - .15f) return;
 	NextButt = Now + 1.6f;
 	HitUntil = Now + .4f;
-	HitKind = EHit::Shove;
+	HitKind = IsBeast() ? EHit::Beast : EHit::Shove;
 	bBush = false;
 	LaunchCharacter(FRotator(0, Yaw, 0).Vector() * 850.f + FVector(0, 0, 130), true, true);
 	MulticastAct(false);
@@ -236,6 +257,7 @@ void AAnimalCharacter::MulticastAct_Implementation(bool bTrick)
 	(bTrick ? TrickBlend : ButtBlend) = 1.f;
 	UHuntArt* Art = UHuntArt::Get(this);
 	if (!Art) return;
+	if (IsBeast()) { Art->PlayAt(this, bTrick ? Voice() : FName("S_Leap"), GetActorLocation(), 1.f, bTrick ? 7000.f : 3000.f, bTrick ? 1.f : .6f); return; }
 	const FName Sound = !bTrick ? "S_Leap" : Trick == ETrick::DropKick ? "S_Boing" : Trick == ETrick::Ram ? "S_Bleat" : Trick == ETrick::Fish ? "S_Slap" : Trick == ETrick::Breath ? "S_Breath" : Trick == ETrick::Dig ? "S_Dig" : "S_Leap";
 	Art->PlayAt(this, Sound, GetActorLocation(), bTrick ? 1.f : .6f, bTrick ? 3000.f : 1800.f, bTrick ? 1.f : .8f);
 }
@@ -295,6 +317,7 @@ void AAnimalCharacter::Jump()
 
 void AAnimalCharacter::SneakOn()
 {
+	if (IsBeast()) return;   // too big to hide
 	if (bInTree && Kind == EWild::Jungle) { ServerLeaveTree(GetControlRotation().Yaw); return; }   // let go
 	if (IsSwimming() && Stamina < .15f) return;   // out of breath
 	Super::SneakOn();
@@ -424,9 +447,9 @@ void AAnimalCharacter::Spring(const FVector& Forward)
 
 void AAnimalCharacter::DoTrick()
 {
-	if (!CanAct() || (bInTree && Trick != ETrick::Poop) || IsDressed() || IsDiving() || (Trick == ETrick::Dig && (Gun || IsDizzy())) || (!bBush && !IsDigging() && TrickFraction() < 1.f)) return;
+	if (!CanAct() || (bInTree && Trick != ETrick::Poop) || IsDressed() || IsDiving() || (Trick == ETrick::Dig && (Gun || IsDizzy())) || (!bBush && !IsDigging() && !Prey && TrickFraction() < 1.f)) return;
 	const FVector Aim = GetControlRotation().Vector();
-	if (!HasAuthority()) Spring(Aim.GetSafeNormal2D());
+	if (!HasAuthority()) { if (!IsBeast()) Spring(Aim.GetSafeNormal2D()); else if (!Prey) Lunge(Aim); }
 	ServerTrick(Aim);
 }
 
@@ -435,6 +458,7 @@ void AAnimalCharacter::ServerTrick_Implementation(FVector_NetQuantizeNormal Aim)
 	if (!CanAct() || (bInTree && Trick != ETrick::Poop) || IsDressed() || IsDiving()) return;
 	if (bBush) { bBush = false; TrickReady = ServerNow() + TrickSeconds() * .4f; return; }
 	if (IsDigging()) { PopUp(); return; }
+	if (IsBeast()) { if (Prey || TrickFraction() > .97f) BeastMove(Aim); return; }
 	if (TrickFraction() < .97f || (Trick == ETrick::Dig && (Gun || IsDizzy()))) return;
 	const FVector Forward = Aim.GetSafeNormal2D();
 	const float Now = GetWorld()->GetTimeSeconds();
@@ -493,6 +517,7 @@ void AAnimalCharacter::ServerTrick_Implementation(FVector_NetQuantizeNormal Aim)
 		if (bIsCrouched) UnCrouch();
 		MulticastAct(true);
 		break;
+	default: break;
 	case ETrick::Bush:
 		bBush = true;
 		MulticastSound("S_Rustle", 900.f);
@@ -512,7 +537,7 @@ static float DigRest(const AActor* Me) { const AHuntGameState* GS = Me->GetWorld
 
 float AAnimalCharacter::TrickSeconds() const
 {
-	static const float All[] = {16, 16, 11, 9, 8, 5, 13, 14};
+	static const float All[] = {16, 16, 11, 9, 8, 5, 13, 14, 6, 9, 3.5f, 6, 6, 7, 8};
 	return All[int32(Trick)] * (Trick == ETrick::Dig ? DigRest(this) : 1.f);
 }
 
@@ -572,7 +597,7 @@ void AAnimalCharacter::ServerStruggle_Implementation()
 
 bool AAnimalCharacter::StealGun()
 {
-	if (Gun || bDecoy || !CanAct() || bInTree || IsDiving()) return false;
+	if (Gun || bDecoy || IsBeast() || !CanAct() || bInTree || IsDiving()) return false;
 	Gun = 2;
 	NextGun = GetWorld()->GetTimeSeconds() + .4f;
 	GunUntil = GetWorld()->GetTimeSeconds() + GunSeconds;
@@ -672,8 +697,7 @@ void AAnimalCharacter::ServerTaunt_Implementation()
 void AAnimalCharacter::MulticastTaunt_Implementation()
 {
 	TauntEnds = GetWorld()->GetTimeSeconds() + 2.2f;
-	static const FName Noises[WildCount] = {"S_TauntDeer", "S_TauntRoo", "S_TauntGoat", "S_TauntOtter", "S_TauntMonkey", "S_TauntDragon", "S_TauntHog"};
-	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, Noises[int32(Kind)], GetActorLocation(), 1.f, 9000.f, FMath::FRandRange(.92f, 1.1f));
+	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, Voice(), GetActorLocation(), 1.f, 9000.f, FMath::FRandRange(.92f, 1.1f));
 }
 
 void AAnimalCharacter::Yelp()
@@ -685,8 +709,7 @@ void AAnimalCharacter::Yelp()
 
 void AAnimalCharacter::MulticastYelp_Implementation()
 {
-	static const FName Noises[WildCount] = {"S_TauntDeer", "S_TauntRoo", "S_TauntGoat", "S_TauntOtter", "S_TauntMonkey", "S_TauntDragon", "S_TauntHog"};
-	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, Noises[int32(Kind)], GetActorLocation(), 1.f, 9000.f, FMath::FRandRange(1.45f, 1.7f));
+	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, Voice(), GetActorLocation(), 1.f, 9000.f, FMath::FRandRange(1.45f, 1.7f));
 }
 
 // ---- Lock picking
@@ -700,6 +723,7 @@ void AAnimalCharacter::NewPin()
 void AAnimalCharacter::InteractOn()
 {
 	if (IsFrozen() || bBush) return;
+	if (IsBeast()) { if (Kind == EWild::Lion) Pounce(); else DoTrick(); return; }
 	if (bPicking)
 	{
 		if (FMath::Abs(PickMarker() - PickZone) <= PickWidth() * .5f)
@@ -751,7 +775,7 @@ bool AAnimalCharacter::CanSabotage() const
 {
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
 	const AWildWorld* W = AWildWorld::Get(this);
-	if (!GS || !W || (GS->Phase != EHuntPhase::Hunt && GS->Phase != EHuntPhase::FinalPush) || !CanAct() || bInTree || bDecoy || ServerNow() < GS->PotFixedAt + AHuntGameState::PotRest) return false;
+	if (!GS || !W || (GS->Phase != EHuntPhase::Hunt && GS->Phase != EHuntPhase::FinalPush) || !CanAct() || bInTree || bDecoy || IsBeast() || ServerNow() < GS->PotFixedAt + AHuntGameState::PotRest) return false;
 	if (FVector::Dist2D(W->PotSpot(), GetActorLocation()) > 330.f) return false;
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State == EAnimalState::Cooking) return false;
 	return true;
@@ -913,6 +937,8 @@ void AAnimalCharacter::ServerRules(float Dt)
 	}
 	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
 	if (!GM) return;
+	if (IsBeast()) BeastRules(Dt);
+	if (IsActorBeingDestroyed()) return;
 	if (State == EAnimalState::Carried)
 	{
 		Wriggle = FMath::Max(0.f, Wriggle - Dt * .03f);
@@ -995,7 +1021,7 @@ void AAnimalCharacter::ServerRules(float Dt)
 	if (Now < HitUntil || bFalling)
 	{
 		const EHit Hit = Now < HitUntil ? HitKind : EHit::Above;
-		const float Reach = Hit == EHit::Above ? 170.f : Hit == EHit::Fish ? 250.f : Hit == EHit::Shove ? 185.f : Hit == EHit::PopUp ? 215.f : 200.f;
+		const float Reach = Hit == EHit::Above ? 170.f : Hit == EHit::Fish ? 250.f : Hit == EHit::Shove ? 185.f : Hit == EHit::PopUp ? 215.f : Hit == EHit::Beast ? 150.f + Species().Radius : 200.f;
 		const FVector Ahead = Hit == EHit::Fish ? GetActorForwardVector() : GetVelocity().GetSafeNormal2D();
 		for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It)
 		{
@@ -1003,6 +1029,7 @@ void AAnimalCharacter::ServerRules(float Dt)
 			if (To.Size2D() > Reach || FMath::Abs(To.Z) > 190.f) continue;
 			if (Hit != EHit::Above && Hit != EHit::PopUp && To.Size2D() > 80.f && (To.GetSafeNormal2D() | Ahead) < .2f) continue;
 			GM->HitHunter(this, *It, Hit);
+			if (IsCharging()) continue;   // nothing stops it
 			HitUntil = 0.f;
 			bPouncing = false;
 			break;
@@ -1028,7 +1055,7 @@ void AAnimalCharacter::ServerRules(float Dt)
 AHuntCharacter* AAnimalCharacter::FindInteractTarget() const
 {
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
-	if (State != EAnimalState::Free || !GS || !GS->IsRoundRunning() || IsDigging() || IsInHole()) return nullptr;
+	if (State != EAnimalState::Free || IsBeast() || !GS || !GS->IsRoundRunning() || IsDigging() || IsInHole()) return nullptr;
 	const bool bOpen = GS->Phase == EHuntPhase::Hunt;   // cages lock in the final push, but nobody can lock a pot
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 		if (((It->State == EAnimalState::Caged && bOpen) || It->State == EAnimalState::Cooking) && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 300.f) return *It;
@@ -1048,6 +1075,12 @@ void AAnimalCharacter::OnFootstep(float Speed)
 	if (bSnow && Speed > 40.f) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, 0);   // snow shows even the slowest step
 	if (IsHot() && World) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, 2);   // even when it walks
 	if (IsDigging()) return;
+	if (IsBeast())   // everybody hears it coming
+	{
+		if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, bWet ? "S_Splash" : "S_Hoof", GetActorLocation(), IsLocallyControlled() ? .5f : 1.f, 5500.f, FMath::FRandRange(.42f, .52f));
+		if (World && !bWet && Speed > 300.f) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, 0);
+		return;
+	}
 	if (Speed < 270.f && !IsHurt()) return;
 	if (bWet) { if (!IsDiving()) if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, Kind == EWild::Ruins ? "S_Sizzle" : "S_Splash", GetActorLocation(), IsLocallyControlled() ? .2f : .5f, 2200.f, FMath::FRandRange(.85f, 1.2f)); return; }
 	const bool bRun = Speed > 620.f;
@@ -1068,14 +1101,15 @@ void AAnimalCharacter::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	if (HasAuthority()) ServerRules(Dt);
-	if (Kind == EWild::Ruins && IsLocallyControlled())
+	if (IsCharging() && IsLocallyControlled()) AddMovementInput(FRotator(0, GetControlRotation().Yaw, 0).Vector());
+	if ((Kind == EWild::Ruins || Kind == EWild::Phoenix) && IsLocallyControlled())
 	{
-		const bool bAir = GetCharacterMovement()->IsFalling(), bGlide = bWings && bAir && GetVelocity().Z < 40.f && GlideLeft > 0.f && CanAct() && !IsHurt();
-		GlideLeft = bGlide ? GlideLeft - Dt : bAir ? GlideLeft : GlideSeconds;
+		const bool bBird = Kind == EWild::Phoenix, bAir = GetCharacterMovement()->IsFalling(), bGlide = bWings && bAir && (bBird ? !IsDizzy() : GetVelocity().Z < 40.f) && GlideLeft > 0.f && CanAct() && !IsHurt();
+		GlideLeft = bGlide ? GlideLeft - Dt : bAir ? GlideLeft : bBird ? FlySeconds : GlideSeconds;
 		if (bGlide && !HuntMove()->bWantsGlide) UE_LOG(LogHunt, Log, TEXT("Gliding at height %d"), FMath::RoundToInt(GetActorLocation().Z - AWildWorld::Height(GetActorLocation().X, GetActorLocation().Y)));
 		HuntMove()->bWantsGlide = bGlide;
 	}
-	if (HasAuthority() && HuntMove()->bWantsGlide) bPouncing = true;   // folding the wings above a wizard hurts, but not the dragon
+	if (HasAuthority() && HuntMove()->bWantsGlide && !IsBeast()) bPouncing = true;   // folding the wings above a wizard hurts, but not the dragon
 	if (bInTree) MoveInTree();
 	MoveLifted();
 	// With a gun in its grip an animal faces where its player looks, even when that means walking backwards.
@@ -1098,7 +1132,7 @@ void AAnimalCharacter::Animate(float Dt)
 	auto Ease = [Dt](float& V, float To, float Speed) { V = FMath::FInterpTo(V, To, Dt, Speed); };
 	const bool bSwim = !IsLifted() && IsSwimming() && !GetCharacterMovement()->IsFalling(), bDive = IsDiving();
 	Ease(FloatUp, bSwim ? FMath::Max(0.f, WaterDepth() - (bDive ? 95.f : 40.f)) : 0.f, 7.f);
-	if (Kind != EWild::Burrow) Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, bInTree ? (Kind == EWild::Jungle ? 700.f : 900.f) : 430.f, Dt, 4.f);   // see past the leaves
+	if (Kind != EWild::Burrow) Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, bInTree ? (Kind == EWild::Jungle ? 700.f : 900.f) : IsBeast() ? 660.f : 430.f, Dt, 4.f);   // see past the leaves
 	Arm->TargetOffset.Z = Sp.CameraUp + (bSwim ? FMath::Max(0.f, WaterDepth() - 20.f) : FloatUp);
 	BushCostume->SetVisibility(bBush);
 	const bool bDressed = bHeld ? Gait.Upright > .5f : IsDressed();
@@ -1167,25 +1201,28 @@ void AAnimalCharacter::Animate(float Dt)
 	if (IsLifted()) { Gait.Stride += Dt * 13.f; SpeedBlend = 150.f; }   // legs going nowhere
 	Gait.Walk = FMath::Clamp(SpeedBlend / 300.f, 0.f, 1.f);
 	Gait.Run = FMath::Clamp((SpeedBlend - Sp.Walk) / ((Sp.Sprint - Sp.Walk) * .8f), 0.f, 1.f);
-	WildRig::Move(Gait, WildRig::PaceOf(Sp), IsLifted() || bInTree ? FVector::ZeroVector : GetVelocity(), GetActorRotation().Yaw, bAir && !bInTree, Dt);
+	FPace Pace = WildRig::PaceOf(Sp);
+	Pace.Walk /= Sp.Big; Pace.Run /= Sp.Big;   // the skeleton works in its own size
+	WildRig::Move(Gait, Pace, IsLifted() || bInTree ? FVector::ZeroVector : GetVelocity() / Sp.Big, GetActorRotation().Yaw, bAir && !bInTree, Dt);
 	if (IsLifted()) Gait.Reach = 60.f;
 	// Feet follow the bumps in the ground.
 	{
 		const FVector Me = GetActorLocation();
 		const float Feet = Me.Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), Under = AWildWorld::Height(Me.X, Me.Y);
 		const bool bOnGround = !bAir && !bInTree && !bSwim && !IsLifted() && FMath::Abs(Feet - Under) < 14.f;
-		const int32 First = Kind == EWild::Savanna ? 6 : 4;
-		for (int32 i = 0; i < 4 && Kind != EWild::Swamp && Kind != EWild::Burrow; ++i)
+		const EWild Plan = WildRig::Plan(Kind);
+		const int32 First = Plan == EWild::Savanna ? 6 : 4;
+		for (int32 i = 0; i < 4 && Plan != EWild::Swamp && Plan != EWild::Phoenix; ++i)
 		{
 			float To = 0.f;
 			if (bOnGround)
 			{
 				FVector Home = Placed.IsValidIndex(First + i) ? Placed[0].GetTranslation() + Placed[First + i].GetTranslation() : FVector::ZeroVector;
-				if (Kind == EWild::Savanna) Home.X = 38.f;
-				if (Kind == EWild::Jungle && i > 1) Home.X = 0.f;
+				if (Plan == EWild::Savanna) Home.X = 38.f;
+				if (Plan == EWild::Jungle && i > 1) Home.X = 0.f;
 				Home.Z = 0.f;
 				const FVector Spot = Rig->GetComponentTransform().TransformPosition(Home);
-				To = FMath::Clamp(AWildWorld::Height(Spot.X, Spot.Y) - Under + Feet - Spot.Z, -20.f, 24.f);
+				To = FMath::Clamp(AWildWorld::Height(Spot.X, Spot.Y) - Under + Feet - Spot.Z, -20.f, 24.f) / Sp.Big;
 			}
 			Ease(Gait.Slope[i], To, 18.f);
 		}
@@ -1202,12 +1239,12 @@ void AAnimalCharacter::Animate(float Dt)
 	Ease(Gait.Dance, IsTaunting() && State == EAnimalState::Free && Speed < 200.f ? 1.f : 0.f, 9.f);
 	Gait.Shove = ButtBlend;
 	Gait.Trick = TrickBlend;
-	Gait.bHolding = TrickFraction() >= 1.f && !bIsCrouched && Speed < 60.f;   // shows off its fish, but not while it hides
+	Gait.bHolding = IsBeast() ? Prey != nullptr : TrickFraction() >= 1.f && !bIsCrouched && Speed < 60.f;   // shows off its fish, but not while it hides
 
 	// Lie on the slope, and roll over when asleep.
 	const FVector P = GetActorLocation();
 	FRotator Tilt = FRotator::ZeroRotator;
-	if (!bAir && !bInTree && !bSwim && !IsLifted() && Kind != EWild::Jungle)
+	if (!bAir && !bInTree && !bSwim && !IsLifted() && WildRig::Plan(Kind) != EWild::Jungle)
 	{
 		const FVector N = GetActorRotation().UnrotateVector(AWildWorld::GroundNormal(P.X, P.Y));
 		const float Upright = Kind == EWild::Savanna ? .35f : .8f;

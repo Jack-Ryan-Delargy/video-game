@@ -19,6 +19,8 @@ public:
 private:
 	void PlayHunter(AHunterCharacter* Me, float Dt);
 	void PlayDeer(AAnimalCharacter* Me, float Dt);
+	void PlayBeast(AAnimalCharacter* Me, float Dt);
+	float HeldSince = 0.f, CageUntil = 0.f;
 	/** Walks towards a point, stepping around trees and rocks. */
 	void Steer(ACharacter* Me, const FVector& Goal, float Dt);
 	/** In the groundhogs' hill: finds the way through the tunnels. */

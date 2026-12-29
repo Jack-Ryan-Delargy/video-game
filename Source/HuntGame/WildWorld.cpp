@@ -587,8 +587,10 @@ void AWildWorld::PosePhoto(int32 N)
 	if (Model) Model->Destroy();
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	const FSpecies& Sp = WildRig::Species(Kind);
-	AAnimalCharacter* A = GetWorld()->SpawnActor<AAnimalCharacter>(AAnimalCharacter::ClassFor(Kind), Ground(Camp.X, Camp.Y + 700, Sp.Half), FRotator(0, 60, 0), P);
+	static const bool bBeast = FParse::Param(FCommandLine::Get(), TEXT("HuntBeast"));
+	const EWild Body = bBeast ? BeastOf(Kind) : Kind;
+	const FSpecies& Sp = WildRig::Species(Body);
+	AAnimalCharacter* A = GetWorld()->SpawnActor<AAnimalCharacter>(AAnimalCharacter::ClassFor(Body), Ground(Camp.X, Camp.Y + 700, Sp.Half), FRotator(0, 60, 0), P);
 	if (!A) return;
 	A->GetCharacterMovement()->DisableMovement();
 	FGait G;
@@ -619,10 +621,12 @@ void AWildWorld::PosePhoto(int32 N)
 		G.Walk = 1.f; G.Run = N % 12 > 5;
 		G.Stride = (N % 6) * PI / 3.f;
 	}
+	if (bBeast && !bDance && !bGaits) { G.bHolding = N % 12 == 1; if (N % 12 == 10) { G.Air = 1; G.Trick = .5f; } }
+	else if (bBeast) G.bHolding = false;
 	A->HoldPose(G);
 	Model = A;
 	const FVector Look = FRotator(0, bGaits ? 150.f : 60 + (N % 12 == 0 ? 25 : N % 12 == 1 ? 160 : 70), 0).Vector();
-	const FVector Mid = Ground(Camp.X, Camp.Y + 700, Sp.Half * (bDance ? 1.4f : .95f)), Cam = Mid + Look * (Sp.Half * 2.6f + (bDance ? 330.f : 170.f)) + FVector(0, 0, 45);
+	const FVector Mid = Ground(Camp.X, Camp.Y + 700, Sp.Half * (bDance ? 1.4f : .95f)), Cam = Mid + Look * (Sp.Half * 2.6f + (bDance ? 330.f : bBeast ? 250.f : 170.f)) + FVector(0, 0, 45);
 	Overview->SetWorldLocationAndRotation(Cam, (Mid - Cam).Rotation());
 	Overview->SetFieldOfView(60.f);
 }

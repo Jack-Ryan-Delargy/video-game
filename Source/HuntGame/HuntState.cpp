@@ -100,6 +100,11 @@ void AHuntGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AHuntGameState, bBots);
 	DOREPLIFETIME(AHuntGameState, PlayersWithBots);
 	DOREPLIFETIME(AHuntGameState, HostAddress);
+	DOREPLIFETIME(AHuntGameState, BeastMeter);
+	DOREPLIFETIME(AHuntGameState, BeastStage);
+	DOREPLIFETIME(AHuntGameState, BeastWho);
+	DOREPLIFETIME(AHuntGameState, BeastChoiceEnds);
+	DOREPLIFETIME(AHuntGameState, BeastFrom);
 }
 
 void AHuntGameState::Announce_Implementation(const FString& Text, FName Sound)

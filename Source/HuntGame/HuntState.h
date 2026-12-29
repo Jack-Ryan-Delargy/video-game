@@ -12,6 +12,10 @@ enum class EHuntPhase : uint8 { Lobby, Hide, Hunt, FinalPush, Results };
 UENUM()
 enum class EHuntTeam : uint8 { None, Hunters, Animals };
 
+/** Once a round the animals can fill a meter, and one of them turns into the beast of the map. */
+UENUM()
+enum class EBeast : uint8 { Filling, Choosing, Loose, Done };
+
 enum class ETimes : uint8 { Hide, Round, Final, Cook };
 /** What coins buy in the shop. */
 struct FWare { EIcon Icon; const TCHAR* Name; int32 Price; const TCHAR* Tip; };
@@ -56,7 +60,10 @@ public:
 	UPROPERTY(Replicated) bool bSoup = false;
 	// Server only
 	int32 TimesCaught = 0;
-	int32 LastHunterRound = 0;
+	int32 LastHunterRound = 0, LastBeastRound = -9;
+	/** How much of the beast meter this player filled, and whether they let somebody else have it. */
+	float BeastFill = 0.f;
+	bool bBeastPass = false;
 	float NextBuy = 0.f;
 	FHuntTally Tally;
 };
@@ -79,6 +86,15 @@ public:
 	UFUNCTION(NetMulticast, Reliable) void NewRound();
 	/** Someone shot a wild kangaroo. */
 	UFUNCTION(NetMulticast, Reliable) void WildDown(int32 Index, float Until);
+
+	UPROPERTY(Replicated) float BeastMeter = 0.f;
+	UPROPERTY(Replicated) EBeast BeastStage = EBeast::Filling;
+	/** Who may become it now, or is it. */
+	UPROPERTY(Replicated) TObjectPtr<APlayerState> BeastWho;
+	UPROPERTY(Replicated) float BeastChoiceEnds = 0.f;
+	/** Not before this time. */
+	UPROPERTY(Replicated) float BeastFrom = 0.f;
+	static constexpr float BeastChoice = 9.f, BeastWait = 120.f;
 
 	/** Coins belong to the whole team. Both start every round with nothing. */
 	UPROPERTY(Replicated) int32 HunterCoins = 0;

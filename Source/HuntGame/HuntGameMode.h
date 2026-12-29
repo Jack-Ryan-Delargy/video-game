@@ -31,7 +31,19 @@ public:
 	/** Pays for something in the shop and uses it at once. */
 	bool Buy(class AHuntCharacter* Who, int32 Index);
 	/** An animal found food. */
-	void Eat(AAnimalCharacter* Animal, int32 Worth);
+	void Eat(AAnimalCharacter* Animal, int32 Worth, bool bRisky);
+	/** Part of the beast meter, from 0 to 1. */
+	void FillBeast(AAnimalCharacter* Who, float Part);
+	/** The player who may become the beast says yes, or leaves it to a friend. */
+	void AnswerBeast(APlayerState* Who, bool bYes);
+	/** Time is up: back into the usual animal. */
+	void EndBeast(AAnimalCharacter* Beast);
+	/** The same player in another body, in the same place. */
+	AAnimalCharacter* ChangeBody(AAnimalCharacter* Old, EWild Kind);
+	void SmashCage(AAnimalCharacter* Beast);
+	/** The alligator got a hunter into the water. */
+	void Dunk(AAnimalCharacter* Beast, AHunterCharacter* Hunter);
+	void DropGunOf(AHunterCharacter* Hunter);
 	void Catch(AHunterCharacter* Hunter, AAnimalCharacter* Deer);
 	/** An animal ran into, kicked, slapped or landed on a hunter. Can knock down a hunter who is alone. */
 	void HitHunter(AAnimalCharacter* Animal, AHunterCharacter* Hunter, EHit Hit);
@@ -110,6 +122,9 @@ private:
 	void CountAnimals();
 	void MatchBotCount();
 	void GrowFood(bool bAll);
+	void TickBeast(float Now);
+	void OfferBeast(float Now);
+	AAnimalCharacter* BodyOf(const APlayerState* Who) const;
 	void SpawnFor(AController* C, EHuntTeam Team, int32 Index, int32 TeamSize);
 
 	/** Computer players only, with this PC watching. Used for unattended tests. */

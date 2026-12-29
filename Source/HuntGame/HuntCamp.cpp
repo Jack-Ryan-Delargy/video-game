@@ -75,7 +75,7 @@ void ALunch::Tick(float Dt)
 		return;
 	}
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
-		if (!It->bDecoy && It->CanAct() && !It->IsHurt() && !It->bInTree && !It->bBush && FVector::Dist2D(It->GetActorLocation(), Table()) < 150.f)
+		if (!It->bDecoy && !It->IsBeast() && It->CanAct() && !It->IsHurt() && !It->bInTree && !It->bBush && FVector::Dist2D(It->GetActorLocation(), Table()) < 150.f)
 		{
 			Thief = *It;
 			GS->Announce(It->PlayerLabel() + TEXT(" stole the lunch! Stop that thief"), "S_Whistle");

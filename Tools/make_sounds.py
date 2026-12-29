@@ -94,6 +94,23 @@ br = lowpass(.16); save("S_Breath", 1.1, lambda t: br(noise()) * min(1, t * 6) *
 lv = lowpass(.25); save("S_Lava", 1.5, lambda t: lv(noise()) * math.exp(-t * 3.2) * (1 + .5 * math.sin(2 * math.pi * 21 * t)) + .55 * math.sin(2 * math.pi * (300 * t + 520 * t * t) + 2.5 * math.sin(2 * math.pi * 9 * t)) * min(1, t * 12) * math.exp(-t * 2.4) + .8 * tone(110 - 60 * t, t) * math.exp(-t * 9))
 sz = lowpass(.8); save("S_Sizzle", .7, lambda t: (sz(noise()) - .4 * noise()) * min(1, t * 30) * math.exp(-t * 5) + .35 * tone(170 + 240 * t, t) * math.exp(-t * 13))
 fz = lowpass(.7); save("S_Freeze", 1.3, lambda t: sum(note(t, k * .055, f, 7) for k, f in enumerate((2637, 2093, 2349, 1760, 1976, 1397, 1568, 1175))) * .5 + (fz(noise()) if random.random() < .25 else 0) * math.exp(-t * 4) + .7 * tone(90, t) * math.exp(-max(0, t - .45) * 14) * (1 if t > .45 else 0))
+# The beasts: each has a roar of its own
+def roar(f0, f1, T, rough, breath, amount, wobble=13):
+    v, w = lowpass(amount), lowpass(amount)
+    return lambda t: w(v(buzz(sweep(f0, f1, t, T) + rough * math.sin(2 * math.pi * wobble * t) + rough * .3 * math.sin(2 * math.pi * 31 * t), 16) * (.7 + .3 * math.sin(2 * math.pi * wobble * 2 * t)) + breath * noise())) * min(1, t * 9) * min(1, (T - t) * 2.4)
+save("S_RoarBear", 1.7, roar(88, 52, 1.7, .5, 1.1, .3))
+save("S_RoarLion", 2.2, lambda t, r=roar(104, 60, 2.2, .7, .9, .34, 9): r(t) * (.75 + .25 * math.sin(2 * math.pi * 3.2 * t)))
+save("S_RoarYeti", 1.9, lambda t, r=roar(140, 70, 1.9, .4, 1.6, .36, 17): r(t) + .5 * tone(230 + 120 * math.sin(2.4 * t), t) * min(1, t * 5) * min(1, (1.9 - t) * 2))
+save("S_RoarGator", 1.5, lambda t, r=roar(46, 34, 1.5, .25, 1.5, .5, 23): r(t) * (.5 + .5 * abs(math.sin(2 * math.pi * 14 * t))))
+gd = lowpass(.2)
+def gorilla(t, r=roar(120, 90, .9, .5, .9, .36)):   # a bark, then the chest
+    v = r(t) * (abs(math.sin(2 * math.pi * 2.6 * t)) ** .6) if t < .9 else 0
+    return v + (sum(math.exp(-(t - s) * 26) * (tone(96, t - s) + .5 * gd(noise())) for s in [.75 + k * .11 for k in range(9)] if t > s) * 1.1)
+save("S_RoarGorilla", 1.9, gorilla)
+def screech(t): return (buzz(sweep(1150, 620, t, 1.4) + 1.1 * math.sin(2 * math.pi * 11 * t), 7) * (.7 + .3 * math.sin(2 * math.pi * 47 * t)) + .35 * noise()) * min(1, t * 14) * min(1, (1.4 - t) * 2.6)
+ph = lowpass(.55); save("S_RoarPhoenix", 1.4, lambda t: ph(screech(t)))
+save("S_RoarBadger", 1.3, lambda t, r=roar(170, 110, 1.3, .8, 1.5, .42, 21): r(t))
+cs1 = lowpass(.22); save("S_Crash", .8, lambda t: cs1(noise()) * math.exp(-t * 6) * 1.6 + .9 * tone(92 - 50 * t, t) * math.exp(-t * 9))
 # The groundhogs' hill
 dg = lowpass(.2); save("S_Dig", .5, lambda t: dg(noise()) * (abs(math.sin(2 * math.pi * 4 * t)) ** 3) * (1 + .5 * noise()) * min(1, (.5 - t) * 12))
 pu = lowpass(.3); save("S_PopUp", .6, lambda t: tone(140 + 620 * t, t) * math.exp(-t * 9) + .8 * pu(noise()) * math.exp(-t * 14))

@@ -249,10 +249,46 @@ i.dot(38, 38, 4.6, on=0).dot(62, 38, 4.6, on=0).dot(50, 52, 8, 5, on=0); i.poly(
 i = Icon(); i.poly(*[(50 + 46 * math.cos(a), 74 - (34 if k % 2 else 25) * math.sin(a)) for k in range(13) for a in [math.pi * k / 12]]).line((4, 82), (96, 82), w=9); i.dot(50, 74, 21, 15, on=0)
 for a, b in ((-26, 12), (0, 2), (26, 12)): i.line((50 + a, 36), (50 + a * 1.35, b + 8), w=8)
 icons["dig"] = i
+# The beasts
+i = Icon(); i.dot(50, 54, 38, 36).dot(20, 24, 13).dot(80, 24, 13)
+i.dot(20, 24, 6, on=0).dot(80, 24, 6, on=0)
+for s in (-1, 1): i.poly((50 + s * 8, 48), (50 + s * 27, 38), (50 + s * 24, 52), on=0)
+i.dot(50, 62, 10, 7, on=0).line((50, 66), (50, 76), w=4, on=0).line((36, 78), (64, 78), w=5, on=0).poly((38, 78), (46, 78), (42, 88), on=0).poly((54, 78), (62, 78), (58, 88), on=0); icons["bear"] = i
+i = Icon()
+for k in range(14):
+    a = k * math.pi / 7; i.poly((50 + 30 * math.cos(a - .24), 50 + 30 * math.sin(a - .24)), (50 + 49 * math.cos(a), 50 + 49 * math.sin(a)), (50 + 30 * math.cos(a + .24), 50 + 30 * math.sin(a + .24)))
+i.dot(50, 50, 38)
+i.arc(50, 50, 31, 0, 360, 3); i.d.ellipse(i.s([(20, 20), (80, 80)]), outline=0, width=int(3.4 * N / 100))
+for s in (-1, 1): i.poly((50 + s * 6, 45), (50 + s * 20, 36), (50 + s * 18, 48), on=0)
+i.poly((41, 54), (59, 54), (50, 63), on=0).line((50, 62), (50, 69), w=3.4, on=0).line((40, 72), (50, 68), (60, 72), w=3.6, on=0); icons["lion"] = i
+i = Icon()
+for s in (-1, 1): i.poly((50 + s * 22, 30), (50 + s * 46, 20), (50 + s * 42, 0), (50 + s * 32, 14), (50 + s * 14, 18))
+i.dot(50, 50, 34, 38)
+for k in range(7): x = 20 + k * 10; i.poly((x - 7, 74), (x + 7, 74), (x, 98 - abs(k - 3) * 4))
+i.dot(50, 54, 25, 24, on=0).dot(50, 54, 21, 20)
+for s in (-1, 1): i.poly((50 + s * 4, 50), (50 + s * 16, 42), (50 + s * 14, 54), on=0).poly((50 + s * 9, 66), (50 + s * 15, 66), (50 + s * 12, 56), on=0)
+i.line((36, 67), (64, 67), w=4, on=0); icons["yeti"] = i
+i = Icon(); i.poly((2, 40), (30, 34), (44, 20), (60, 20), (70, 34), (98, 40), (98, 56), (60, 60), (2, 54)).poly((8, 64), (62, 70), (98, 66), (92, 82), (60, 90), (14, 78))
+i.dot(53, 32, 6, on=0)
+for k in range(7): x = 10 + k * 9; i.poly((x, 52), (x + 8, 52), (x + 4, 64)).poly((x + 4, 72), (x + 12, 72), (x + 8, 61))
+i.dot(9, 42, 3, on=0); icons["gator"] = i
+i = Icon(); i.dot(50, 26, 20, 24).dot(50, 48, 36, 34).dot(50, 72, 30, 22)
+for s in (-1, 1): i.dot(50 + s * 38, 50, 9, 12).dot(50 + s * 13, 50, 5, on=0).dot(50 + s * 6, 66, 3.6, on=0)
+i.line((26, 41), (74, 41), w=6, on=0).line((32, 80), (68, 80), w=4.6, on=0); icons["gorilla"] = i
+i = Icon()
+for s in (-1, 1): i.poly((50 + s * 6, 46), (50 + s * 26, 14), (50 + s * 49, 4), (50 + s * 46, 24), (50 + s * 47, 40), (50 + s * 38, 50), (50 + s * 36, 62), (50 + s * 8, 66))
+i.dot(50, 50, 13, 22).dot(50, 24, 9, 10).poly((44, 16), (40, 0), (50, 10), (56, 0), (57, 16)).poly((54, 20), (68, 26), (54, 30)).poly((40, 62), (60, 62), (68, 98), (55, 84), (50, 100), (45, 84), (32, 98)); i.dot(51, 23, 2.4, on=0); icons["phoenix"] = i
+i = Icon(); i.dot(24, 26, 11).dot(76, 26, 11).dot(50, 46, 37, 32).poly((22, 58), (78, 58), (60, 94), (40, 94)).dot(50, 90, 11, 9)
+for s in (-1, 1): i.poly((50 + s * 12, 16), (50 + s * 28, 20), (50 + s * 25, 58), (50 + s * 11, 80), (50 + s * 8, 74), on=0).dot(50 + s * 18, 48, 4)
+i.dot(50, 88, 5, 3.6, on=0); icons["badger"] = i
+i = Icon()
+for k in range(3): x = 26 + k * 24; i.poly((x + 12, 4 + abs(k - 1) * 8), (x + 9, 40), (x - 4, 76), (x - 18, 98 - abs(k - 1) * 8), (x - 9, 60), (x - 1, 30))
+icons["claw"] = i
 ORDER = ["deer", "hunter", "clock", "dart", "net", "bush", "bounce", "taunt", "lock", "tree", "star", "bolt", "paw", "eye", "aim", "friends",
          "kangaroo", "goat", "otter", "monkey", "kick", "ram", "fish", "poop", "map", "shuffle", "swing", "drop",
          "coin", "whistle", "drone", "smoke", "key", "decoy", "food", "reload",
-         "dragon", "wizard", "blink", "spell", "freeze", "flame", "groundhog", "dig"]
+         "dragon", "wizard", "blink", "spell", "freeze", "flame", "groundhog", "dig",
+         "bear", "lion", "yeti", "gator", "gorilla", "phoenix", "badger", "claw"]
 sheet = Image.new("RGBA", (1024, 256 * math.ceil(len(ORDER) / 4)))   # IconRows in LowPoly.h is the number of rows
 for n, name in enumerate(ORDER):
     shape = grow(icons[name].m.resize((400, 400), Image.Resampling.LANCZOS), 5)
