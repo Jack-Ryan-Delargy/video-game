@@ -78,7 +78,8 @@ Q      lay a net trap       E      hold to catch, carry and cook
 - Head: asleep at once, and the most coins. Body: two darts. Foot: a limp.
 - You earn coins for as long as an animal sits in a cage.
 - Shop: a whistle that makes animals yelp, an extra trap, a UAV that puts
-  every animal on a map for a few seconds, faster reloading.
+  every animal on a map for a few seconds (it takes most of the coins you can
+  earn in a round), faster reloading.
 - Hold E at a cage to carry the animal to the cooking pot. If nobody saves it
   in time, it is out for the round.
 
@@ -94,7 +95,7 @@ VOLCANO
 Every map has its own bad weather that makes it hard for hunters to see.
 
 IF IT DOES NOT WORK
-- The main menu must say "version 10 B" for everyone. An older version 10
+- The main menu must say "version 10 C" for everyone. An older version 10
   cannot join a newer one.
 - "Steam is not open": close the game, start Steam, open the game again.
 - Joining fails: check the code, check that everyone has the same version,

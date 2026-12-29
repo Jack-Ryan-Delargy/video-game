@@ -33,7 +33,7 @@ bool AHuntBot::Shop(AHuntCharacter* Me, int32 Index)
 	const AHuntPlayerState* P = GetPlayerState<AHuntPlayerState>();
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
 	const bool bHunter = Cast<AHunterCharacter>(Me) != nullptr;
-	if (Now < NextShop || !P || !GS || GS->Purse(bHunter) < Ware(bHunter, Index).Price) return false;
+	if (Now < NextShop || !P || !GS || GS->Purse(bHunter) < GS->Price(bHunter, Index)) return false;
 	for (const APlayerState* Mate : GS->PlayerArray) if (const AHuntPlayerState* M = Cast<AHuntPlayerState>(Mate)) if (!M->IsABot() && M->Team == P->Team) return false;   // people decide what their team buys
 	NextShop = Now + FMath::FRandRange(6.f, 15.f);
 	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();

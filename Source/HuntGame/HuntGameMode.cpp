@@ -396,9 +396,9 @@ bool AHuntGameMode::Buy(AHuntCharacter* Who, int32 Index)
 	AAnimalCharacter* Animal = Cast<AAnimalCharacter>(Who);
 	const float Now = State()->GetServerWorldTimeSeconds();
 	if (!P || Index < 0 || Index >= WareCount || !State()->IsRoundRunning() || Now < P->NextBuy) return false;
-	const FWare& W = Ware(Hunter != nullptr, Index);
+	const int32 Price = State()->Price(Hunter != nullptr, Index);
 	int32& Purse = State()->Purse(Hunter != nullptr);
-	if (Purse < W.Price || (Hunter ? Hunter->IsFrozen() : !Animal->CanAct())) return false;
+	if (Purse < Price || (Hunter ? Hunter->IsFrozen() : !Animal->CanAct())) return false;
 	if (Hunter) switch (EHunterWare(Index))
 	{
 	case EHunterWare::Whistle:
@@ -453,13 +453,13 @@ bool AHuntGameMode::Buy(AHuntCharacter* Who, int32 Index)
 		break;
 	}
 	}
-	Purse -= W.Price;
-	P->Tally.Spent += W.Price;
+	Purse -= Price;
+	P->Tally.Spent += Price;
 	State()->ForceNetUpdate();
 	P->NextBuy = Now + .5f;
 	P->ForceNetUpdate();
 	Who->ForceNetUpdate();
-	UE_LOG(LogHunt, Log, TEXT("%s bought %s, %d coins left"), *Who->PlayerLabel(), W.Name, Purse);
+	UE_LOG(LogHunt, Log, TEXT("%s bought %s, %d coins left"), *Who->PlayerLabel(), Ware(Hunter != nullptr, Index).Name, Purse);
 	return true;
 }
 

@@ -43,7 +43,7 @@ void SHuntShop::Construct(const FArguments& Args, AHuntPlayerController* InOwner
 			SNew(SBox).WidthOverride(236).HeightOverride(286)
 			[
 				SNew(SButton).ButtonStyle(&ShopCard).IsFocusable(false).ContentPadding(FMargin(18, 16, 18, 14)).HAlign(HAlign_Fill)
-				.IsEnabled_Lambda([this, i] { const AHuntGameState* G = Game(); return G && G->Purse(bHunter) >= Ware(bHunter, i).Price; })
+				.IsEnabled_Lambda([this, i] { const AHuntGameState* G = Game(); return G && G->Purse(bHunter) >= G->Price(bHunter, i); })
 				.OnClicked_Lambda([this, i] { if (Owner.IsValid()) Owner->BuyWare(i); return FReply::Handled(); })
 				[
 					SNew(SVerticalBox)
@@ -54,7 +54,7 @@ void SHuntShop::Construct(const FArguments& Args, AHuntPlayerController* InOwner
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SImage).Image(Art->Icon(EIcon::Coin, 40.f, ShopGold))]
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6, 0, 0, 2)[SNew(STextBlock).Font(ShopFont(20)).ColorAndOpacity(ShopGold).Text(FText::AsNumber(W.Price))]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6, 0, 0, 2)[SNew(STextBlock).Font(ShopFont(20)).ColorAndOpacity(ShopGold).Text_Lambda([this, i] { const AHuntGameState* G = Game(); return FText::AsNumber(G ? G->Price(bHunter, i) : Ware(bHunter, i).Price); })]
 					]
 				]
 			]

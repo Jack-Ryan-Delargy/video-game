@@ -104,6 +104,8 @@ public:
 	bool ShowsPodium() const { return Phase == EHuntPhase::Results && Podium.Num() > 0 && SecondsLeft() > 9.f; }
 	int32 Earned(bool bHunters) const { return bHunters ? HunterEarned : AnimalEarned; }
 	int32 Most(bool bHunters) const { return bHunters ? HunterMost : AnimalMost; }
+	/** What something costs now. The UAV takes about three quarters of all that the hunters can earn in a round, so they get it once at most. */
+	int32 Price(bool bHunters, int32 Index) const { return bHunters && Index == int32(EHunterWare::Uav) ? FMath::RoundToInt(HunterMost * .73f / 5.f) * 5 : Ware(bHunters, Index).Price; }
 	/** Host: empties both purses and works out the limits and rates that keep these team sizes even. */
 	void NewPurses(int32 Hunters, int32 Animals, float Seconds);
 	/** Host: into the purse, up to the limit. Parts of a coin are kept until they make a whole one. */
