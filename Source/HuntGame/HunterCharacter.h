@@ -14,7 +14,7 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
-	virtual float SpeedFor(bool bSprint, bool bSneak) const override { return (bSneak ? 190.f : bSprint ? 690.f : 440.f) * Wading() * (IsWoozy() ? .55f : 1.f); }
+	virtual float SpeedFor(bool bSprint, bool bSneak) const override { return (bSneak ? 190.f : Carried ? 370.f : bSprint ? 690.f : 440.f) * Wading() * (IsWoozy() ? .55f : 1.f); }
 	/** Deep water slows people down a lot. */
 	float Wading() const;
 	virtual void Landed(const FHitResult& Hit) override;
@@ -37,6 +37,8 @@ public:
 	/** Server: shoved by a deer. Restarts the reload on every PC. */
 	UFUNCTION(NetMulticast, Reliable) void MulticastShoved();
 	UPROPERTY(Replicated) bool bArmed = true;
+	/** An animal on the way to the pot. Both hands are full. */
+	UPROPERTY(Replicated) TObjectPtr<class AAnimalCharacter> Carried;
 	UPROPERTY(Replicated) int32 Traps = 2;
 	UPROPERTY(Replicated) float DazedUntil = 0.f;
 	/** Dizzy from a slap with a fish. */

@@ -266,6 +266,22 @@ void AWildWorld::BuildCamp()
 	AddInstances("Flame", {At(0, -150, 0)}, false, false, 0);
 	AddInstances("Crate", {At(-330, -330, 12), At(-420, -360, 50), At(380, -330, 30), At(-370, -340, 70, .01f)}, true, true, 0);
 	AddInstances("Log", {At(-190, -130, 5, .5f), At(190, -130, -8, .5f)}, true, true, 0);
+	// The pot goes on the emptiest flat, dry spot in a ring around the camp.
+	float Best = -1e9f;
+	for (int32 i = 0; i < 240; ++i)
+	{
+		const FVector2D P = Camp + FVector2D(FRotator(0, 25.f + i % 40 * 3.25f, 0).Vector()) * (4600.f + i / 40 * 320.f);
+		const FVector G = Ground(P.X, P.Y);
+		if (FMath::Abs(P.X) > PlayHalfSize - 1200.f || Depth(P.X, P.Y) > 0.f) continue;
+		float Room = 700.f, Rough = 0.f;
+		for (const FVector& O : Obstacles) Room = FMath::Min(Room, float(FVector2D::Distance(P, FVector2D(O.X, O.Y)) - O.Z));
+		for (const FVector& B : Bushes) Room = FMath::Min(Room, float(FVector2D::Distance(P, FVector2D(B.X, B.Y))) - 60.f);
+		for (int32 k = 0; k < 8; ++k) { const FVector E = G + FRotator(0, k * 45.f, 0).Vector() * 170.f; Rough = FMath::Max(Rough, FMath::Abs(Height(E.X, E.Y) - float(G.Z))); }
+		if (Room - Rough * 5.f > Best) { Best = Room - Rough * 5.f; Pot = G; }
+	}
+	AddInstances("Pot", {FTransform(Pot)}, true, true, 0);
+	AddInstances("PotFire", {FTransform(Pot)}, false, true, 0);
+	AddInstances("PotFlame", {FTransform(FQuat::Identity, Pot - FVector(0, 0, 6), FVector(1.25f, 1.25f, .72f))}, false, false, 0);
 	FireLight->SetWorldLocation(Ground(Cx, Cy - 150, 90));
 	const FVector Eye = Ground(Cx + 900, Cy + 1050, 330);
 	Overview->SetWorldLocationAndRotation(Eye, (Ground(Cx - 100, Cy - 250, 160) - Eye).Rotation());
@@ -538,8 +554,8 @@ void AWildWorld::Tick(float DeltaSeconds)
 	{
 		struct FStorm { float Thick, Most, Sun; FLinearColor Colour; };
 		static const FStorm Storms[WildCount] = {
-			{.24f, .985f, .5f, FLinearColor(.5f, .54f, .56f)}, {.3f, .985f, .6f, FLinearColor(.62f, .38f, .17f)}, {.16f, .97f, 1.f, FLinearColor(.5f, .58f, .7f)},
-			{.75f, .99f, .7f, FLinearColor(.3f, .36f, .27f)}, {.17f, .96f, .3f, FLinearColor(.24f, .31f, .33f)}};
+			{.6f, .99f, .5f, FLinearColor(.5f, .54f, .56f)}, {.75f, .99f, .6f, FLinearColor(.62f, .38f, .17f)}, {.32f, .98f, .8f, FLinearColor(.5f, .58f, .7f)},
+			{.75f, .99f, .7f, FLinearColor(.3f, .36f, .27f)}, {.34f, .97f, .3f, FLinearColor(.24f, .31f, .33f)}};
 		const FStorm& W = Storms[int32(Kind)];
 		WeatherSeen = Seen;
 		for (UStaticMeshComponent* C : Snow) if (C && PC && PC->PlayerCameraManager) C->SetWorldLocation(PC->PlayerCameraManager->GetCameraLocation());
@@ -553,6 +569,14 @@ void AWildWorld::Tick(float DeltaSeconds)
 	{
 		if (Force > .7f && !bSwept) { bSwept = true; ClearTracks(); }
 		if (Force < .1f) bSwept = false;
+	}
+	static const bool bPot = FParse::Param(FCommandLine::Get(), TEXT("HuntPot"));   // test pictures of the pot, or of whoever is being carried to it
+	if (bPot)
+	{
+		FVector At = Pot + FVector(0, 0, 130);
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State == EAnimalState::Carried) At = It->GetActorLocation();
+		const FVector Cam = At + FRotator(0, Now * 25.f, 0).Vector() * 420.f + FVector(0, 0, 110);
+		Overview->SetWorldLocationAndRotation(Cam, (At - Cam).Rotation());
 	}
 	if (Now < NextTrackSweep) return;
 	NextTrackSweep = Now + 1.f;

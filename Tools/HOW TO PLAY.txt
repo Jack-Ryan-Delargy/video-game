@@ -1,5 +1,5 @@
-HOW TO PLAY TOGETHER
-====================
+UNFAIR GAME: HOW TO PLAY TOGETHER
+=================================
 
 WHAT YOU NEED
 - A Windows 10 or 11 PC. A gaming PC or gaming laptop runs it best.
@@ -10,7 +10,7 @@ START THE GAME
 1. Right-click the zip file you downloaded and choose "Extract All".
    Do not run the game from inside the zip.
 2. Open Steam and sign in.
-3. Open the extracted folder and run HuntGame.exe.
+3. Open the extracted folder and run Unfair Game.exe.
 4. Windows may say it "protected your PC", because this is a homemade game
    without a paid certificate. Click "More info", then "Run anyway".
 5. If it offers to install Microsoft files, say yes. That happens once.
@@ -30,22 +30,41 @@ FRIENDS
 3. Joining can take up to half a minute.
 
 IN THE LOBBY
-T      choose hunters or animals
+T      choose hunters or animals. Any mix works, such as 3 against 1
 M      next map (host)
 R      pick your deer trick: bush costume or mega bounce (forest)
 B      computer players on or off (host)
+6 to 9 change the time limits (host)
 Enter  start the round (host)
+
+IN THE GAME, FOR EVERYONE
+1 to 4       buy something from the shop at the bottom of the screen
+Left, right  mouse speed
+Esc          mouse speed and leaving. The host can also change the map and
+             the time limits here, and nobody gets disconnected.
 
 ANIMALS
 Space  leap                 Click  shove a hunter
 Q      your silly trick     G      taunt (everyone nearby hears it)
-E      climb a tree, or pick the lock of a cage
-Knock a lone hunter down and they drop their dart gun. Run over it to steal
-it: you get one wild shot, and the next click throws it at them.
+E      climb a tree, or pick a lock
+- Food gives you coins. The best food is near the hunters' camp.
+- Shop: a lock that needs one pin, a decoy, a speed boost, a smoke bomb.
+- Knock a lone hunter down and they drop their dart gun. Run over it to steal
+  it: you have ten seconds for one wild shot and one good throw.
+- Being carried to the pot? Tap Space to wriggle free. Friends can also bump
+  the hunter, or pull you out of the soup before the timer ends.
 
 HUNTERS
 Click  fire a dart          Right click  scope
-Q      lay a net trap       E      hold to catch a sleeping animal
+Q      lay a net trap       E      hold to catch, carry and cook
+- Head: asleep at once, and the most coins. Body: two darts. Foot: a limp.
+- You earn coins for as long as an animal sits in a cage.
+- Shop: a whistle that makes animals yelp, an extra trap, a UAV that puts
+  every animal on a map for a few seconds, faster reloading.
+- Hold E at a cage to carry the animal to the cooking pot. If nobody saves it
+  in time, it is out for the round.
+
+Every map has its own bad weather that makes it hard for hunters to see.
 
 IF IT DOES NOT WORK
 - "Steam is not open": close the game, start Steam, open the game again.

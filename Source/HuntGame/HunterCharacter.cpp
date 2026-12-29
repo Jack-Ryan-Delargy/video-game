@@ -90,7 +90,7 @@ float AHunterCharacter::ReloadFraction() const { return FMath::Clamp((GetWorld()
 
 void AHunterCharacter::Fire()
 {
-	if (IsFrozen() || !bArmed || ReloadFraction() < 1.f) return;
+	if (IsFrozen() || !bArmed || Carried || ReloadFraction() < 1.f) return;
 	ShotEffects();
 	// From the camera itself, so that the dart follows the crosshair exactly, also while crouching.
 	ServerFire(Camera->GetComponentLocation(), GetBaseAimRotation().Vector());
@@ -100,7 +100,7 @@ void AHunterCharacter::ServerFire_Implementation(FVector_NetQuantize From, FVect
 {
 	// A little slack, because messages do not arrive perfectly evenly.
 	const bool bRemote = !IsLocallyControlled();
-	if (IsFrozen() || !bArmed || (bRemote && ReloadFraction() < .92f) || FVector::Dist(From, GetActorLocation()) > 300.f) return;
+	if (IsFrozen() || !bArmed || Carried || (bRemote && ReloadFraction() < .92f) || FVector::Dist(From, GetActorLocation()) > 300.f) return;
 	LastShot = GetWorld()->GetTimeSeconds();
 	UE_LOG(LogHunt, Verbose, TEXT("%s fired from %s"), *PlayerLabel(), *From.ToCompactString());
 	FActorSpawnParameters P;
@@ -126,6 +126,7 @@ void AHunterCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AHunterCharacter, bArmed);
+	DOREPLIFETIME(AHunterCharacter, Carried);
 	DOREPLIFETIME(AHunterCharacter, Traps);
 	DOREPLIFETIME(AHunterCharacter, DazedUntil);
 	DOREPLIFETIME(AHunterCharacter, SpinUntil);
@@ -155,12 +156,12 @@ bool AHunterCharacter::PickUp(EHuntItem Item)
 
 void AHunterCharacter::MulticastPickedUp_Implementation() { if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Tick", GetActorLocation(), 1.f, 1500.f); }
 
-void AHunterCharacter::PlaceTrap() { if (!IsFrozen() && Traps > 0) ServerPlaceTrap(); }
+void AHunterCharacter::PlaceTrap() { if (!IsFrozen() && !Carried && Traps > 0) ServerPlaceTrap(); }
 
 void AHunterCharacter::ServerPlaceTrap_Implementation()
 {
 	const FVector P = GetActorLocation() + GetActorForwardVector() * 130.f;
-	if (IsFrozen() || Traps <= 0 || GetCharacterMovement()->IsFalling() || FVector2D::Distance(FVector2D(P), AWildWorld::Camp) < 1500.f || AWildWorld::Depth(P.X, P.Y) > 10.f) return;
+	if (IsFrozen() || Carried || Traps <= 0 || GetCharacterMovement()->IsFalling() || FVector2D::Distance(FVector2D(P), AWildWorld::Camp) < 1500.f || AWildWorld::Depth(P.X, P.Y) > 10.f) return;
 	--Traps;
 	const FVector N = AWildWorld::GroundNormal(P.X, P.Y);
 	GetWorld()->SpawnActor<ANetTrap>(AWildWorld::Ground(P.X, P.Y, 4.f), FQuat::FindBetweenNormals(FVector::UpVector, N).Rotator());
@@ -169,14 +170,25 @@ void AHunterCharacter::ServerPlaceTrap_Implementation()
 
 AHuntCharacter* AHunterCharacter::FindInteractTarget() const
 {
+	const AWildWorld* W = AWildWorld::Get(this);
+	bool bPotFull = false;
+	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) bPotFull |= It->State == EAnimalState::Cooking;
+	if (Carried) return W && !bPotFull && FVector::Dist2D(W->PotSpot(), GetActorLocation()) < 330.f ? Carried.Get() : nullptr;
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 		if ((It->State == EAnimalState::Asleep || (It->State == EAnimalState::Free && It->IsTangled())) && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 260.f) return *It;
+	if (!bPotFull) for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
+		if (It->State == EAnimalState::Caged && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 270.f) return *It;
 	return nullptr;
 }
 
 void AHunterCharacter::FinishInteract(AHuntCharacter* Target)
 {
-	if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->Catch(this, CastChecked<AAnimalCharacter>(Target));
+	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
+	AAnimalCharacter* Animal = CastChecked<AAnimalCharacter>(Target);
+	if (!GM) return;
+	if (Animal == Carried) GM->Cook(this, Animal);
+	else if (Animal->State == EAnimalState::Caged) GM->Lift(this, Animal);
+	else GM->Catch(this, Animal);
 }
 
 void AHunterCharacter::OnFootstep(float Speed)
@@ -233,7 +245,7 @@ void AHunterCharacter::Tick(float Dt)
 		const float Lower = (1.f - ReloadFraction()) * 9.f;   // the rifle dips while reloading
 		ViewRifle->SetRelativeLocation(FVector(30 - Kick * 9.f, 13 + FMath::Cos(Stride) * Swing * .03f, -15 - Lower + FMath::Abs(FMath::Sin(Stride)) * Swing * .04f));
 		ViewRifle->SetRelativeRotation(FRotator(Kick * 7.f - Lower * 1.5f, 0, 0));
-		ViewRifle->SetVisibility(!bZoom && bArmed);
+		ViewRifle->SetVisibility(!bZoom && bArmed && !Carried);
 	}
 }
 
@@ -306,7 +318,7 @@ void ADart::Tick(float Dt)
 		float Along;
 		EZone Where = EZone::Body;
 		if (bWild && !Bounces && *It == GetInstigator()) continue;   // after a bounce it can hit whoever fired it
-		if (It->State != EAnimalState::Caged && It->DartTouches(From, To, Along, &Where) && Along < First) { First = Along; Body = *It; Zone = Where; }
+		if (!It->IsHeld() && It->DartTouches(From, To, Along, &Where) && Along < First) { First = Along; Body = *It; Zone = Where; }
 	}
 	if (bWild) for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It)
 	{

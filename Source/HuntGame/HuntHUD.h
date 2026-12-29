@@ -31,6 +31,8 @@ private:
 	void DrawAim(const class AHunterCharacter* Hunter);
 	void DrawLobby();
 	void DrawPause();
+	/** The four time limits. The host changes them with the keys 6 to 9. */
+	void DrawTimes(float Mid, float Y);
 	/** Coins, and what they buy with the keys 1 to 4. */
 	void DrawShop(const class AHuntCharacter* Me);
 	/** The whole map from above, while a UAV is in the air. */

@@ -113,10 +113,10 @@ void AMenuPlayerController::BeginPlay()
 		]);
 	HelpBoard = Board(
 		SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 50, 0)[Controls(TEXT("Hunters"), EIcon::Hunter, Orange, TEXT("Put animals to sleep with two darts, then carry them off to the cages. Stay near your team."), {
-			{TEXT("Click"), TEXT("Fire a dart")}, {TEXT("R. click"), TEXT("Look through the scope")}, {TEXT("Q"), TEXT("Lay a net trap")}, {TEXT("E"), TEXT("Hold to catch a sleeping animal")}, {TEXT("Shift"), TEXT("Run")}, {TEXT("Ctrl"), TEXT("Sneak")}})]
-		+ SHorizontalBox::Slot().AutoWidth()[Controls(TEXT("Animals"), EIcon::Deer, Green, TEXT("Keep at least half your team free until time runs out. Gang up on hunters who wander off alone."), {
-			{TEXT("Click"), TEXT("Shove a hunter")}, {TEXT("Space"), TEXT("Leap, or swing to the next tree")}, {TEXT("Q"), TEXT("Your animal's silly trick")}, {TEXT("E"), TEXT("Climb a tree, or pick a cage lock")}, {TEXT("Shift"), TEXT("Run")}, {TEXT("Ctrl"), TEXT("Lie low, graze or dive")}})]);
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 50, 0)[Controls(TEXT("Hunters"), EIcon::Hunter, Orange, TEXT("A dart in the head puts an animal to sleep, in the body it takes two. Caged animals earn you coins. Carry one to the pot to get rid of it."), {
+			{TEXT("Click"), TEXT("Fire a dart")}, {TEXT("R. click"), TEXT("Look through the scope")}, {TEXT("Q"), TEXT("Lay a net trap")}, {TEXT("E"), TEXT("Hold to catch, carry and cook")}, {TEXT("1 to 4"), TEXT("Spend coins in the shop")}, {TEXT("Shift"), TEXT("Run")}, {TEXT("Ctrl"), TEXT("Sneak")}})]
+		+ SHorizontalBox::Slot().AutoWidth()[Controls(TEXT("Animals"), EIcon::Deer, Green, TEXT("Keep at least half your team free until time runs out. Eat food for coins, gang up on lone hunters, and save friends from the pot."), {
+			{TEXT("Click"), TEXT("Shove a hunter")}, {TEXT("Space"), TEXT("Leap, or swing to the next tree")}, {TEXT("Q"), TEXT("Your animal's silly trick")}, {TEXT("E"), TEXT("Climb a tree, or pick a lock")}, {TEXT("1 to 4"), TEXT("Spend coins in the shop")}, {TEXT("Shift"), TEXT("Run")}, {TEXT("Ctrl"), TEXT("Lie low, graze or dive")}})]);
 	JoinBoard->SetVisibility(EVisibility::Collapsed);
 	SettingsBoard = Board(
 		SNew(SBox).WidthOverride(560)
@@ -177,7 +177,7 @@ void AMenuPlayerController::BeginPlay()
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Join a friend"), EIcon::Friends, [this, Toggle] { Toggle(JoinBoard); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("How to play"), EIcon::Eye, [this, Toggle] { Toggle(HelpBoard); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Settings"), EIcon::Aim, [this, Toggle] { Toggle(SettingsBoard); })]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Quit"), EIcon::Bounce, [this] { UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false); })]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Quit"), EIcon::Drop, [this] { UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false); })]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[JoinBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[HelpBoard.ToSharedRef()]

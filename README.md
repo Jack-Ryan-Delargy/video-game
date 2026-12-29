@@ -1,6 +1,6 @@
-# video-game
+# Unfair Game
 
-Hunters vs Animals: a team game where friends hunt each other in the wilderness. Five maps, each with its own animal: forest (deer), savanna (kangaroo), snowy mountain (goat), swamp (otter) and jungle (monkey).
+Hunters against animals: a team game where friends hunt each other in the wilderness. Five maps, each with its own animal: forest (deer), savanna (kangaroo), snowy mountain (goat), swamp (otter) and jungle (monkey).
 
 Made with Unreal Engine 5.2.
 
@@ -14,7 +14,9 @@ Made with Unreal Engine 5.2.
 
 ## Changing the feel of the chase
 
-- Round, hiding and final push lengths: `Config/DefaultGame.ini`
+- Time limits: the host sets them in the game. The first values are in `Config/DefaultGame.ini`
+- Shop: prices in `HuntState.cpp`, effects in `Buy` in `HuntGameMode.cpp`
+- Weather: `Storms` in `WildWorld.cpp`
 - Speeds: `SpeedFor` in `HunterCharacter.h` and the table in `WildRig.cpp`
 - Dart and sleep times: `DartHit` in `HuntGameMode.cpp`
 
@@ -32,6 +34,10 @@ Add these to `UnrealEditor-Cmd.exe HuntGame.uproject /Game/Maps/Forest -game`:
 - `-HuntAuto -HuntRole=deer` (or `hunter`): start at once on that team
 - `-HuntRound=60 -HuntHide=6 -HuntFinal=12`: shorter rounds, in seconds
 - `-HuntCaged`: start the hunt with one computer deer caged
+- `-HuntSoup`: and put it in the pot (with `-HuntCarry`, only onto a hunter's shoulders)
+- `-HuntPot`: a camera on the pot
+- `-HuntCoins=99 -HuntShop`: coins for everyone, and buy everything in turn
+- `-HuntStorm`: bad weather all the time
 - `-HuntDrive`: moves the player automatically
 - `-HuntShots=6`: a screenshot every 6 seconds, saved in `Saved/Shots`
 - `-HuntShotTest`: fires thousands of test shots and counts those stopped by something that isn't drawn there

@@ -13,6 +13,7 @@
 #include "HuntSteam.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Misc/Parse.h"
 #include "SocketSubsystem.h"
 
@@ -27,13 +28,35 @@ AHuntGameMode::AHuntGameMode()
 	SpectatorClass = nullptr;
 }
 
+static const TCHAR* TimeNames[] = {TEXT("HideTime"), TEXT("RoundTime"), TEXT("FinalTime"), TEXT("CookTime")};
+
+void AHuntGameMode::NextTime(ETimes Which)
+{
+	static const TArray<int32> Choices[] = {{15, 30, 45, 60, 90, 120}, {240, 300, 360, 480, 600, 720, 900, 1200}, {30, 60, 90, 120}, {20, 30, 45, 60, 90, 120}};
+	const TArray<int32>& All = Choices[int32(Which)];
+	int32& Value = State()->Times[int32(Which)];
+	int32 Next = All[0];
+	for (int32 V : All) if (V > Value) { Next = V; break; }
+	Value = Next;
+	State()->ForceNetUpdate();
+	GConfig->SetInt(TEXT("HuntGame"), TimeNames[int32(Which)], Value, GGameUserSettingsIni);   // for the next game too
+	GConfig->Flush(false, GGameUserSettingsIni);
+}
+
 void AHuntGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 	const TCHAR* Cmd = FCommandLine::Get();
-	FParse::Value(Cmd, TEXT("HuntRound="), RoundSeconds);
-	FParse::Value(Cmd, TEXT("HuntHide="), HideSeconds);
-	FParse::Value(Cmd, TEXT("HuntFinal="), FinalPushSeconds);
+	float* Limits[] = {&HideSeconds, &RoundSeconds, &FinalPushSeconds, &CookSeconds};
+	static const TCHAR* Switches[] = {TEXT("HuntHide="), TEXT("HuntRound="), TEXT("HuntFinal="), TEXT("HuntCook=")};
+	State()->Times.Empty();
+	for (int32 i = 0; i < 4; ++i)
+	{
+		int32 Saved = 0;
+		if (GConfig->GetInt(TEXT("HuntGame"), TimeNames[i], Saved, GGameUserSettingsIni) && Saved > 0) *Limits[i] = FMath::Clamp(Saved, 10, 1200);
+		FParse::Value(Cmd, Switches[i], *Limits[i]);
+		State()->Times.Add(FMath::RoundToInt(*Limits[i]));
+	}
 	bWatchOnly = FParse::Param(Cmd, TEXT("HuntWatch"));
 	bAutoStart = bWatchOnly || FParse::Param(Cmd, TEXT("HuntAuto"));
 
@@ -110,6 +133,9 @@ void AHuntGameMode::MatchBotCount()
 void AHuntGameMode::StartRound()
 {
 	if (State()->IsRoundRunning()) return;
+	HideSeconds = State()->TimeOf(ETimes::Hide);
+	RoundSeconds = State()->TimeOf(ETimes::Round);
+	FinalPushSeconds = State()->TimeOf(ETimes::Final);
 	ClearPawns();
 	MatchBotCount();
 	TArray<AController*> Everyone;
@@ -177,7 +203,7 @@ void AHuntGameMode::SpawnFor(AController* C, EHuntTeam Team, int32 Index, int32 
 void AHuntGameMode::CountAnimals()
 {
 	int32 Free = 0;
-	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State != EAnimalState::Caged && It->GetController()) ++Free;
+	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (!It->IsHeld() && It->GetController()) ++Free;
 	State()->AnimalsFree = Free;
 }
 
@@ -278,6 +304,7 @@ void AHuntGameMode::DartHit(AHuntCharacter* Hunter, AAnimalCharacter* Deer, EZon
 	}
 	if (Cast<AAnimalCharacter>(Hunter)) State()->Announce(Hunter == Deer ? Deer->PlayerLabel() + TEXT(" shot itself!") : Hunter->PlayerLabel() + TEXT(" shot its own friend!"), NAME_None);
 	const float Now = Deer->ServerNow();
+	UE_LOG(LogHunt, Log, TEXT("Dart in the %s%s"), Zone == EZone::Head ? TEXT("head") : Zone == EZone::Foot ? TEXT("foot") : TEXT("body"), Deer->IsDiving() ? TEXT(", under water") : TEXT(""));
 	Deer->bBush = false;
 	if (Deer->bInTree) Deer->LeaveTree(FVector(0, 0, 80));
 	if (Cast<AHunterCharacter>(Hunter)) if (AHuntPlayerState* P = Hunter->GetPlayerState<AHuntPlayerState>())
@@ -318,10 +345,7 @@ void AHuntGameMode::Catch(AHunterCharacter* Hunter, AAnimalCharacter* Deer)
 	if (H) { ++H->Catches; H->AddPoints(50); H->AddCoins(10); }
 	if (D && ++D->TimesCaught >= 2)
 	{
-		State()->Announce(Deer->PlayerLabel() + TEXT(" was caught again and is out this round"), "S_Cage");
-		D->bOut = true;
-		if (AController* C = Deer->GetController()) C->UnPossess();
-		Deer->Destroy();
+		Remove(Deer, TEXT(" was caught again and is out this round"), "S_Cage");
 	}
 	else
 	{
@@ -336,6 +360,58 @@ void AHuntGameMode::Catch(AHunterCharacter* Hunter, AAnimalCharacter* Deer)
 	CountAnimals();
 }
 
+void AHuntGameMode::Remove(AAnimalCharacter* Animal, const FString& News, FName Sound)
+{
+	State()->Announce(Animal->PlayerLabel() + News, Sound);
+	if (AHuntPlayerState* P = Animal->GetPlayerState<AHuntPlayerState>()) P->bOut = true;
+	if (AController* C = Animal->GetController()) C->UnPossess();
+	Animal->Destroy();
+}
+
+void AHuntGameMode::Lift(AHunterCharacter* Hunter, AAnimalCharacter* Animal)
+{
+	if (Hunter->Carried || Animal->State != EAnimalState::Caged) return;
+	Hunter->Carried = Animal;
+	Animal->Carrier = Hunter;
+	Animal->Wriggle = 0.f;
+	Animal->State = EAnimalState::Carried;
+	Animal->ForceNetUpdate();
+	State()->Announce(Hunter->PlayerLabel() + TEXT(" is carrying ") + Animal->PlayerLabel() + TEXT(" to the cooking pot!"), "S_Horn");
+}
+
+void AHuntGameMode::Cook(AHunterCharacter* Hunter, AAnimalCharacter* Animal)
+{
+	if (Hunter->Carried != Animal || Animal->State != EAnimalState::Carried) return;
+	Hunter->Carried = nullptr;
+	Animal->Carrier = nullptr;
+	Animal->State = EAnimalState::Cooking;
+	Animal->CookedAt = State()->GetServerWorldTimeSeconds() + State()->TimeOf(ETimes::Cook);
+	Animal->ForceNetUpdate();
+	if (AHuntPlayerState* P = Hunter->GetPlayerState<AHuntPlayerState>()) { P->AddCoins(10); P->AddPoints(20); }
+	State()->Announce(FString::Printf(TEXT("%s is in the pot! Soup in %d seconds"), *Animal->PlayerLabel(), State()->TimeOf(ETimes::Cook)), "S_Pot");
+}
+
+void AHuntGameMode::LetGo(AAnimalCharacter* Animal, const TCHAR* News)
+{
+	if (Animal->State != EAnimalState::Carried) return;
+	AHunterCharacter* Hunter = Animal->Carrier;
+	const FVector From = IsValid(Hunter) ? Hunter->GetActorLocation() : Animal->GetActorLocation();
+	if (IsValid(Hunter)) Hunter->Carried = nullptr;
+	Animal->Carrier = nullptr;
+	Animal->State = EAnimalState::Free;
+	Animal->SecondDartUntil = 0.f;
+	Animal->BoostUntil = State()->GetServerWorldTimeSeconds() + 3.f;   // a head start
+	Animal->SetActorEnableCollision(true);
+	for (int32 i = 0; i < 12; ++i)
+	{
+		const FVector P = From + FRotator(0, i * 30.f, 0).Vector() * 170.f;
+		if (Animal->TeleportTo(AWildWorld::Surface(P.X, P.Y, Animal->Species().Half + 15.f), FRotator(0, i * 30.f, 0))) break;
+	}
+	Animal->ForceNetUpdate();
+	State()->Announce(Animal->PlayerLabel() + News, "S_Free");
+	CountAnimals();
+}
+
 bool AHuntGameMode::IsAlone(const AHunterCharacter* Hunter) const
 {
 	if (FVector2D::Distance(FVector2D(Hunter->GetActorLocation()), AWildWorld::Camp) < 2000.f) return false;   // camp is safe
@@ -347,7 +423,7 @@ bool AHuntGameMode::IsAlone(const AHunterCharacter* Hunter) const
 void AHuntGameMode::HitHunter(AAnimalCharacter* Animal, AHunterCharacter* Hunter, EHit Hit)
 {
 	const float Now = Hunter->ServerNow();
-	if (Now < Hunter->SafeUntil || Hunter->IsDazed()) return;
+	if (State()->Phase == EHuntPhase::Hide || Now < Hunter->SafeUntil || Hunter->IsDazed()) return;   // no hitting people who cannot see
 	// One animal cannot keep a hunter busy with shoves: it has to wait, or bring a friend.
 	const float* Last = Hunter->RecentHits.Find(Animal);
 	if (Last && Now - *Last < 6.f && Hit == EHit::Shove) return;
@@ -359,6 +435,7 @@ void AHuntGameMode::HitHunter(AAnimalCharacter* Animal, AHunterCharacter* Hunter
 		{1650, 420, false, TEXT(" rammed "), nullptr},
 		{620, 330, true, TEXT(" slapped a fish in the face of "), TEXT(" was slapped silly with a fish by ")}};
 	const FBlow& B = Blows[int32(Hit)];
+	if (Hunter->Carried) LetGo(Hunter->Carried, TEXT(" was knocked off the shoulders of the hunter!"));
 	const float Strong = Animal->Kind == EWild::Mountain && Hit == EHit::Shove ? 1.4f : 1.f;
 	const FVector Away = (Hunter->GetActorLocation() - Animal->GetActorLocation()).GetSafeNormal2D();
 	Hunter->LaunchCharacter(Away * B.Out * Strong + FVector(0, 0, B.Up), true, true);
@@ -389,7 +466,7 @@ void AHuntGameMode::Fell(AHunterCharacter* Hunter)
 
 void AHuntGameMode::Splat(AAnimalCharacter* Animal, AHunterCharacter* Hunter)
 {
-	if (Hunter->ServerNow() < Hunter->SplatUntil - 2.f) return;
+	if (State()->Phase == EHuntPhase::Hide || Hunter->ServerNow() < Hunter->SplatUntil - 2.f) return;
 	Hunter->SplatUntil = Hunter->ServerNow() + AHunterCharacter::SplatSeconds;
 	if (AHuntPlayerState* P = Animal->GetPlayerState<AHuntPlayerState>()) P->AddPoints(5);
 	State()->Announce(Animal->PlayerLabel() + TEXT(" got ") + Hunter->PlayerLabel() + TEXT(" right in the face"), "S_Splat");
@@ -397,7 +474,7 @@ void AHuntGameMode::Splat(AAnimalCharacter* Animal, AHunterCharacter* Hunter)
 
 void AHuntGameMode::Drug(AHuntCharacter* Shooter, AHunterCharacter* Hunter)
 {
-	if (!State()->IsRoundRunning() || Hunter->IsDazed()) return;
+	if (!State()->IsRoundRunning() || State()->Phase == EHuntPhase::Hide || Hunter->IsDazed()) return;
 	Hunter->WoozyUntil = Hunter->ServerNow() + AHunterCharacter::WoozySeconds;
 	if (AHuntPlayerState* P = Shooter->GetPlayerState<AHuntPlayerState>()) P->AddPoints(10);
 	State()->Announce(Shooter->PlayerLabel() + TEXT(" shot ") + Hunter->PlayerLabel() + TEXT(" with their own dart gun!"), "S_Hit");
@@ -405,7 +482,7 @@ void AHuntGameMode::Drug(AHuntCharacter* Shooter, AHunterCharacter* Hunter)
 
 void AHuntGameMode::Clonk(AAnimalCharacter* Animal, AHunterCharacter* Hunter)
 {
-	if (!State()->IsRoundRunning() || Hunter->IsDazed()) return;
+	if (!State()->IsRoundRunning() || State()->Phase == EHuntPhase::Hide || Hunter->IsDazed()) return;
 	KnockDown(Animal, Hunter, TEXT(" was hit on the head with a dart gun by ") + Animal->PlayerLabel());
 	Hunter->DazedUntil = Hunter->ServerNow() + 3.f;
 }
@@ -416,6 +493,7 @@ void AHuntGameMode::KnockDown(AAnimalCharacter* Animal, AHunterCharacter* Hunter
 	Hunter->RecentHits.Empty();
 	Hunter->DazedUntil = Now + 5.f;
 	Hunter->SafeUntil = Now + 15.f;
+	if (Hunter->Carried) LetGo(Hunter->Carried, TEXT(" got away!"));
 	auto Drop = [&](EHuntItem Item)
 	{
 		const FVector P = Hunter->GetActorLocation() + FRotator(0, FMath::FRandRange(0.f, 360.f), 0).Vector() * FMath::FRandRange(350.f, 600.f);
@@ -452,12 +530,15 @@ void AHuntGameMode::Tangle(AAnimalCharacter* Deer)
 
 void AHuntGameMode::Rescue(AAnimalCharacter* Rescuer, AAnimalCharacter* Deer)
 {
-	if (!Deer || Deer->State != EAnimalState::Caged) return;
+	if (!Deer || (Deer->State != EAnimalState::Caged && Deer->State != EAnimalState::Cooking)) return;
+	const bool bSoup = Deer->State == EAnimalState::Cooking;
 	Deer->State = EAnimalState::Free;
+	Deer->SetActorEnableCollision(true);
 	Deer->SecondDartUntil = 0.f;
-	Deer->TeleportTo(Deer->GetActorLocation() + FVector(0, 260, 20), FRotator(0, 90, 0), false, true);
+	const FVector Out = Deer->GetActorLocation() + FVector(0, 260, 20);
+	Deer->TeleportTo(bSoup ? AWildWorld::Surface(Out.X, Out.Y, Deer->Species().Half + 15.f) : Out, FRotator(0, 90, 0), false, true);
 	if (AHuntPlayerState* P = Rescuer->GetPlayerState<AHuntPlayerState>()) { ++P->Rescues; P->AddPoints(30); }
-	State()->Announce(Rescuer->PlayerLabel() + TEXT(" freed ") + Deer->PlayerLabel(), "S_Free");
+	State()->Announce(Rescuer->PlayerLabel() + (bSoup ? TEXT(" pulled ") : TEXT(" freed ")) + Deer->PlayerLabel() + (bSoup ? TEXT(" out of the soup!") : TEXT("")), "S_Free");
 	CountAnimals();
 }
 
@@ -465,7 +546,7 @@ void AHuntGameMode::EndRound(EHuntTeam Winner, const FString& Why)
 {
 	State()->Winner = Winner;
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
-		if (It->State != EAnimalState::Caged) if (AHuntPlayerState* P = It->GetPlayerState<AHuntPlayerState>()) P->AddPoints(40);
+		if (!It->IsHeld()) if (AHuntPlayerState* P = It->GetPlayerState<AHuntPlayerState>()) P->AddPoints(40);
 	SetPhase(EHuntPhase::Results, 15.f);
 	State()->Announce(FString(Winner == EHuntTeam::Hunters ? TEXT("Hunters win: ") : TEXT("Animals win: ")) + Why, "S_Horn");
 }
@@ -499,12 +580,19 @@ void AHuntGameMode::Tick(float Dt)
 				It->SecondDartUntil = 0.f;
 				GS->Announce(It->PlayerLabel() + TEXT(" woke up"), "S_Tick");
 			}
+		TArray<AAnimalCharacter*> Soup;
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State == EAnimalState::Cooking && Now > It->CookedAt) Soup.Add(*It);
+		for (AAnimalCharacter* A : Soup)
+		{
+			for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) if (AHuntPlayerState* P = It->GetPlayerState<AHuntPlayerState>()) { P->AddCoins(15); P->AddPoints(20); }
+			Remove(A, TEXT(" is soup now, and out for this round"), "S_Pot");
+		}
 		if (Now > NextFood) { NextFood = Now + 6.f; GrowFood(false); }
 		if (Now > NextSecond)
 		{
 			// A point for every five seconds spent free, and coins for the hunters for every animal behind bars.
 			int32 Caged = 0;
-			for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) Caged += It->State == EAnimalState::Caged;
+			for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) Caged += It->IsHeld();
 			if (Caged) for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) if (AHuntPlayerState* P = It->GetPlayerState<AHuntPlayerState>()) P->AddCoins(2 * Caged);
 			NextSecond = Now + 5.f;
 			if (GS->Phase != EHuntPhase::Hide)
@@ -531,7 +619,12 @@ void AHuntGameMode::Tick(float Dt)
 					if (Bots.Contains(Cast<AHuntBot>(It->GetController())))
 					{
 						It->State = EAnimalState::Asleep;
-						for (TActorIterator<AHunterCharacter> H(GetWorld()); H; ++H) { Catch(*H, *It); break; }
+						for (TActorIterator<AHunterCharacter> H(GetWorld()); H; ++H)
+						{
+							Catch(*H, *It);
+							if (FParse::Param(FCommandLine::Get(), TEXT("HuntSoup"))) { Lift(*H, *It); if (!FParse::Param(FCommandLine::Get(), TEXT("HuntCarry"))) Cook(*H, *It); }   // to test the pot
+							break;
+						}
 						break;
 					}
 		}

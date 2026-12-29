@@ -453,6 +453,33 @@ static bool Things(const FString& N, FLowPoly& M, FName& Mat)
 		M.Melt(1.2f, 1.2f);
 		M.Tube(FVector(12, 0, 20), FVector(13, 0, 29), 5, 3, 7, FColor(126, 82, 52));
 	}
+	else if (N == TEXT("Pot"))   // big enough for a deer, with soup and vegetables
+	{
+		const FColor Iron(70, 74, 84), Rim(98, 104, 116), Soup(226, 146, 58);
+		auto Wall = [](float U, float V) { const float A = U * 2 * PI, R = 58 + 46 * FMath::Sin(FMath::Min(1.f, V * 1.25f) * PI * .5f) - 8 * FMath::Max(0.f, V - .8f) * 5; return FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 46 + 88 * V); };
+		M.Sheet(Wall, 36, 14, FVector(0, 0, 90), [&](float, float V) { return V > .93f ? Rim : FLowPoly::Shade(Iron, .85f + .3f * V); });
+		M.Sheet([&](float U, float V) { const FVector P = Wall(U, 1.f); return FVector(P.X * V, P.Y * V, 126 + 1.6f * FMath::Sin(V * 19 + U * 12)); }, 30, 6, FVector(0, 0, 0), [&](float, float V) { return FLowPoly::Shade(Soup, .92f + .12f * V); });
+		for (int32 i = 0; i < 30; ++i) { const float A = i * PI / 15, B = (i + 1) * PI / 15; M.Tube(FVector(FMath::Cos(A) * 97, FMath::Sin(A) * 97, 135), FVector(FMath::Cos(B) * 97, FMath::Sin(B) * 97, 135), 6, 6, 8, Rim); }
+		for (int32 S = -1; S <= 1; S += 2) for (int32 i = 0; i < 6; ++i) { const float A = PI * i / 6, B = PI * (i + 1) / 6; M.Tube(FVector(S * (100 + FMath::Sin(A) * 20), FMath::Cos(A) * 20, 118), FVector(S * (100 + FMath::Sin(B) * 20), FMath::Cos(B) * 20, 118), 4, 4, 7, Rim); }
+		for (int32 i = 0; i < 9; ++i)
+		{
+			const FVector P = FRotator(0, i * 137.5f, 0).Vector() * (38 + (i * 23) % 46) + FVector(0, 0, 128);
+			if (i % 3 == 0) M.Tube(P, P + FVector(5, 9, 15), 7, 2, 9, FColor(240, 126, 34)); else M.Blob(P, FVector(7 + i % 3 * 2), i % 3 == 1 ? FColor(250, 196, 104) : FColor(116, 174, 72));
+		}
+		for (int32 i = 0; i < 3; ++i) M.Tube(FRotator(0, i * 120.f, 0).Vector() * 52, FRotator(0, i * 120.f, 0).Vector() * 56 + FVector(0, 0, 52), 6, 7, 7, Iron);
+		M.Solid(0, 14.f);
+	}
+	else if (N == TEXT("Stage"))   // for the puppet show: boards, a red curtain and two painted trees
+	{
+		for (int32 i = 0; i < 13; ++i) M.Box(FVector(0, -330 + i * 60, -10), FVector(1500, 29.2f, 10), FLowPoly::Shade(FColor(158, 108, 62), .9f + (i * 37 % 20) * .01f));
+		M.Sheet([](float U, float V) { const float X = -1500 + 3000 * U; return FVector(X, -330 + 26 * FMath::Sin(X * .045f) + 7 * FMath::Sin(X * .019f), 900 * V - 5); }, 420, 2, FVector(0, -3000, 300), [](float U, float V) { return FLowPoly::Shade(FColor(150, 26, 30), .78f + .22f * FMath::Sin((-1500 + 3000 * U) * .045f) + .1f * V); });
+		for (int32 S = -1; S <= 1; S += 2)
+		{
+			const FVector At(S * 330 + 30, -240, 0);
+			M.Box(At + FVector(0, 0, 90), FVector(17, 4, 90), FColor(120, 82, 52));
+			for (int32 i = 0; i < 3; ++i) M.Blob(At + FVector((i - 1) * 62, 3, 210 + (i == 1 ? 62 : 0)), FVector(72, 7, 66), S < 0 ? FColor(226, 128, 46) : FColor(120, 168, 60));
+		}
+	}
 	else if (N == TEXT("Puff"))   // one round piece of a cartoon cloud
 	{
 		const FColor Grey(206, 204, 214);

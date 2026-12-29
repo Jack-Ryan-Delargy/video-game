@@ -661,12 +661,12 @@ UStaticMesh* UHuntArt::Mesh(FName Name)
 		M.Sheet([&](float U, float V) { const FVector2D E = Edge(U); return FVector(170, E.X * .5f, E.Y * V * .76f); }, 28, 1, FVector(0, 0, 60), [&](float, float) { return Dark; });
 		for (const float X : {-170.f, 170.f}) M.Tube(FVector(X, 0, 0), FVector(X, 0, 244), 4, 4, 6, Wood);
 	}
-	else if (N == TEXT("Campfire"))
+	else if (N == TEXT("Campfire") || N == TEXT("PotFire"))
 	{
 		for (int32 i = 0; i < 9; ++i) { const float T = i * 2 * PI / 9; M.Blob(FVector(FMath::Cos(T) * 58, FMath::Sin(T) * 58, 8), FVector(17, 17, 14), FColor(116, 112, 108), .15f, i); }
 		for (int32 i = 0; i < 4; ++i) { const float T = i * PI / 2; M.Tube(FVector(FMath::Cos(T) * 42, FMath::Sin(T) * 42, 4), FVector(0, 0, 44), 8, 6, 5, BarkDark); }
 	}
-	else if (N == TEXT("Flame"))
+	else if (N == TEXT("Flame") || N == TEXT("PotFlame"))
 	{
 		Mat = "M_Glow";
 		auto Tongue = [&](const FVector& Foot, float High, float Wide, float Lean, FColor C)

@@ -91,6 +91,9 @@ void AAnimalCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AAnimalCharacter, State);
 	DOREPLIFETIME(AAnimalCharacter, SlowUntil);
 	DOREPLIFETIME(AAnimalCharacter, LimpUntil);
+	DOREPLIFETIME(AAnimalCharacter, Carrier);
+	DOREPLIFETIME(AAnimalCharacter, Wriggle);
+	DOREPLIFETIME(AAnimalCharacter, CookedAt);
 	DOREPLIFETIME(AAnimalCharacter, BoostUntil);
 	DOREPLIFETIME(AAnimalCharacter, bMasterKey);
 	DOREPLIFETIME(AAnimalCharacter, bDecoy);
@@ -232,7 +235,7 @@ void AAnimalCharacter::OnRep_InTree()
 void AAnimalCharacter::Jump()
 {
 	if (bPicking) { bPicking = false; return; }
-	if (State == EAnimalState::Free && IsTangled()) { ServerStruggle(); return; }
+	if (State == EAnimalState::Carried || (State == EAnimalState::Free && IsTangled())) { ServerStruggle(); return; }
 	if (bInTree)
 	{
 		if (Kind == EWild::Jungle) ServerSwing(GetControlRotation().Yaw); else ServerLeaveTree(GetControlRotation().Yaw);
@@ -293,6 +296,31 @@ void AAnimalCharacter::MoveInTree()
 		SetActorLocationAndRotation(P, FRotator(0, (B - A).Rotation().Yaw, 0));
 	}
 	else SetActorLocation(FVector(FMath::Lerp(A.X, B.X, T * T), FMath::Lerp(A.Y, B.Y, T * T), FMath::Lerp(A.Z, B.Z, FMath::Sqrt(T))));
+}
+
+void AAnimalCharacter::MoveLifted()
+{
+	if (IsLifted() != bWasLifted)
+	{
+		bWasLifted = IsLifted();
+		if (bIsCrouched) UnCrouch();
+		SetActorEnableCollision(!bWasLifted);
+		GetCharacterMovement()->StopMovementImmediately();
+		GetCharacterMovement()->SetMovementMode(bWasLifted ? MOVE_None : MOVE_Falling);
+		if (!bWasLifted) SetActorRotation(FRotator(0, GetActorRotation().Yaw, 0));
+	}
+	if (State == EAnimalState::Carried && Carrier)
+	{
+		const float Yaw = Carrier->GetActorRotation().Yaw;
+		SetActorLocationAndRotation(Carrier->GetActorLocation() + FRotator(0, Yaw, 0).RotateVector(FVector(-24, 0, 72 + (Species().Half - 68.f) * .4f)), FRotator(0, Yaw + 90.f, FMath::Sin(Gait.Time * 7.f) * 6.f));
+	}
+	else if (const AWildWorld* W = State == EAnimalState::Cooking ? AWildWorld::Get(this) : nullptr)
+	{
+		// Sitting up in the soup, bobbing and turning, not at all happy about it.
+		const float T = ServerNow();
+		SetActorLocationAndRotation(W->PotSpot() + FVector(0, 0, 118 + Species().Half * .55f + 5.f * FMath::Sin(T * 3.1f)), FRotator(Kind == EWild::Jungle ? 34.f : Kind == EWild::Savanna ? 40.f : 58.f, T * 26.f, 0));
+		if (GetWorld()->GetTimeSeconds() > NextBubble) { NextBubble = GetWorld()->GetTimeSeconds() + 1.3f; if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Pot", GetActorLocation(), .9f, 5000.f); }
+	}
 }
 
 // ---- Water
@@ -391,6 +419,14 @@ void AAnimalCharacter::ServerTrick_Implementation(FVector_NetQuantizeNormal Aim)
 
 void AAnimalCharacter::ServerStruggle_Implementation()
 {
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (State == EAnimalState::Carried && Now - LastWriggle > .09f)
+	{
+		LastWriggle = Now;
+		Wriggle += .016f;
+		if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) if (Wriggle >= 1.f) GM->LetGo(this, TEXT(" wriggled free!"));
+		return;
+	}
 	// About ten quick presses to get out.
 	if (IsTangled()) TangledUntil -= .75f;
 }
@@ -550,7 +586,7 @@ void AAnimalCharacter::ServerPickMiss_Implementation()
 	if (AHuntCharacter* Cage = FindInteractTarget())
 	{
 		MulticastSound("S_Clang", 9000.f);
-		GetWorld()->GetGameState<AHuntGameState>()->Announce(TEXT("Clang! Someone is picking a lock at the camp"), NAME_None);
+		GetWorld()->GetGameState<AHuntGameState>()->Announce(CastChecked<AAnimalCharacter>(Cage)->State == EAnimalState::Cooking ? TEXT("Clang! Someone is at the cooking pot") : TEXT("Clang! Someone is picking a lock at the camp"), NAME_None);
 	}
 }
 
@@ -583,6 +619,12 @@ void AAnimalCharacter::ServerRules(float Dt)
 	}
 	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
 	if (!GM) return;
+	if (State == EAnimalState::Carried)
+	{
+		Wriggle = FMath::Max(0.f, Wriggle - Dt * .03f);
+		if (!IsValid(Carrier) || Carrier->Carried != this) GM->LetGo(this, TEXT(" got away!"));
+		return;
+	}
 	const bool bFalling = bPouncing && GetVelocity().Z < -200.f;
 	if (Now < HitUntil || bFalling)
 	{
@@ -620,9 +662,10 @@ void AAnimalCharacter::ServerRules(float Dt)
 AHuntCharacter* AAnimalCharacter::FindInteractTarget() const
 {
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
-	if (State != EAnimalState::Free || !GS || GS->Phase != EHuntPhase::Hunt) return nullptr;   // cages lock in the final push
+	if (State != EAnimalState::Free || !GS || !GS->IsRoundRunning()) return nullptr;
+	const bool bOpen = GS->Phase == EHuntPhase::Hunt;   // cages lock in the final push, but nobody can lock a pot
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
-		if (It->State == EAnimalState::Caged && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 300.f) return *It;
+		if (((It->State == EAnimalState::Caged && bOpen) || It->State == EAnimalState::Cooking) && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 300.f) return *It;
 	return nullptr;
 }
 
@@ -658,6 +701,7 @@ void AAnimalCharacter::Tick(float Dt)
 	Super::Tick(Dt);
 	if (HasAuthority()) ServerRules(Dt);
 	if (bInTree) MoveInTree();
+	MoveLifted();
 	// With a gun in its grip an animal faces where its player looks, even when that means walking backwards.
 	GetCharacterMovement()->bOrientRotationToMovement = !Gun;
 	GetCharacterMovement()->bUseControllerDesiredRotation = Gun > 0;
@@ -675,7 +719,7 @@ void AAnimalCharacter::Animate(float Dt)
 {
 	const FSpecies& Sp = Species();
 	auto Ease = [Dt](float& V, float To, float Speed) { V = FMath::FInterpTo(V, To, Dt, Speed); };
-	const bool bSwim = IsSwimming() && !GetCharacterMovement()->IsFalling(), bDive = IsDiving();
+	const bool bSwim = !IsLifted() && IsSwimming() && !GetCharacterMovement()->IsFalling(), bDive = IsDiving();
 	Ease(FloatUp, bSwim ? FMath::Max(0.f, WaterDepth() - (bDive ? 95.f : 40.f)) : 0.f, 7.f);
 	Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, bInTree ? (Kind == EWild::Jungle ? 700.f : 900.f) : 430.f, Dt, 4.f);   // see past the leaves
 	Arm->TargetOffset.Z = Sp.CameraUp + (bSwim ? FMath::Max(0.f, WaterDepth() - 20.f) : FloatUp);
@@ -706,11 +750,12 @@ void AAnimalCharacter::Animate(float Dt)
 		return;
 	}
 	const float Speed = GetVelocity().Size2D();
-	const bool bAir = GetCharacterMovement()->IsFalling() || (bInTree && Kind == EWild::Forest);
+	const bool bAir = (GetCharacterMovement()->IsFalling() && !IsLifted()) || (bInTree && Kind == EWild::Forest);
 	const bool bHang = bInTree && bSwinging && ServerNow() - ClimbStart < ClimbSeconds;
 	Ease(SpeedBlend, Speed, 9.f);
 	Gait.Time += Dt;
 	Gait.Rise = GetVelocity().Z;
+	if (IsLifted()) { Gait.Stride += Dt * 13.f; SpeedBlend = 150.f; }   // legs going nowhere
 	Gait.Walk = FMath::Clamp(SpeedBlend / 300.f, 0.f, 1.f);
 	Gait.Run = FMath::Clamp((SpeedBlend - Sp.Walk) / ((Sp.Sprint - Sp.Walk) * .8f), 0.f, 1.f);
 	Gait.Stride += Speed * Dt / FMath::Lerp(Sp.StrideWalk, Sp.StrideRun, Gait.Run);
@@ -731,7 +776,7 @@ void AAnimalCharacter::Animate(float Dt)
 	// Lie on the slope, and roll over when asleep.
 	const FVector P = GetActorLocation();
 	FRotator Tilt = FRotator::ZeroRotator;
-	if (!bAir && !bInTree && !bSwim && Kind != EWild::Jungle)
+	if (!bAir && !bInTree && !bSwim && !IsLifted() && Kind != EWild::Jungle)
 	{
 		const FVector N = GetActorRotation().UnrotateVector(AWildWorld::GroundNormal(P.X, P.Y));
 		const float Upright = Kind == EWild::Savanna ? .35f : .8f;

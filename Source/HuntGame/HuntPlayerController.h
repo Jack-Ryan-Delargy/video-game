@@ -36,6 +36,10 @@ private:
 	template <int32 N> void MapKey() { if (bAskLeave) PickMap(N); else if (N < 4) ServerBuy(N); }
 	UFUNCTION(Server, Reliable) void ServerBuy(int32 Index);
 	void PickMap(int32 Index);
+	template <int32 N> void TimeKey() { TurnTime(N); }
+	void TurnTime(int32 Index);
+	/** What hunters watch while the animals hide. */
+	UPROPERTY() TObjectPtr<class AHideShow> Show;
 	void NextWatched() { ++WatchIndex; }
 	void ScoresOn() { bShowScores = true; }
 	void ScoresOff() { bShowScores = false; }

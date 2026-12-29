@@ -46,6 +46,8 @@ public:
 	static constexpr float PlayHalfSize = 9000.f;
 	static const FVector2D Camp;
 	FVector CageSpot(int32 Index) const;
+	/** The cooking pot, a good walk away from the cages. */
+	FVector PotSpot() const { return Pot; }
 
 	/** Tracks are drawn locally by each PC from the deer it sees running. */
 	void AddTrack(const FVector& Where, float Yaw, bool bDartTrail);
@@ -84,6 +86,7 @@ private:
 	FVector PerchOn(const FVector& Tree, const FVector& From) const;
 	void BuildCamp();
 
+	FVector Pot = FVector::ZeroVector;
 	TArray<FVector> Trees;   // X, Y, scale
 	TArray<FVector> Bushes;
 	struct FTrack { FVector Where; float Time; bool bDart; };

@@ -238,12 +238,22 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 	Me->SetSprint(false);
 
 	// Free a caged friend when the hunters are far from camp.
+	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
+		if (It->State == EAnimalState::Cooking)   // no time to be careful
+		{
+			if (Me->bIsCrouched) Me->UnCrouch();
+			if (Me->bBush) Me->DoTrick();
+			if (Me->FindInteractTarget()) { Me->SetInteracting(true); return; }
+			Me->SetSprint(true);
+			Steer(Me, It->GetActorLocation() + (Here - It->GetActorLocation()).GetSafeNormal2D() * 190.f, Dt);
+			return;
+		}
 	bool bCampClear = GetWorld()->GetGameState<AHuntGameState>()->Phase == EHuntPhase::Hunt;
 	for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It)
 		bCampClear &= FVector::Dist2D(It->GetActorLocation(), FVector(AWildWorld::Camp, 0)) > 4200.f;
 	if (bCampClear)
 		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
-			if (It->State == EAnimalState::Caged)
+			if (It->State == EAnimalState::Caged && GetWorld()->GetGameState<AHuntGameState>()->Phase == EHuntPhase::Hunt)
 			{
 				if (Me->bIsCrouched) Me->UnCrouch();
 				if (Me->FindInteractTarget()) { if (!Me->bMasterKey) Shop(Me, int32(EAnimalWare::Key)); Me->SetInteracting(true); if (FMath::FRand() < Dt * .14f) Me->ServerPickMiss(); return; }
@@ -334,11 +344,19 @@ void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
 				return;
 			}
 	}
+	if (const AWildWorld* W = Me->Carried ? AWildWorld::Get(this) : nullptr)
+	{
+		if (Me->FindInteractTarget()) { Me->SetInteracting(true); return; }
+		Me->SetInteracting(false);
+		Steer(Me, W->PotSpot(), Dt);
+		SetControlRotation(FMath::RInterpTo(GetControlRotation(), (W->PotSpot() + FVector(0, 0, 100) - Here).Rotation(), Dt, 5.f));
+		return;
+	}
 	AAnimalCharacter* Seen = nullptr;
 	float Best = 1e9f;
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 	{
-		if (It->State == EAnimalState::Caged) continue;
+		if (It->IsHeld()) continue;
 		const FVector To = It->GetActorLocation() - Here;
 		float D = To.Size2D();
 		const bool bEasy = It->State == EAnimalState::Asleep || It->IsTangled();
@@ -393,6 +411,21 @@ void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
 		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 			if (Me->ServerNow() < It->YelpUntil) { LastSeen = It->YelpAt; LastSeenTime = Now; }
 			else if (Me->ServerNow() < GetWorld()->GetGameState<AHuntGameState>()->UavUntil && It->State == EAnimalState::Free && Now - LastSeenTime > 4.f) { LastSeen = It->GetActorLocation(); LastSeenTime = Now; }
+		// Nobody in sight: put a caged one in the pot.
+		if (Now - LastSeenTime > 6.f)
+		{
+			bool bFull = false;
+			AAnimalCharacter* Meal = nullptr;
+			for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) { bFull |= It->IsLifted(); if (It->State == EAnimalState::Caged) Meal = *It; }
+			if (Meal && !bFull)
+			{
+				if (Me->FindInteractTarget()) { Me->SetInteracting(true); return; }
+				Me->SetSprint(true);
+				Steer(Me, Meal->GetActorLocation() + FVector(0, 220, 0), Dt);
+				SetControlRotation(FMath::RInterpTo(GetControlRotation(), (Meal->GetActorLocation() - Here).Rotation(), Dt, 5.f));
+				return;
+			}
+		}
 		FVector Track;
 		if (Now - LastSeenTime < 4.f) { Goal = LastSeen; GoalUntil = Now + 1.f; }
 		else if (AWildWorld* F = AWildWorld::Get(this)) if (F->FindFreshTrack(Here, 2500.f, Track)) { Goal = Track; GoalUntil = Now + 2.f; }

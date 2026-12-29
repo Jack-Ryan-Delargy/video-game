@@ -4,7 +4,7 @@
 #include "AnimalCharacter.generated.h"
 
 UENUM()
-enum class EAnimalState : uint8 { Free, Asleep, Caged };
+enum class EAnimalState : uint8 { Free, Asleep, Caged, Carried, Cooking };
 
 /** What Q does. A deer has one of the first two, which its player picks; every other animal has its own. */
 UENUM()
@@ -46,6 +46,15 @@ public:
 	/** A dart in the foot: no running, climbing or leaping for a while. */
 	bool IsLimping() const { return ServerNow() < LimpUntil; }
 	bool IsHurt() const { return IsSlowed() || IsLimping(); }
+	/** Caught: in a cage, on a hunter's shoulders or in the pot. */
+	bool IsHeld() const { return State >= EAnimalState::Caged; }
+	/** On the shoulders of a hunter, or in the pot. */
+	bool IsLifted() const { return State == EAnimalState::Carried || State == EAnimalState::Cooking; }
+	UPROPERTY(Replicated) TObjectPtr<class AHunterCharacter> Carrier;
+	/** Wriggling free from a hunter's shoulders: 0 to 1, by tapping Space. */
+	UPROPERTY(Replicated) float Wriggle = 0.f;
+	/** The soup is ready at this time. */
+	UPROPERTY(Replicated) float CookedAt = 0.f;
 	UPROPERTY(Replicated) float LimpUntil = 0.f;
 	static constexpr float LimpSeconds = 12.f;
 
@@ -180,6 +189,10 @@ protected:
 	void LeapFrom(float Yaw);
 	void ServerRules(float Dt);
 	void MoveInTree();
+	/** Hangs over a shoulder or sits in the pot. Every PC works out the place by itself. */
+	void MoveLifted();
+	bool bWasLifted = false;
+	float LastWriggle = 0.f, NextBubble = 0.f;
 	void Animate(float Dt);
 
 	float NextButt = 0.f, HitUntil = 0.f, ButtBlend = 0.f, TrickBlend = 0.f, PickStart = 0.f, NextRustle = 0.f;

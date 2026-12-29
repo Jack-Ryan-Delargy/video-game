@@ -18,6 +18,8 @@ static const TCHAR* Tips[] = {
 	TEXT("Animals: food is worth coins, and the best of it grows near the hunters' camp."),
 	TEXT("Hunters earn coins for as long as an animal sits in a cage."),
 	TEXT("Spend your coins with the keys 1 to 4."),
+	TEXT("Hunters can carry a caged animal to the cooking pot. Bump into them and it gets away."),
+	TEXT("An animal in the pot is soup when the time runs out. Get it out first!"),
 	TEXT("Darts fly straight to the crosshair, but a running animal needs you to aim ahead of it."),
 	TEXT("A lone hunter is easy prey: two animals together can knock them flat."),
 	TEXT("Hunters who get knocked down drop everything they carry."),

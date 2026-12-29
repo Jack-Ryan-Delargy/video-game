@@ -73,3 +73,13 @@ wh = lowpass(.6); save("S_Whistle", .9, lambda t: (tone(2300 + 90 * math.sin(2 *
 dr = lowpass(.3); save("S_Drone", 2.6, lambda t: dr(buzz(150 * t + .8 * math.sin(2.4 * t), 14)) * (.7 + .3 * tone(23, t)) * min(1, t * 1.5) * min(1, (2.6 - t) * 1.2))
 pf = lowpass(.2); save("S_Poof", .8, lambda t: pf(noise()) * min(1, t * 60) * math.exp(-t * 6) + .4 * tone(130 - 80 * t, t) * math.exp(-t * 12))
 rn = lowpass(.7); save("S_Rain", 6.0, lambda t: (rn(noise()) * .5 + (noise() if random.random() < .02 else 0)) * min(1, t / 1.5) * min(1, (6 - t) / 2))
+# The puppet show while the animals hide: a sneaky plucked tune, and a pot of soup
+TUNE = [57, 0, 60, 0, 64, 0, 63, 0, 57, 0, 60, 0, 56, 0, 0, 0, 57, 0, 60, 0, 64, 0, 69, 0, 68, 67, 66, 65, 64, 0, 0, 0]
+def pluck(t):
+    v = 0
+    for k in range(max(0, int(t / .175) - 3), min(len(TUNE), int(t / .175) + 1)):
+        if TUNE[k]: v += sum(note(t, k * .175, 440 * 2 ** ((TUNE[k] - 69) / 12) * h, 9 + 5 * h) / h for h in (1, 2, 3))
+        if k % 4 == 0: v += .8 * note(t, k * .175, 110 if k % 8 else 82, 12)
+    return v
+save("S_Tiptoe", 5.6, pluck)
+sp = lowpass(.35); save("S_Pot", 1.4, lambda t: sum(math.exp(-(t - s) * 16) * tone(190 + 60 * n + 900 * (t - s), t) for n, s in enumerate((.1, .32, .5, .78, .95, 1.1)) if t > s) + .5 * sp(noise()) * math.exp(-t * 5))

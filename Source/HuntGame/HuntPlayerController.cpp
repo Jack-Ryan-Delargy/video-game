@@ -3,6 +3,7 @@
 #include "WildWorld.h"
 #include "HunterCharacter.h"
 #include "HuntGameMode.h"
+#include "HideShow.h"
 #include "Components/InputComponent.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
@@ -42,6 +43,13 @@ void AHuntPlayerController::ServerBuy_Implementation(int32 Index)
 	if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->Buy(Cast<AHuntCharacter>(GetPawn()), Index);
 }
 
+void AHuntPlayerController::TurnTime(int32 Index)
+{
+	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
+	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	if (GM && IsLocalController() && (bAskLeave || GS->Phase == EHuntPhase::Lobby)) GM->NextTime(ETimes(Index));
+}
+
 void AHuntPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
@@ -71,6 +79,10 @@ void AHuntPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &AHuntPlayerController::MapKey<2>);
 	InputComponent->BindKey(EKeys::Four, IE_Pressed, this, &AHuntPlayerController::MapKey<3>);
 	InputComponent->BindKey(EKeys::Five, IE_Pressed, this, &AHuntPlayerController::MapKey<4>);
+	InputComponent->BindKey(EKeys::Six, IE_Pressed, this, &AHuntPlayerController::TimeKey<0>);
+	InputComponent->BindKey(EKeys::Seven, IE_Pressed, this, &AHuntPlayerController::TimeKey<1>);
+	InputComponent->BindKey(EKeys::Eight, IE_Pressed, this, &AHuntPlayerController::TimeKey<2>);
+	InputComponent->BindKey(EKeys::Nine, IE_Pressed, this, &AHuntPlayerController::TimeKey<3>);
 	InputComponent->BindAction("Scores", IE_Pressed, this, &AHuntPlayerController::ScoresOn);
 	InputComponent->BindAction("Scores", IE_Released, this, &AHuntPlayerController::ScoresOff);
 	InputComponent->BindAction("Jump", IE_Pressed, this, &AHuntPlayerController::NextWatched).bConsumeInput = false;
@@ -110,10 +122,15 @@ void AHuntPlayerController::ConfirmLeave()
 void AHuntPlayerController::PlayerTick(float Dt)
 {
 	Super::PlayerTick(Dt);
+	const AHuntGameState* Game = GetWorld()->GetGameState<AHuntGameState>();
+	const bool bWait = Cast<AHunterCharacter>(GetPawn()) && Game && Game->Phase == EHuntPhase::Hide;
+	if (bWait && !Show) Show = GetWorld()->SpawnActor<AHideShow>(FVector(0, 0, 60000), FRotator(0, -90.f, 0));
+	if (!bWait && Show) { Show->Destroy(); Show = nullptr; }
 	if (GetPawn())
 	{
 		Watching = nullptr;
-		if (GetViewTarget() != GetPawn()) SetViewTarget(GetPawn());
+		AActor* See = bWait && Show ? static_cast<AActor*>(Show) : GetPawn();
+		if (GetViewTarget() != See) SetViewTarget(See);
 		static const bool bDrive = FParse::Param(FCommandLine::Get(), TEXT("HuntDrive"));
 		if (bDrive) TestDrive(Dt);
 		return;
@@ -123,7 +140,7 @@ void AHuntPlayerController::PlayerTick(float Dt)
 	if (GS && GS->Phase != EHuntPhase::Lobby)
 	{
 		TArray<AActor*> Choices;
-		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State != EAnimalState::Caged && !It->bDecoy) Choices.Add(*It);
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (!It->IsHeld() && !It->bDecoy) Choices.Add(*It);
 		if (Choices.Num()) Target = Watching && Choices.Contains(Watching) && WatchIndex == 0 ? Watching.Get() : Choices[(Choices.IndexOfByKey(Watching) + 1) % Choices.Num()];
 		WatchIndex = 0;
 	}
@@ -140,7 +157,8 @@ void AHuntPlayerController::PlayerTick(float Dt)
 		for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) Line += FString::Printf(TEXT(" # %d,%d,%d v%.0f"), int32(It->GetActorLocation().X / 100), int32(It->GetActorLocation().Y / 100), int32(It->GetActorLocation().Z / 100), It->GetVelocity().Size());
 		UE_LOG(LogTemp, Log, TEXT("HuntWatch%s"), *Line);
 	}
-	if (!Target) Target = AWildWorld::Get(this);
+	static const bool bPot = FParse::Param(FCommandLine::Get(), TEXT("HuntPot"));
+	if (!Target || bPot) Target = AWildWorld::Get(this);
 	if (Target && GetViewTarget() != Target) SetViewTarget(Target);
 }
 
@@ -165,7 +183,7 @@ void AHuntPlayerController::TestDrive(float Dt)
 	{
 		const AAnimalCharacter* Prey = nullptr;
 		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
-			if (It->State != EAnimalState::Caged && (!Prey || FVector::Dist(It->GetActorLocation(), Me->GetActorLocation()) < FVector::Dist(Prey->GetActorLocation(), Me->GetActorLocation()))) Prey = *It;
+			if (!It->IsHeld() && (!Prey || FVector::Dist(It->GetActorLocation(), Me->GetActorLocation()) < FVector::Dist(Prey->GetActorLocation(), Me->GetActorLocation()))) Prey = *It;
 		if (Prey) SetControlRotation((Prey->GetActorLocation() + Prey->GetVelocity() * .03f - Me->GetPawnViewLocation()).Rotation());
 		const AAnimalCharacter* Found = Prey && Prey->State == EAnimalState::Asleep && FVector::Dist2D(Prey->GetActorLocation(), Me->GetActorLocation()) < 170.f ? Prey : nullptr;
 		if (Found) { Me->SetSprint(false); Me->SetInteracting(true); return; }
@@ -177,7 +195,7 @@ void AHuntPlayerController::TestDrive(float Dt)
 	if (AAnimalCharacter* D = Cast<AAnimalCharacter>(Me))
 	{
 		AAnimalCharacter* Caged = nullptr;
-		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State == EAnimalState::Caged) Caged = *It;
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->IsHeld()) Caged = *It;
 		if (Caged && Caged != D && D->State == EAnimalState::Free)
 		{
 			const FVector To = Caged->GetActorLocation() + FVector(0, 230, 0) - D->GetActorLocation();

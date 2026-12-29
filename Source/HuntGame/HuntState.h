@@ -12,6 +12,7 @@ enum class EHuntPhase : uint8 { Lobby, Hide, Hunt, FinalPush, Results };
 UENUM()
 enum class EHuntTeam : uint8 { None, Hunters, Animals };
 
+enum class ETimes : uint8 { Hide, Round, Final, Cook };
 /** What coins buy, with the keys 1 to 4. */
 struct FWare { EIcon Icon; const TCHAR* Name; int32 Price; };
 static constexpr int32 WareCount = 4;
@@ -74,6 +75,9 @@ public:
 	/** The hunters' map shows every animal until this time. */
 	UPROPERTY(Replicated) float UavUntil = 0.f;
 	static constexpr float UavSeconds = 7.f;
+	/** Time limits in seconds, in the order of ETimes. The host changes them, and they count from the next round. */
+	UPROPERTY(Replicated) TArray<int32> Times;
+	int32 TimeOf(ETimes Which) const { return Times.IsValidIndex(int32(Which)) ? Times[int32(Which)] : 60; }
 	UPROPERTY(Replicated) EHuntTeam Winner = EHuntTeam::None;
 	UPROPERTY(Replicated) bool bBots = true;
 	UPROPERTY(Replicated) int32 PlayersWithBots = 5;

@@ -38,6 +38,7 @@ void AHuntGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AHuntGameState, AnimalsFree);
 	DOREPLIFETIME(AHuntGameState, AnimalsTotal);
 	DOREPLIFETIME(AHuntGameState, UavUntil);
+	DOREPLIFETIME(AHuntGameState, Times);
 	DOREPLIFETIME(AHuntGameState, Winner);
 	DOREPLIFETIME(AHuntGameState, bBots);
 	DOREPLIFETIME(AHuntGameState, PlayersWithBots);

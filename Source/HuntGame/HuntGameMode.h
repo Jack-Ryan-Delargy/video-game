@@ -48,7 +48,18 @@ public:
 	void Tangle(AAnimalCharacter* Deer);
 	bool IsAlone(const AHunterCharacter* Hunter) const;
 	void Rescue(AAnimalCharacter* Rescuer, AAnimalCharacter* Deer);
+	/** Out of the cage and onto a hunter's shoulders. */
+	void Lift(AHunterCharacter* Hunter, AAnimalCharacter* Animal);
+	/** Into the pot. Its friends have a little time to get it out. */
+	void Cook(AHunterCharacter* Hunter, AAnimalCharacter* Animal);
+	/** A carried animal gets away. */
+	void LetGo(AAnimalCharacter* Animal, const TCHAR* News);
+	/** The host turned a time limit to its next value. */
+	void NextTime(ETimes Which);
 
+	/** Out for the rest of this round. */
+	void Remove(AAnimalCharacter* Animal, const FString& News, FName Sound);
+	UPROPERTY(Config) float CookSeconds = 45.f;
 	UPROPERTY(Config) float RoundSeconds = 480.f;
 	UPROPERTY(Config) float HideSeconds = 60.f;
 	UPROPERTY(Config) float FinalPushSeconds = 90.f;
