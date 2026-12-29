@@ -20,6 +20,8 @@ namespace HuntKeys
 	FString Name(EAct Act);
 	const TCHAR* What(EAct Act);
 	/** Puts the player's own keys into a text: "Press {Jump}". */
+	/** For tests: -HuntClicks=5_c_.2_.6+7_d_.1_.5_.2_.5+9_k_F clicks, drags and presses keys at those seconds (places are parts of the screen). */
+	void TestClicks(UWorld* World);
 	FString Fill(const FString& Text);
 }
 

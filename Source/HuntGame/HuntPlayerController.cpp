@@ -205,6 +205,7 @@ void AHuntPlayerController::PlayerTick(float Dt)
 {
 	Super::PlayerTick(Dt);
 	TickBoards();
+	HuntKeys::TestClicks(GetWorld());
 	const AHuntGameState* Game = GetWorld()->GetGameState<AHuntGameState>();
 	const bool bWait = Cast<AHunterCharacter>(GetPawn()) && Game && Game->Phase == EHuntPhase::Hide;
 	if (bWait && !Show) Show = GetWorld()->SpawnActor<AHideShow>(FVector(0, 0, 60000), FRotator(0, -90.f, 0));
@@ -271,10 +272,10 @@ void AHuntPlayerController::TestDrive(float Dt)
 	if (!Me) return;
 	const float Now = GetWorld()->GetTimeSeconds();
 	static const bool bLava = FParse::Param(FCommandLine::Get(), TEXT("HuntLava")), bFreeze = FParse::Param(FCommandLine::Get(), TEXT("HuntFreeze"));   // into the lava every 24 seconds, and freeze it 3 seconds later
-	if (bLava && HasAuthority() && AWildWorld::HasLava() && !Me->IsFrozen())
+	if (bLava && HasAuthority() && AWildWorld::HasLava())
 	{
 		const float T = FMath::Fmod(Now, 24.f);
-		if (T < Dt) { SetControlRotation(FRotator(-14, 25, 0)); Me->SetActorLocation(FVector(-900.f, AWildWorld::LavaMiddle(-900.f) - 80.f, AWildWorld::WaterZ() + 60.f)); }
+		if (T < Dt) { SetControlRotation(FRotator(-14, 25, 0)); for (FConstPlayerControllerIterator P = GetWorld()->GetPlayerControllerIterator(); P; ++P) if (APawn* Human = P->Get()->GetPawn()) Human->TeleportTo(FVector(-900.f, AWildWorld::LavaMiddle(-900.f) - 80.f, AWildWorld::WaterZ() + 60.f), Human->GetActorRotation()); }
 		AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
 		if (bFreeze && T >= 3.f && T - Dt < 3.f && GM) for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) { GM->Freeze(*It, FVector(-900.f, AWildWorld::LavaMiddle(-900.f), 0)); break; }
 		if (bFreeze && T > 7.f && T < 9.f) Me->Jump();
@@ -339,7 +340,7 @@ void AHuntPlayerController::TestDrive(float Dt)
 		if (FMath::Fmod(Now, 5.f) < Dt) D->Taunt();
 		if (FMath::Fmod(Now, 4.f) < Dt) D->DoTrick();
 		if (FMath::Fmod(Now, 2.3f) < Dt) D->Headbutt();
-		if (D->IsTangled()) D->Jump();
+		if (D->IsTangled() && FMath::Fmod(Now, .4f) < Dt) D->Jump();
 	}
 	if (Now > NextDriveLog)
 	{

@@ -849,9 +849,10 @@ void AHuntGameMode::Tick(float Dt)
 			SetPhase(EHuntPhase::Hunt, FMath::Max(1.f, GS->RoundEnds - FinalPushSeconds - Now));
 			GS->Announce(TEXT("The hunt is on!"), "S_Horn");
 			// For testing lock picking (-HuntCaged): start with one computer deer already caged.
-			if (FParse::Param(FCommandLine::Get(), TEXT("HuntCaged")))
+			const bool bCagePeople = FParse::Param(FCommandLine::Get(), TEXT("HuntCagePeople"));   // or every person who plays an animal
+			if (bCagePeople || FParse::Param(FCommandLine::Get(), TEXT("HuntCaged")))
 				for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
-					if (Bots.Contains(Cast<AHuntBot>(It->GetController())))
+					if (Bots.Contains(Cast<AHuntBot>(It->GetController())) != bCagePeople)
 					{
 						It->State = EAnimalState::Asleep;
 						for (TActorIterator<AHunterCharacter> H(GetWorld()); H; ++H)
@@ -860,7 +861,7 @@ void AHuntGameMode::Tick(float Dt)
 							if (FParse::Param(FCommandLine::Get(), TEXT("HuntSoup"))) { Lift(*H, *It); if (!FParse::Param(FCommandLine::Get(), TEXT("HuntCarry"))) Cook(*H, *It); }   // to test the pot
 							break;
 						}
-						break;
+						if (!bCagePeople) break;
 					}
 		}
 		break;

@@ -34,14 +34,20 @@ T      choose hunters or animals. Any mix works, such as 3 against 1
 M      next map (host)
 R      pick your deer trick: bush costume or mega bounce (forest)
 B      computer players on or off (host)
-7 to 0 change the time limits (host)
-Enter  start the round (host)
+Enter  start the round, or the playlist (host)
+Mouse  at the bottom, the host drags the sliders to set the time limits, and
+       clicks maps to make a playlist. The rounds then follow in that order,
+       on their own. The same map can be in the list more than once.
 
 IN THE GAME, FOR EVERYONE
-1 to 4       buy something from the shop at the bottom of the screen
+Caps Lock    open the shop. Click what you want, or press 1 to 4. Your whole
+             team shares the same coins.
 Left, right  mouse speed
-Esc          mouse speed and leaving. The host can also change the map and
-             the time limits here, and nobody gets disconnected.
+Esc          mouse speed, your own keys (press K) and leaving. The host can
+             also change the map, the playlist and the time limits here, and
+             nobody gets disconnected.
+Every key below can be changed, in Settings or with Esc and then K. The game
+remembers your keys on your own PC.
 
 ANIMALS
 Space  leap                 Click  shove a hunter
@@ -51,6 +57,8 @@ E      climb a tree, or pick a lock
 - Shop: a lock that needs one pin, a decoy, a speed boost, a smoke bomb.
 - Knock a lone hunter down and they drop their dart gun. Run over it to steal
   it: you have ten seconds for one wild shot and one good throw.
+- Caged? Press F to watch the other players while you wait. Out for the round?
+  Then you watch them anyway. Click for the next player.
 - Being carried to the pot? Tap Space to wriggle free. Friends can also bump
   the hunter, or pull you out of the soup before the timer ends.
 
@@ -64,9 +72,14 @@ Q      lay a net trap       E      hold to catch, carry and cook
 - Hold E at a cage to carry the animal to the cooking pot. If nobody saves it
   in time, it is out for the round.
 
-DRAGON RUINS
-Dragons can hold Space in the air to glide, and Q breathes smoke. Hunters are
-wizards there: Q teleports a short way instead of laying a trap.
+VOLCANO
+- Dragons can hold Space in the air to glide, and Q breathes smoke. They can
+  bathe in lava, but only for ten seconds. Then they get too hot, shoot out
+  with their tail on fire, and leave glowing prints that wizards can follow.
+- Hunters are wizards here. Q teleports a short way instead of laying a trap.
+  R freezes a patch of lava for a few seconds: walk across it, or catch a
+  dragon that is stuck in it. Stuck dragons tap Space to wiggle free.
+- Lava burns wizards. Use the stone bridges, freeze it, or teleport across.
 
 Every map has its own bad weather that makes it hard for hunters to see.
 

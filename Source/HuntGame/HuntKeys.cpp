@@ -1,6 +1,11 @@
 #include "HuntKeys.h"
+#include "HuntGame.h"
 #include "LowPoly.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Widgets/SViewport.h"
 #include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerInput.h"
 #include "Misc/ConfigCacheIni.h"
@@ -128,6 +133,42 @@ FString HuntKeys::Fill(const FString& Text)
 	FString Out = Text;
 	for (int32 i = 0; i < ActCount; ++i) Out.ReplaceInline(*FString::Printf(TEXT("{%s}"), KeyRow(i).Id), *Name(EAct(i)), ESearchCase::CaseSensitive);
 	return Out;
+}
+
+void HuntKeys::TestClicks(UWorld* World)
+{
+	static TArray<FString> Steps;
+	static bool bRead = false;
+	if (!bRead)
+	{
+		bRead = true;
+		FString Line;
+		if (FParse::Value(FCommandLine::Get(), TEXT("HuntClicks="), Line)) Line.ParseIntoArray(Steps, TEXT("+"));
+	}
+	if (!Steps.Num() || !GEngine->GameViewport || !GEngine->GameViewport->GetGameViewportWidget()) return;
+	TArray<FString> P;
+	Steps[0].ParseIntoArray(P, TEXT("_"));
+	if (P.Num() < 3 || World->GetTimeSeconds() < FCString::Atof(*P[0])) return;
+	FSlateApplication& App = FSlateApplication::Get();
+	const FGeometry View = GEngine->GameViewport->GetGameViewportWidget()->GetCachedGeometry();
+	auto At = [&](int32 i) { return FVector2D(View.LocalToAbsolute(View.GetLocalSize() * FVector2D(FCString::Atof(*P[i]), FCString::Atof(*P[i + 1])))); };
+	static FVector2D Last(0, 0);
+	auto Event = [&](FVector2D To, bool bDown, FKey Key) { FPointerEvent E(0, To, Last, bDown ? TSet<FKey>{EKeys::LeftMouseButton} : TSet<FKey>{}, Key, 0.f, FModifierKeysState()); Last = To; return E; };
+	if (P[1] == TEXT("k"))
+	{
+		const FKeyEvent E(FKey(*P[2]), FModifierKeysState(), 0, false, 0, 0);
+		App.ProcessKeyDownEvent(E);
+		App.ProcessKeyUpEvent(E);
+	}
+	else if (P.Num() >= 4)
+	{
+		App.ProcessMouseMoveEvent(Event(At(2), false, EKeys::Invalid));
+		App.ProcessMouseButtonDownEvent(nullptr, Event(At(2), true, EKeys::LeftMouseButton));
+		if (P.Num() >= 6) for (int32 i = 1; i <= 8; ++i) App.ProcessMouseMoveEvent(Event(FMath::Lerp(At(2), At(4), i / 8.), true, EKeys::Invalid));
+		App.ProcessMouseButtonUpEvent(Event(Last, false, EKeys::LeftMouseButton));
+	}
+	UE_LOG(LogHunt, Log, TEXT("Test click %s"), *Steps[0]);
+	Steps.RemoveAt(0);
 }
 
 // ---- The board

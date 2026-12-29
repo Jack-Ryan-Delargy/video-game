@@ -676,6 +676,7 @@ void AAnimalCharacter::ServerRules(float Dt)
 	{
 		if (bStone && (!AFrostRock::At(GetWorld(), GetActorLocation(), 200.f) || (State == EAnimalState::Free && !IsTangled())))
 		{
+			UE_LOG(LogHunt, Log, TEXT("%s is out of the rock, %.1f s left, rock %d, height %d"), *PlayerLabel(), TangledUntil - ServerNow(), AFrostRock::At(GetWorld(), GetActorLocation(), 200.f) != nullptr, FMath::RoundToInt(GetActorLocation().Z));
 			// Out of the rock with a jump, or back in the lava when the rock is gone.
 			TangledUntil = 0.f;
 			if (const AFrostRock* Rock = AFrostRock::At(GetWorld(), GetActorLocation(), 200.f))

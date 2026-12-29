@@ -1,6 +1,6 @@
 # Unfair Game
 
-Hunters against animals: a team game where friends hunt each other in the wilderness. Six maps, each with its own animal: forest (deer), savanna (kangaroo), snowy mountain (goat), swamp (otter), jungle (monkey) and ruins (dragon, hunted by wizards).
+Hunters against animals: a team game where friends hunt each other in the wilderness. Six maps, each with its own animal: forest (deer), savanna (kangaroo), snowy mountain (goat), swamp (otter), jungle (monkey) and volcano (dragon, hunted by wizards; the map file is still called `Ruins`).
 
 Made with Unreal Engine 5.2.
 
@@ -8,7 +8,7 @@ Made with Unreal Engine 5.2.
 
 - `Source/HuntGame`: the game code
 - `Content`: materials, sounds, pictures and the maps
-- `Config`: settings, including round length (`DefaultGame.ini`) and keys (`DefaultInput.ini`)
+- `Config`: settings, including the first round lengths (`DefaultGame.ini`) and the usual keys (`DefaultInput.ini`)
 - `Tools`: scripts that compile the game and make its sounds, materials and maps
 - `ASSETS.md`: where every asset comes from, and its licence
 
@@ -16,6 +16,10 @@ Made with Unreal Engine 5.2.
 
 - Time limits: the host sets them in the game. The first values are in `Config/DefaultGame.ini`
 - Shop: prices in `HuntState.cpp`, effects in `Buy` in `HuntGameMode.cpp`
+- Walking and running: step length, timing and pose of every animal in `WildRig.cpp`
+- Lava: `HeatSeconds` and the rest in `AnimalCharacter.h`, the freeze spell in `HunterCharacter.h`
+- Playlist: `HuntSetup.cpp` (the board) and `HuntGameMode.cpp` (the rounds)
+- Keys that players can change: `HuntKeys.cpp`
 - Weather: `Storms` in `WildWorld.cpp`
 - Speeds: `SpeedFor` in `HunterCharacter.h` and the table in `WildRig.cpp`
 - Dart and sleep times: `DartHit` in `HuntGameMode.cpp`
@@ -45,6 +49,11 @@ Add these to `UnrealEditor-Cmd.exe HuntGame.uproject /Game/Maps/Forest -game`:
 - `-HuntPhotos -HuntPortrait -HuntShots=2`: photographs a deer and a hunter from close by, from all sides
 - `-HuntPoses -HuntPhotos`: photographs every pose of the map's animal (add `-HuntDance` for taunts, the costume and the stolen gun)
 - `-HuntBrave`, `-HuntArmed`, `-HuntCostume`: computer animals that always fight, always have a dart gun, or always get the wrong costume
+- `-HuntList=0-0-5`: a playlist, by map number
+- `-HuntSpectate`: watches everybody in turn when caged or out (with `-HuntCagePeople`, the host cages every person who plays an animal)
+- `-HuntLava`: puts the players in the lava every 24 seconds (add `-HuntFreeze` to freeze it under them)
+- `-HuntParade -benchmark -fps=30`: an animal and a hunter walk, run, turn and jump in front of a camera, and the log says how much their feet slide (add `-HuntMan` to film the hunter)
+- `-HuntClicks=5_c_.2_.6+7_d_.1_.5_.2_.5+9_k_F`: clicks, drags and presses keys at those seconds
 - `-HuntHop`: moves to the next map after every round
 - `-server -HuntSteamTest`: a test server with a Steam account of its own; join it with `-HuntJoin=steam.<number from its log>`
 - `-nosteam`: plain network instead of Steam, to run a host and a guest on one PC
