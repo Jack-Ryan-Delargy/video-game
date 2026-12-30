@@ -675,7 +675,7 @@ void AHuntHUD::DrawRound()
 		else if (Deer->State == EAnimalState::Free && Deer->IsSlowed() && !Deer->bPicking) Banner(TEXT("Hit by a dart! One more and you fall asleep."), 740, 22, Blue, EIcon::Dart);
 		else if (Deer->State == EAnimalState::Free && Deer->IsLimping() && !Deer->bPicking) Banner(TEXT("A dart in the foot! You can only limp for a while."), 740, 22, Blue, EIcon::Paw);
 	}
-	if (AWildWorld::Get(this) && AWildWorld::Get(this)->Weather() > .3f) Banner(AWildWorld::WeatherName(), 204, 17, Blue, EIcon::Eye);
+	if (!Lesson && AWildWorld::Get(this) && AWildWorld::Get(this)->Weather() > .3f) Banner(AWildWorld::WeatherName(), 204, 17, Blue, EIcon::Eye);
 	if (const AWildWorld* World = AWildWorld::Get(this))
 	{
 		const FVector Pot = World->PotSpot() + FVector(0, 0, 300);

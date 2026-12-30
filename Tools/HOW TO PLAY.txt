@@ -18,6 +18,20 @@ START THE GAME
 Steam will show you as playing "Spacewar". That is normal: it is the free
 test name Steam gives to games that are not in the store yet.
 
+NEW HERE?
+Click "Learn to play" and then "Play the tutorial". It takes about five
+minutes, alone, and it earns you your first new outfit.
+
+IF IT IS SLOW
+The game picks its graphics settings by itself the first time. You can change
+them in Settings, or with Esc and then K. Low is meant for laptops. Plants
+stay the same on every setting, so nobody sees more than the others.
+
+OUTFITS AND COLORS
+Every round earns fame, more for points and for winning. Fame unlocks outfits
+for the hunter and colors for every animal. Pick them in the Wardrobe. They
+are only for show, and the wild herds wear all the colors too.
+
 HOST (one person)
 1. Click "Host a game for friends" and pick a map.
 2. Your code, like ABCD-2345, shows in the lobby. Send it to your friends.
@@ -43,8 +57,10 @@ Mouse  at the bottom, the host drags the sliders to set the time limits, and
        coins or everyone has their own.
 
 IN THE GAME, FOR EVERYONE
-Caps Lock    open the shop. Click what you want, or press its number. The host
-             picks if a team shares its coins or everyone has their own.
+Caps Lock    open the shop. Click what you want, or press its number. It goes
+             into one of your three slots, until you need it.
+1, 2, 3      use what is in that slot. Slots are emptied after the round.
+Coins        the host picks if a team shares its coins or everyone has their own.
              Everybody starts every round with none. A purse can get full:
              buy something, and you can earn again, all round long.
 Top left     your objective: what your side has to do right now.
@@ -160,11 +176,13 @@ GROUNDHOG HILL
 Every map has its own bad weather that makes it hard for hunters to see.
 
 IF IT DOES NOT WORK
-- The main menu must say "version 13" for everyone. An older version cannot
+- The main menu must say "version 14" for everyone. An older version cannot
   join a newer one.
 - "Steam is not open": close the game, start Steam, open the game again.
 - Joining fails: check the code, check that everyone has the same version,
   then have both people restart Steam and the game.
-- Your own keys and time limits are gone after a new download: copy the folder
-  HuntGame\Saved from your old game folder into the new one.
+- Your fame, looks, keys and settings stay when you get a newer version. To
+  bring your keys along from version 13 or older, copy the folder
+  HuntGame\Saved from the old game folder into the new one before the first
+  start.
 - Two people cannot use the same Steam account.

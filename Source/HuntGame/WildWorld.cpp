@@ -225,10 +225,10 @@ void AWildWorld::BuildClouds()
 {
 	struct FClouds { float Much; FLinearColor Light, Shade; };
 	static const FClouds All[WildCount] = {
-		{.52f, FLinearColor(1.f, .9f, .76f), FLinearColor(.5f, .5f, .58f)}, {.4f, FLinearColor(1.1f, 1.f, .86f), FLinearColor(.62f, .62f, .68f)},
-		{.5f, FLinearColor(1.f, 1.f, 1.02f), FLinearColor(.5f, .6f, .76f)}, {0.f, FLinearColor::White, FLinearColor::White},
-		{.5f, FLinearColor(1.05f, 1.02f, .94f), FLinearColor(.52f, .6f, .68f)}, {.78f, FLinearColor(.5f, .12f, .04f), FLinearColor(.07f, .035f, .035f)},
-		{.48f, FLinearColor(1.05f, 1.f, .9f), FLinearColor(.55f, .6f, .7f)}};
+		{.52f, FLinearColor(1.f, .9f, .76f), FLinearColor(.72f, .69f, .72f)}, {.4f, FLinearColor(1.1f, 1.f, .86f), FLinearColor(.78f, .76f, .78f)},
+		{.5f, FLinearColor(1.f, 1.f, 1.02f), FLinearColor(.66f, .74f, .86f)}, {0.f, FLinearColor::White, FLinearColor::White},
+		{.5f, FLinearColor(1.05f, 1.02f, .94f), FLinearColor(.7f, .77f, .82f)}, {.78f, FLinearColor(.5f, .12f, .04f), FLinearColor(.07f, .035f, .035f)},
+		{.48f, FLinearColor(1.05f, 1.f, .9f), FLinearColor(.72f, .76f, .82f)}};
 	const FClouds& Mine = All[int32(Kind)];
 	CloudCover = Mine.Much;
 	if (CloudCover <= 0.f) return;

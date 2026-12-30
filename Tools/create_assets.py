@@ -253,7 +253,7 @@ puffs = """struct F {
   float c(float2 p) { return n(p) * .55 + n(p * 2.3 + 5) * .27 + n(p * 5.1 + 9) * .18; }
 } f;
 float3 d = normalize(W);
-float2 p = d.xy / (max(d.z, 0) + .22) * 1.5 + 50 + T * .006;
+float2 p = d.xy / (max(d.z, 0) + .34) * 1.9 + 50 + T * .006;
 float body = f.c(p);
 """
 where = mel.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -900, 0)
@@ -267,7 +267,7 @@ for name, start, y in (("Light", (1, .97, .9, 1), 200), ("Shade", (.5, .56, .68,
 much = mel.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -900, 500)
 much.set_editor_property("parameter_name", "Much")
 much.set_editor_property("default_value", .5)
-paint = custom(m, ("W", "T", "L", "S"), 3, -400, 0, puffs + "return lerp(S.rgb, L.rgb, smoothstep(-.03, .09, body - f.c(p + float2(.16, .12))));")
+paint = custom(m, ("W", "T", "L", "S"), 3, -400, 0, puffs + "return lerp(S.rgb, L.rgb, smoothstep(-.05, .06, body - f.c(p + float2(.16, .12))));")
 cover = custom(m, ("W", "T", "M"), 1, -400, 300, puffs + "return smoothstep(0, .07, body - lerp(.8, .36, M)) * smoothstep(.02, .16, d.z) * .92 * step(.001, M);")
 for e in (paint, cover):
     mel.connect_material_expressions(where, "", e, "W")

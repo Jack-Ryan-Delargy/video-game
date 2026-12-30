@@ -5,6 +5,7 @@
 #include "Widgets/SBoxPanel.h"
 #include "Misc/App.h"
 #include "HuntGame.h"
+#include "HuntPrefs.h"
 #include "AnimalCharacter.h"
 #include "WildBeasts.h"
 #include "WildWorld.h"
@@ -34,7 +35,7 @@ AHuntPlayerController::AHuntPlayerController() { PlayerCameraManagerClass = AHun
 
 static float& Turnspeed()
 {
-	static float Value = [] { float V = 1.f; GConfig->GetFloat(TEXT("HuntGame"), TEXT("Sensitivity"), V, GGameUserSettingsIni); return FMath::Clamp(V, AHuntPlayerController::MinSensitivity, AHuntPlayerController::MaxSensitivity); }();
+	static float Value = [] { float V = 1.f; GConfig->GetFloat(TEXT("HuntGame"), TEXT("Sensitivity"), V, HuntPrefs::File()); return FMath::Clamp(V, AHuntPlayerController::MinSensitivity, AHuntPlayerController::MaxSensitivity); }();
 	return Value;
 }
 
@@ -43,8 +44,8 @@ float AHuntPlayerController::Sensitivity() { return Turnspeed(); }
 void AHuntPlayerController::SetSensitivity(float Value)
 {
 	Turnspeed() = FMath::Clamp(FMath::RoundToFloat(Value * 20.f) / 20.f, MinSensitivity, MaxSensitivity);
-	GConfig->SetFloat(TEXT("HuntGame"), TEXT("Sensitivity"), Turnspeed(), GGameUserSettingsIni);
-	GConfig->Flush(false, GGameUserSettingsIni);
+	GConfig->SetFloat(TEXT("HuntGame"), TEXT("Sensitivity"), Turnspeed(), HuntPrefs::File());
+	GConfig->Flush(false, HuntPrefs::File());
 }
 
 void AHuntPlayerController::Turning(float Step)

@@ -1,5 +1,6 @@
 #include "HuntKeys.h"
 #include "HuntGame.h"
+#include "HuntPrefs.h"
 #include "LowPoly.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -83,7 +84,7 @@ void HuntKeys::Load()
 		{
 			FString Saved;
 			MyKeys[i] = KeyRow(i).Usual;
-			if (GConfig->GetString(TEXT("HuntKeys"), KeyRow(i).Id, Saved, GGameUserSettingsIni) && FKey(*Saved).IsValid() && Allowed(FKey(*Saved))) MyKeys[i] = FKey(*Saved);
+			if (GConfig->GetString(TEXT("HuntKeys"), KeyRow(i).Id, Saved, HuntPrefs::File()) && FKey(*Saved).IsValid() && Allowed(FKey(*Saved))) MyKeys[i] = FKey(*Saved);
 		}
 		ApplyKeys();
 	}
@@ -91,8 +92,8 @@ void HuntKeys::Load()
 
 static void SaveKeys()
 {
-	for (int32 i = 0; i < ActCount; ++i) GConfig->SetString(TEXT("HuntKeys"), KeyRow(i).Id, *MyKeys[i].ToString(), GGameUserSettingsIni);
-	GConfig->Flush(false, GGameUserSettingsIni);
+	for (int32 i = 0; i < ActCount; ++i) GConfig->SetString(TEXT("HuntKeys"), KeyRow(i).Id, *MyKeys[i].ToString(), HuntPrefs::File());
+	GConfig->Flush(false, HuntPrefs::File());
 	ApplyKeys();
 }
 

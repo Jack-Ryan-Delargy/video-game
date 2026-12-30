@@ -7,6 +7,7 @@
 #include "HunterCharacter.h"
 #include "HuntBot.h"
 #include "HuntGame.h"
+#include "HuntPrefs.h"
 #include "HuntHUD.h"
 #include "HuntCamp.h"
 #include "HuntItems.h"
@@ -52,8 +53,8 @@ void AHuntGameMode::SetTime(ETimes Which, float Seconds, bool bSave)
 	State()->ForceNetUpdate();
 	if (State()->StartsAt > 0.f) State()->StartsAt = FMath::Max(State()->StartsAt, float(State()->GetServerWorldTimeSeconds()) + 8.f);
 	if (!bSave) return;
-	for (int32 i = 0; i < 4; ++i) GConfig->SetInt(TEXT("HuntGame"), TimeNames[i], All[i], GGameUserSettingsIni);   // for the next game too
-	GConfig->Flush(false, GGameUserSettingsIni);
+	for (int32 i = 0; i < 4; ++i) GConfig->SetInt(TEXT("HuntGame"), TimeNames[i], All[i], HuntPrefs::File());   // for the next game too
+	GConfig->Flush(false, HuntPrefs::File());
 }
 
 // ---- The list of maps. Changing the map makes a new game mode, so all of this lives outside it.
@@ -124,9 +125,9 @@ void AHuntGameMode::ListChanged()
 	else if (State()->StartsAt > 0.f) State()->StartsAt = FMath::Max(State()->StartsAt, float(State()->GetServerWorldTimeSeconds()) + 8.f);
 	FString Line;
 	for (const uint8 M : MapList) Line += FString::Printf(TEXT("%d "), M);
-	GConfig->SetString(TEXT("HuntGame"), TEXT("Playlist"), *Line, GGameUserSettingsIni);
-	GConfig->SetBool(TEXT("HuntGame"), TEXT("PlaylistRepeats"), bListLoop, GGameUserSettingsIni);
-	GConfig->Flush(false, GGameUserSettingsIni);
+	GConfig->SetString(TEXT("HuntGame"), TEXT("Playlist"), *Line, HuntPrefs::File());
+	GConfig->SetBool(TEXT("HuntGame"), TEXT("PlaylistRepeats"), bListLoop, HuntPrefs::File());
+	GConfig->Flush(false, HuntPrefs::File());
 	ShowList();
 }
 
@@ -197,11 +198,11 @@ void AHuntGameMode::BeginPlay()
 	for (int32 i = 0; i < 4; ++i)
 	{
 		int32 Saved = 0;
-		if (GConfig->GetInt(TEXT("HuntGame"), TimeNames[i], Saved, GGameUserSettingsIni) && Saved > 0) *Limits[i] = FMath::Clamp(Saved, 10, 1800);
+		if (GConfig->GetInt(TEXT("HuntGame"), TimeNames[i], Saved, HuntPrefs::File()) && Saved > 0) *Limits[i] = FMath::Clamp(Saved, 10, 1800);
 		FParse::Value(Cmd, Switches[i], *Limits[i]);
 		State()->Times.Add(FMath::RoundToInt(*Limits[i]));
 	}
-	GConfig->GetBool(TEXT("HuntGame"), TEXT("OwnCoins"), State()->bOwnCoinsNext, GGameUserSettingsIni);
+	GConfig->GetBool(TEXT("HuntGame"), TEXT("OwnCoins"), State()->bOwnCoinsNext, HuntPrefs::File());
 	State()->bOwnCoinsNext |= FParse::Param(Cmd, TEXT("HuntOwnCoins"));
 	if (GetNetMode() == NM_Standalone && AWildWorld::Kind == EWild::Forest && (UGameplayStatics::HasOption(OptionsString, TEXT("Lesson")) || FParse::Param(Cmd, TEXT("HuntLessonDrive")))) Lesson = GetWorld()->SpawnActor<AHuntLesson>();
 	bWatchOnly = FParse::Param(Cmd, TEXT("HuntWatch"));
@@ -215,8 +216,8 @@ void AHuntGameMode::BeginPlay()
 	{
 		bListRead = true;
 		FString Line;
-		GConfig->GetString(TEXT("HuntGame"), TEXT("Playlist"), Line, GGameUserSettingsIni);
-		GConfig->GetBool(TEXT("HuntGame"), TEXT("PlaylistRepeats"), bListLoop, GGameUserSettingsIni);
+		GConfig->GetString(TEXT("HuntGame"), TEXT("Playlist"), Line, HuntPrefs::File());
+		GConfig->GetBool(TEXT("HuntGame"), TEXT("PlaylistRepeats"), bListLoop, HuntPrefs::File());
 		if (FParse::Value(Cmd, TEXT("HuntList="), Line)) Line.ReplaceInline(TEXT("-"), TEXT(" "));   // for tests: 0-0-5
 		TArray<FString> Words;
 		Line.ParseIntoArrayWS(Words);
@@ -702,8 +703,8 @@ void AHuntGameMode::SetOwnCoins(bool bOwn)
 {
 	State()->bOwnCoinsNext = bOwn;
 	State()->ForceNetUpdate();
-	GConfig->SetBool(TEXT("HuntGame"), TEXT("OwnCoins"), bOwn, GGameUserSettingsIni);
-	GConfig->Flush(false, GGameUserSettingsIni);
+	GConfig->SetBool(TEXT("HuntGame"), TEXT("OwnCoins"), bOwn, HuntPrefs::File());
+	GConfig->Flush(false, HuntPrefs::File());
 }
 
 // ---- The Great Escape

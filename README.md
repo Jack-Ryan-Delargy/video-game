@@ -26,6 +26,9 @@ Made with Unreal Engine 5.2.
 - Lava: `HeatSeconds` and the rest in `AnimalCharacter.h`, the freeze spell in `HunterCharacter.h`
 - Playlist: `HuntSetup.cpp` (the board) and `HuntGameMode.cpp` (the rounds)
 - Keys that players can change: `HuntKeys.cpp`
+- Outfits, colors and what they cost: `HuntLooks.cpp`. Hit feel: `HuntFeel.cpp`. Graphics settings: `HuntGraphics.cpp`
+- The tutorial: `Tasks` in `HuntLesson.cpp`
+- Light, sky and clouds of each map: `SetMood` in `WildMaps.cpp` and `BuildClouds` in `WildWorld.cpp`
 - Weather: `Storms` in `WildWorld.cpp`
 - Speeds: `SpeedFor` in `HunterCharacter.h` and the table in `WildRig.cpp`
 - Dart and sleep times: `DartHit` in `HuntGameMode.cpp`
@@ -48,6 +51,9 @@ Add these to `UnrealEditor-Cmd.exe HuntGame.uproject /Game/Maps/Forest -game`:
 - `-HuntLoosen`: a caged player plays the game in the cage (with `-HuntDrive`)
 - `-HuntSmoke` (with `-HuntDrive`): hunters throw smoke into small tunnels, and a groundhog sits in it
 - `-HuntBeast`: the beast meter is full as soon as the hunt begins (add `-HuntDrive -HuntBeastDrive` to play the beast by itself). With `-HuntPoses -HuntPhotos` it photographs the beast
+- `-HuntLessonDrive` (forest only): the tutorial plays itself, and the log says where it gets stuck
+- `-HuntPhotos -HuntLooks`: pictures of outfits and colors. `-HuntWardrobe` opens the wardrobe in the menu, `-HuntFame=9000` unlocks it all
+- `-HuntQuality=0` to `3`: a fixed graphics setting
 - `-HuntThrow`: every animal keeps jumping and throwing a dart gun, and the log says how far each one went
 - `-HuntCredits`: the menu opens with the credits
 - `-HuntHungry`: computer animals look for food as keenly as a person would
