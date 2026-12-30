@@ -127,7 +127,7 @@ static void Print(FLowPoly& M, const FOutfit& O, int32 First)
 
 static void Hat(FLowPoly& M, const FOutfit& O)
 {
-	const FColor White(246, 242, 234), Gold(236, 180, 50), Black(28, 24, 24);
+	const FColor White(246, 242, 234), Gilt(236, 180, 50), Black(28, 24, 24);
 	switch (O.Hat)
 	{
 	case EHat::Beanie:
@@ -161,7 +161,7 @@ static void Hat(FLowPoly& M, const FOutfit& O)
 		for (int32 i = 0; i < 3; ++i)   // three sides folded up, with a golden edge
 		{
 			const float A = PI + (i - 1) * 2 * PI / 3; const FVector Out(FMath::Cos(A), FMath::Sin(A), 0), Side(-Out.Y, Out.X, 0);
-			M.Sheet([&](float U, float V) { const float X = U * 2 - 1; return FVector(-1, 0, 24) + Out * (14.f + 7.f * V + 3.f * X * X * (1 - V)) + Side * X * (27.f - 3.f * V) + FVector(0, 0, V * (15.f - 9.f * X * X)); }, 20, 6, FVector(0, 0, 24), [&](float, float V) { return V > .82f ? Gold : Black; });
+			M.Sheet([&](float U, float V) { const float X = U * 2 - 1; return FVector(-1, 0, 24) + Out * (14.f + 7.f * V + 3.f * X * X * (1 - V)) + Side * X * (27.f - 3.f * V) + FVector(0, 0, V * (15.f - 9.f * X * X)); }, 20, 6, FVector(0, 0, 24), [&](float, float V) { return V > .82f ? Gilt : Black; });
 		}
 		M.Blob(FVector(13.5f, 0, 32), FVector(1.4f, 3.6f, 3.4f), White);
 		M.Blob(FVector(15.4f, -5.6f, 18), FVector(1.6f, 4.2f, 4), Black); M.Tube(FVector(15, -5, 21), FVector(12, 8, 25), .7f, .7f, 5, Black); M.Tube(FVector(14, -8, 18), FVector(2, -14.4f, 21), .7f, .7f, 5, Black);
@@ -189,7 +189,7 @@ static void Hat(FLowPoly& M, const FOutfit& O)
 		M.Melt(5.f, 1.3f);
 		break;
 	case EHat::Crown:
-		M.Sheet([](float U, float V) { const float A = U * 2 * PI, Tip = .62f + .38f * FMath::Abs(FMath::Frac(U * 7.f) * 2.f - 1.f), R = 14.6f + 2.4f * V; return FVector(-1 + FMath::Cos(A) * R, FMath::Sin(A) * R, 24 + 19.f * V * Tip); }, 84, 8, FVector(-1, 0, 28), [&](float, float V) { return V < .2f ? FLowPoly::Shade(Gold, -.18f) : Gold; });
+		M.Sheet([](float U, float V) { const float A = U * 2 * PI, Tip = .62f + .38f * FMath::Abs(FMath::Frac(U * 7.f) * 2.f - 1.f), R = 14.6f + 2.4f * V; return FVector(-1 + FMath::Cos(A) * R, FMath::Sin(A) * R, 24 + 19.f * V * Tip); }, 84, 8, FVector(-1, 0, 28), [&](float, float V) { return V < .2f ? FLowPoly::Shade(Gilt, -.18f) : Gilt; });
 		M.SoftBall(FVector(-1, 0, 28), FVector(13.8f, 13.4f, 9), O.Coat); M.Melt(1.f, 1.2f);
 		for (int32 i = 0; i < 7; ++i) { const float A = (i / 7.f) * 2 * PI; const FVector Out(FMath::Cos(A), FMath::Sin(A), 0); M.Blob(FVector(-1, 0, 43.6f) + Out * 17.f, FVector(2.1f), White); M.Blob(FVector(-1, 0, 30) + FRotator(0, 25.7f, 0).RotateVector(Out) * 15.6f, FVector(1.9f, 1.9f, 2.3f), i % 2 ? FColor(60, 200, 110) : FColor(60, 130, 240)); }
 		break;
@@ -204,7 +204,7 @@ bool HuntLooks::BuildHunter(const FString& N, FLowPoly& M, int32 Look)
 {
 	if (Look <= 0) return false;
 	const FOutfit& O = Outfit(Look);
-	const FColor Skin(228, 176, 138), Black(28, 24, 24), White(246, 242, 234), Gold(226, 172, 58);
+	const FColor Skin(228, 176, 138), Black(28, 24, 24), White(246, 242, 234), Gilt(226, 172, 58);
 	if (N == TEXT("HunterTorso"))
 	{
 		M.SoftBall(FVector(0, 0, 4), FVector(18, 23, 18), O.Pants);
@@ -230,7 +230,7 @@ bool HuntLooks::BuildHunter(const FString& N, FLowPoly& M, int32 Look)
 			for (int32 i = 0; i < 3; ++i) M.Blob(FVector(1, 0, 12 + i * 8), FVector(22.5f, 25, 5), FLowPoly::Shade(O.Coat, i % 2 ? .1f : -.08f));
 			M.Blob(FVector(17, 0, 44), FVector(8, 17, 13), FLowPoly::Shade(O.Coat, .14f));
 			for (int32 S = -1; S <= 1; S += 2) M.Blob(FVector(0, S * 27, 57), FVector(12, 10, 9), FLowPoly::Shade(O.Coat, .05f));
-			M.Sheet([](float U, float V) { const float X = U * 2 - 1; return FVector(-22 - 14 * V + 3 * FMath::Sin(U * 14.f) * V, X * (20 + 12 * V), 60 - 92 * V); }, 24, 14, FVector(0, 0, 20), [&](float, float V) { return V > .94f ? Gold : O.Band; });
+			M.Sheet([](float U, float V) { const float X = U * 2 - 1; return FVector(-22 - 14 * V + 3 * FMath::Sin(U * 14.f) * V, X * (20 + 12 * V), 60 - 92 * V); }, 24, 14, FVector(0, 0, 20), [&](float, float V) { return V > .94f ? Gilt : O.Band; });
 		}
 		if (O.Hat == EHat::Swim)   // never without the rubber duck
 		{
