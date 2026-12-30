@@ -3,7 +3,7 @@
 
 bool BuildStageMesh(const FString& N, FLowPoly& M, FName& Mat)
 {
-	const FColor Card(196, 150, 98), CardDark(150, 108, 66), Gold(226, 172, 58), Wood(150, 104, 62), WoodDark(98, 66, 40), White(246, 242, 234), Dark(30, 24, 26);
+	const FColor Card(196, 150, 98), CardDark(150, 108, 66), Gold(226, 172, 58), Wood(150, 104, 62), WoodDark(98, 66, 40), StageWhite(246, 242, 234), Dark(30, 24, 26);
 	const FColor Skin(228, 176, 138), Hair(110, 66, 38), Hat(112, 84, 54), Orange(236, 112, 34);
 	if (N == TEXT("Drape"))   // half of the curtain that closes between two shows
 	{
@@ -21,7 +21,7 @@ bool BuildStageMesh(const FString& N, FLowPoly& M, FName& Mat)
 		M.Blob(FVector(16, 0, 13), FVector(4.6f, 4, 4), FLowPoly::Shade(Skin, -.08f));
 		for (int32 S = -1; S <= 1; S += 2)
 		{
-			M.Blob(FVector(13.4f, S * 5.6f, 18), FVector(2.2f, 2.2f, 3.1f), Dark); M.Blob(FVector(15.4f, S * 5.2f, 19.2f), FVector(.7f), White);
+			M.Blob(FVector(13.4f, S * 5.6f, 18), FVector(2.2f, 2.2f, 3.1f), Dark); M.Blob(FVector(15.4f, S * 5.2f, 19.2f), FVector(.7f), StageWhite);
 			M.Blob(FVector(15.6f, S * 3.6f, 8.6f), FVector(2.4f, 5, 2.4f), Hair, 0.f, 0, FRotator(0, 0, S * -14));
 		}
 		for (int32 i = -1; i <= 1; ++i) M.Tube(FVector(0, i * 1.5f, 32), FVector(i * 3, i * 6, 42), .7f, .3f, 5, Hair);   // the last three hairs
@@ -40,8 +40,8 @@ bool BuildStageMesh(const FString& N, FLowPoly& M, FName& Mat)
 	}
 	else if (N == TEXT("CardCliff"))   // from -520 to 0, with its top at 150
 	{
-		M.Box(FVector(-260, 0, 75), FVector(260, 70, 74), FColor(128, 126, 138)); M.Box(FVector(-260, 0, 151), FVector(264, 74, 4), White);
-		for (int32 i = 0; i < 13; ++i) M.Box(FVector(-500 + i * 40, 71, 138 - (i * 23 % 3) * 9), FVector(15, 5, 14 + (i * 23 % 3) * 9), White);
+		M.Box(FVector(-260, 0, 75), FVector(260, 70, 74), FColor(128, 126, 138)); M.Box(FVector(-260, 0, 151), FVector(264, 74, 4), StageWhite);
+		for (int32 i = 0; i < 13; ++i) M.Box(FVector(-500 + i * 40, 71, 138 - (i * 23 % 3) * 9), FVector(15, 5, 14 + (i * 23 % 3) * 9), StageWhite);
 		for (int32 i = 0; i < 9; ++i) M.Box(FVector(-485 + i * 57, 71, 30 + (i * 31 % 5) * 13), FVector(20, 2, 7), i % 2 ? FColor(104, 102, 116) : FColor(152, 150, 160), FRotator((i * 47 % 40) - 20, 0, 0));
 		for (int32 i = 0; i < 6; ++i) M.Box(FVector(1, -58 + i * 23, 75), FVector(2, 7, 72), CardDark);   // the side shows that it is a box
 	}
@@ -64,8 +64,8 @@ bool BuildStageMesh(const FString& N, FLowPoly& M, FName& Mat)
 	}
 	else if (N == TEXT("SnowBall"))
 	{
-		M.SoftBall(FVector(0), FVector(56), White);
-		for (int32 i = 0; i < 26; ++i) { const float Z = 1.f - 2.f * (i + .5f) / 26, A = i * 2.4f, R = FMath::Sqrt(1 - Z * Z); M.SoftBall(FVector(R * FMath::Cos(A), R * FMath::Sin(A), Z) * 47, FVector(15 + i % 4 * 2), i % 3 ? White : FColor(214, 226, 240)); }
+		M.SoftBall(FVector(0), FVector(56), StageWhite);
+		for (int32 i = 0; i < 26; ++i) { const float Z = 1.f - 2.f * (i + .5f) / 26, A = i * 2.4f, R = FMath::Sqrt(1 - Z * Z); M.SoftBall(FVector(R * FMath::Cos(A), R * FMath::Sin(A), Z) * 47, FVector(15 + i % 4 * 2), i % 3 ? StageWhite : FColor(214, 226, 240)); }
 		M.Melt(7.f, 4.f);
 	}
 	else if (N == TEXT("Hammer"))   // its handle starts at the hands and points along X
@@ -84,7 +84,7 @@ bool BuildStageMesh(const FString& N, FLowPoly& M, FName& Mat)
 	else if (N == TEXT("Marshmallow"))   // on a stick that points along X
 	{
 		M.Tube(FVector(0), FVector(150, 0, 0), 2.2f, 1.6f, 7, WoodDark);
-		M.SoftTube(FVector(142, 0, 0), FVector(158, 0, 0), 12, 12, White); M.Melt(1.f, 1.4f);
+		M.SoftTube(FVector(142, 0, 0), FVector(158, 0, 0), 12, 12, StageWhite); M.Melt(1.f, 1.4f);
 	}
 	else if (N == TEXT("Puddle"))
 	{
@@ -95,16 +95,16 @@ bool BuildStageMesh(const FString& N, FLowPoly& M, FName& Mat)
 	{
 		M.Tube(FVector(-24, 0, 0), FVector(30, 0, 0), 3.6f, 3, 9, WoodDark); M.Tube(FVector(30, 0, 0), FVector(190, 0, 0), 2.4f, 1, 8, Wood); M.Blob(FVector(14, 0, -8), FVector(7), FColor(120, 124, 132));
 	}
-	else if (N == TEXT("Line")) M.Tube(FVector(0), FVector(0, 0, -100), .9f, .9f, 5, White);   // hangs down
+	else if (N == TEXT("Line")) M.Tube(FVector(0), FVector(0, 0, -100), .9f, .9f, 5, StageWhite);   // hangs down
 	else if (N == TEXT("WaveBoard"))   // painted waves, cut out
 	{
-		for (int32 i = -9; i <= 9; ++i) { M.Blob(FVector(i * 90, 0, 26), FVector(58, 4, 34), FColor(66, 142, 182)); M.Blob(FVector(i * 90, 2, 56), FVector(30, 5, 6), White); }
+		for (int32 i = -9; i <= 9; ++i) { M.Blob(FVector(i * 90, 0, 26), FVector(58, 4, 34), FColor(66, 142, 182)); M.Blob(FVector(i * 90, 2, 56), FVector(30, 5, 6), StageWhite); }
 		M.Box(FVector(0, 0, 13), FVector(870, 4, 14), FColor(66, 142, 182));
 	}
 	else if (N == TEXT("Cake") || N == TEXT("CakeBurnt"))
 	{
 		const bool bBurnt = N.EndsWith(TEXT("Burnt"));
-		const FColor Sponge = bBurnt ? FColor(44, 38, 38) : FColor(244, 178, 196), Cream = bBurnt ? FColor(66, 58, 58) : White;
+		const FColor Sponge = bBurnt ? FColor(44, 38, 38) : FColor(244, 178, 196), Cream = bBurnt ? FColor(66, 58, 58) : StageWhite;
 		M.Tube(FVector(0, 0, 0), FVector(0, 0, 3), 42, 42, 28, FColor(200, 206, 214));
 		M.Tube(FVector(0, 0, 3), FVector(0, 0, bBurnt ? 16 : 24), 34, bBurnt ? 28 : 34, 26, Sponge); if (!bBurnt) M.Tube(FVector(0, 0, 24), FVector(0, 0, 42), 22, 22, 24, Sponge);
 		for (int32 i = 0; i < 14; ++i) { const float A = i * 2 * PI / 14; M.Blob(FVector(FMath::Cos(A) * 32, FMath::Sin(A) * 32, bBurnt ? 14 : 24), FVector(7, 7, 5), Cream, bBurnt ? .3f : 0.f, i); }

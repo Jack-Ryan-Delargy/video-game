@@ -240,7 +240,7 @@ bool BuildBeastMesh(const FString& N, FLowPoly& M)
 	}
 
 	// ---- Phoenix
-	const FColor Red(214, 52, 28), Deep(142, 24, 26), Orange(250, 132, 28), Gold(255, 206, 70), Beak(250, 186, 60), Leg(222, 146, 50);
+	const FColor Red(214, 52, 28), Deep(142, 24, 26), Orange(250, 132, 28), BeastGold(255, 206, 70), Beak(250, 186, 60), Leg(222, 146, 50);
 	auto Feather = [&](const FVector& From, const FVector& To, float Fat, FColor A, FColor B)   // flat, with a bright tip
 	{
 		const FVector Dir = (To - From).GetSafeNormal(), Mid = FMath::Lerp(From, To, .55f), Side = (Dir ^ FVector::UpVector).GetSafeNormal() * Fat, Up(0, 0, 1.1f);
@@ -249,9 +249,9 @@ bool BuildBeastMesh(const FString& N, FLowPoly& M)
 	if (N == TEXT("PhoenixBody"))
 	{
 		M.SoftBall(FVector(4, 0, 0), FVector(30, 21, 21), Red); M.SoftBall(FVector(-22, 0, 0), FVector(22, 15, 14), Red); M.SoftTube(FVector(14, 0, 6), FVector(34, 0, 18), 17, 11.5f, Red);
-		M.SoftBall(FVector(22, 0, -6), FVector(17, 15, 17), Gold); M.AsPaint(); M.SoftBall(FVector(4, 0, -20), FVector(26, 13, 10), Orange); M.AsPaint(); M.SoftBall(FVector(-8, 0, 20), FVector(34, 13, 9), Deep); M.AsPaint();
+		M.SoftBall(FVector(22, 0, -6), FVector(17, 15, 17), BeastGold); M.AsPaint(); M.SoftBall(FVector(4, 0, -20), FVector(26, 13, 10), Orange); M.AsPaint(); M.SoftBall(FVector(-8, 0, 20), FVector(34, 13, 9), Deep); M.AsPaint();
 		M.Melt(9.f, 1.4f);
-		for (int32 i = 0; i < 9; ++i) { const float A = (i - 4) * .34f; Feather(FVector(24, FMath::Sin(A) * 15, -4 + FMath::Cos(A) * -6), FVector(28, FMath::Sin(A) * 24, -26 + FMath::Abs(i - 4) * 2.f), 5, Orange, Gold); }
+		for (int32 i = 0; i < 9; ++i) { const float A = (i - 4) * .34f; Feather(FVector(24, FMath::Sin(A) * 15, -4 + FMath::Cos(A) * -6), FVector(28, FMath::Sin(A) * 24, -26 + FMath::Abs(i - 4) * 2.f), 5, Orange, BeastGold); }
 	}
 	else if (N == TEXT("PhoenixNeck")) { M.SoftTube(FVector(-6, 0, -4), FVector(6, 0, 18), 13.5f, 9, Red); M.SoftTube(FVector(6, 0, 18), FVector(16, 0, 32), 9, 8, Red); M.SoftTube(FVector(10, 0, 0), FVector(20, 0, 28), 7, 5, Orange); M.AsPaint(); M.Melt(4.f, 1.2f); }
 	else if (N == TEXT("PhoenixHead"))
@@ -260,15 +260,15 @@ bool BuildBeastMesh(const FString& N, FLowPoly& M)
 		M.Melt(4.f, .95f);
 		M.Tube(FVector(13, 0, 4), FVector(25, 0, 2.4f), 5.4f, 3.4f, 8, Beak); M.Tube(FVector(25, 0, 2.4f), FVector(29, 0, -6), 3.4f, .3f, 8, Beak); M.Tube(FVector(13, 0, -1), FVector(23, 0, -2.6f), 3.8f, .6f, 8, FColor(206, 134, 40));
 		Glare(M, FVector(10, 7.4f, 8), 3.2f, FColor(255, 244, 150), Deep);
-		for (int32 i = 0; i < 6; ++i) { const float A = -.2f + i * .33f; const FVector D(-FMath::Sin(A), (i % 2 ? .22f : -.22f), FMath::Cos(A)); M.Tube(FVector(0, 0, 11) + D * 3.f, FVector(0, 0, 11) + D * (28.f - i), 3.8f, .3f, 5, i % 3 == 0 ? Gold : i % 3 == 1 ? Orange : Red); }
+		for (int32 i = 0; i < 6; ++i) { const float A = -.2f + i * .33f; const FVector D(-FMath::Sin(A), (i % 2 ? .22f : -.22f), FMath::Cos(A)); M.Tube(FVector(0, 0, 11) + D * 3.f, FVector(0, 0, 11) + D * (28.f - i), 3.8f, .3f, 5, i % 3 == 0 ? BeastGold : i % 3 == 1 ? Orange : Red); }
 	}
 	else if (N == TEXT("PhoenixTail"))
 	{
-		for (int32 i = -3; i <= 3; ++i) { Feather(FVector(4, i * 3.f, 0), FVector(-92 + FMath::Abs(i) * 11.f, i * 17.f, -20 + FMath::Abs(i) * 3.f), 9.5f, i % 2 ? Orange : Red, Gold); }
+		for (int32 i = -3; i <= 3; ++i) { Feather(FVector(4, i * 3.f, 0), FVector(-92 + FMath::Abs(i) * 11.f, i * 17.f, -20 + FMath::Abs(i) * 3.f), 9.5f, i % 2 ? Orange : Red, BeastGold); }
 		for (int32 i = -1; i <= 1; ++i) M.Blob(FVector(-88 + FMath::Abs(i) * 12.f, i * 34.f, -16), FVector(8, 6, 2), Deep);
 		M.SoftBall(FVector(0, 0, 0), FVector(14, 11, 9), Red); M.Melt(2.f, 1.5f);
 	}
-	else if (N == TEXT("PhoenixThigh")) { M.SoftTube(FVector(0, 0, 4), FVector(0, 0, -30), 11.5f, 5.4f, Red); M.Melt(3.f, 1.2f); for (int32 i = 0; i < 6; ++i) { const float A = i * PI / 3; Feather(FVector(FMath::Cos(A) * 6, FMath::Sin(A) * 6, -16), FVector(FMath::Cos(A) * 8, FMath::Sin(A) * 8, -36), 4, Orange, Gold); } }
+	else if (N == TEXT("PhoenixThigh")) { M.SoftTube(FVector(0, 0, 4), FVector(0, 0, -30), 11.5f, 5.4f, Red); M.Melt(3.f, 1.2f); for (int32 i = 0; i < 6; ++i) { const float A = i * PI / 3; Feather(FVector(FMath::Cos(A) * 6, FMath::Sin(A) * 6, -16), FVector(FMath::Cos(A) * 8, FMath::Sin(A) * 8, -36), 4, Orange, BeastGold); } }
 	else if (N == TEXT("PhoenixShin"))
 	{
 		M.Tube(FVector(0), FVector(0, 0, -39), 4, 3.4f, 8, Leg);
@@ -281,13 +281,13 @@ bool BuildBeastMesh(const FString& N, FLowPoly& M)
 		const bool bTip = N.Contains(TEXT("Tip"));
 		if (!bTip)
 		{
-			for (int32 i = 0; i < 9; ++i) Feather(FVector(2, S * (4 + i * 9.4f), -1), FVector(-46 - i * 1.6f, S * (6 + i * 10.6f), -5), 8, i % 2 ? Orange : Red, Gold);
+			for (int32 i = 0; i < 9; ++i) Feather(FVector(2, S * (4 + i * 9.4f), -1), FVector(-46 - i * 1.6f, S * (6 + i * 10.6f), -5), 8, i % 2 ? Orange : Red, BeastGold);
 			for (int32 i = 0; i < 9; ++i) Feather(FVector(5, S * (4 + i * 9.4f), 1.6f), FVector(-22, S * (5 + i * 10.f), 0), 7, Deep, Red);
 			M.SoftTube(FVector(0, 0, 0), FVector(4, S * 42, 2), 8.6f, 6, Red); M.SoftTube(FVector(4, S * 42, 2), FVector(0, S * 80, 0), 6, 4.6f, Red);
 		}
 		else
 		{
-			for (int32 i = 0; i < 9; ++i) { const float A = i / 8.f * 1.35f; Feather(FVector(2, S * i * 4.4f, -1), FVector(-54 * FMath::Cos(A) + 6, S * (i * 4.4f + 6 + 66 * FMath::Sin(A)), -4), 7.4f, i % 2 ? Orange : Red, Gold); }
+			for (int32 i = 0; i < 9; ++i) { const float A = i / 8.f * 1.35f; Feather(FVector(2, S * i * 4.4f, -1), FVector(-54 * FMath::Cos(A) + 6, S * (i * 4.4f + 6 + 66 * FMath::Sin(A)), -4), 7.4f, i % 2 ? Orange : Red, BeastGold); }
 			for (int32 i = 0; i < 6; ++i) { const float A = i / 5.f * 1.2f; Feather(FVector(3, S * i * 5.4f, 1.6f), FVector(-24 * FMath::Cos(A), S * (i * 5.4f + 5 + 28 * FMath::Sin(A)), 0), 6, Deep, Red); }
 			M.SoftTube(FVector(0), FVector(3, S * 38, 0), 4.8f, 2.6f, Red);
 		}
