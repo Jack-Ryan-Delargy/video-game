@@ -29,7 +29,24 @@ def note(t, start, f, decay): return tone(f, t - start) * math.exp(-(t - start) 
 
 
 os.makedirs(OUT, exist_ok=True)
-a = lowpass(.35); save("S_Shot", .5, lambda t: a(noise()) * math.exp(-t * 16) + .6 * tone(170 - 150 * t, t) * math.exp(-t * 20))
+# The dart gun: a hard puff of air, a thump behind it, and a hiss that trails off
+a, a2 = lowpass(.75), lowpass(.3); save("S_Shot", .6, lambda t: .9 * a(noise()) * math.exp(-t * 42) + .5 * a2(noise()) * math.exp(-t * 11) + 1.1 * math.sin(2 * math.pi * (190 * t - 210 * t * t)) * math.exp(-t * 19) * min(1, t * 400) + .35 * tone(940, t) * math.exp(-t * 75))
+save("S_Reload", .3, lambda t: sum(.8 * noise() * math.exp(-(t - s) * 170) + g * tone(f, t) * math.exp(-(t - s) * 60) for s, f, g in ((0, 1250, .5), (.12, 820, .7)) if t >= s))
+# Hits: a dart in fur with a rubber squeak, a headshot that rings, a body blow, and out cold with birds
+k1 = lowpass(.55); save("S_DartHit", .4, lambda t: k1(noise()) * math.exp(-t * 70) + .8 * math.sin(2 * math.pi * (330 * t - 420 * t * t)) * math.exp(-t * 26) + (.4 * math.sin(2 * math.pi * (900 * (t - .07) + 2600 * (t - .07) ** 2)) * math.exp(-(t - .07) * 17) if t > .07 else 0))
+k2 = lowpass(.6); save("S_Headshot", 1.0, lambda t: 1.2 * k2(noise()) * math.exp(-t * 60) + .9 * tone(210 - 200 * min(t, .3), t) * math.exp(-t * 22) + sum(note(t, .03, f, d) * g for f, d, g in ((1568, 5, .5), (2093, 6, .4), (3136, 9, .25), (4186, 13, .12))))
+k3 = lowpass(.28); save("S_Thump", .5, lambda t: 1.3 * k3(noise()) * math.exp(-t * 34) + 1.2 * math.sin(2 * math.pi * (125 * t - 105 * t * t)) * math.exp(-t * 11) * min(1, t * 300) + .3 * tone(410, t) * math.exp(-t * 50))
+k4 = lowpass(.28)
+def knock(t):
+    v = 1.3 * k4(noise()) * math.exp(-t * 34) + 1.2 * math.sin(2 * math.pi * (125 * t - 105 * t * t)) * math.exp(-t * 11) if t < .5 else 0
+    if .12 < t < .75: u = t - .12; v += .45 * math.sin(2 * math.pi * (1350 * u - 780 * u * u) + .5 * math.sin(2 * math.pi * 7 * u)) * math.sin(math.pi * u / .63) ** .5
+    for n in range(5):   # the birds
+        u = t - .85 - n * .17
+        if 0 < u < .11: v += .3 * math.sin(2 * math.pi * ((2500 + 300 * (n % 2)) * u + 7000 * u * u)) * math.sin(math.pi * u / .11)
+    return v
+save("S_KnockOut", 1.75, knock)
+k5 = lowpass(.5); save("S_DartMiss", .45, lambda t: k5(noise()) * math.exp(-t * 90) + .7 * tone(260, t) * math.exp(-t * 14) * (.55 + .45 * math.sin(2 * math.pi * 31 * t)))
+save("S_Marker", .12, lambda t: note(t, 0, 1480, 55) + .7 * note(t, .03, 2217, 50))
 b = lowpass(.12); save("S_Step", .16, lambda t: b(noise()) * math.exp(-t * 34))
 c = lowpass(.2); save("S_Hoof", .14, lambda t: c(noise()) * math.exp(-t * 45) + .5 * tone(95, t) * math.exp(-t * 40))
 d = lowpass(.18); save("S_Leap", .35, lambda t: d(noise()) * math.sin(math.pi * t / .35) ** 2)

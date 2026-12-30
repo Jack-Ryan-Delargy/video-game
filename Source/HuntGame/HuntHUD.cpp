@@ -1,4 +1,5 @@
 #include "HuntHUD.h"
+#include "HuntLooks.h"
 #include "HuntEscape.h"
 #include "HideShow.h"
 #include "AnimalCharacter.h"
@@ -166,6 +167,7 @@ void AHuntHUD::DrawHUD()
 	H = 1080.f;
 
 	if (GS->Phase == EHuntPhase::Lobby) DrawLobby(); else DrawRound();
+	if (GS->IsRoundRunning()) DrawFeel(Cast<AHuntCharacter>(PC->GetPawn()));
 	float Y = GS->Phase == EHuntPhase::Hide && Cast<AHunterCharacter>(PC->GetPawn()) ? 28.f : 122.f;   // below the beast meter
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (GS->Phase != EHuntPhase::Lobby && GS->Phase != EHuntPhase::Results)
@@ -180,7 +182,8 @@ void AHuntHUD::DrawHUD()
 		}
 	if (PC->bShowScores && GS->Phase != EHuntPhase::Lobby && GS->Phase != EHuntPhase::Results) DrawScores(280);
 	if (PC->bAskLeave) DrawPause();
-	else if (Now - PC->SensitivityShown < 2.f) { Board(W * .5f - 320, 420, 640, 150); DrawTurning(462); }
+	else if (Now - PC->NoteAt < 2.2f) Text(PC->Note, W * .5f, 700, 22, Gold.CopyWithNewOpacity(FMath::Clamp((2.2f - (Now - PC->NoteAt)) * 2.f, 0.f, 1.f)), true);
+	if (!PC->bAskLeave && Now - PC->SensitivityShown < 2.f) { Board(W * .5f - 320, 420, 640, 150); DrawTurning(462); }
 }
 
 void AHuntHUD::DrawTurning(float Y)
@@ -353,9 +356,39 @@ void AHuntHUD::DrawLobby()
 	Key(TEXT("Esc"), X, Y1, 54); Text(TEXT("Back to the menu"), X + KeyCol, Y1 + 10, 20, HudCream);
 }
 
+void AHuntHUD::DrawFeel(const AHuntCharacter* Me)
+{
+	const AHuntCameraManager* View = HuntFeel::Mine(this);
+	const float Hurt = View ? View->Hurt() * FMath::Lerp(.35f, 1.f, HuntFeel::Amount()) : 0.f;
+	if (Hurt > 0.f)
+	{
+		const float Side = FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(float(View->GetCameraRotation().Yaw), View->HurtYaw)), X = FMath::Sin(Side), Y = FMath::Cos(Side);
+		constexpr int32 Steps = 14;
+		const float Wide1 = 200.f / Steps;
+		for (int32 i = 0; i < Steps; ++i)
+		{
+			const float A = Hurt * .42f * FMath::Square(1.f - float(i) / Steps);
+			auto Red = [A](float Way) { return FLinearColor(.75f, .03f, .01f, A * (.35f + .65f * FMath::Max(0.f, Way))); };
+			Shade(i * Wide1, 0, Wide1, H, Red(-X)); Shade(W - (i + 1) * Wide1, 0, Wide1, H, Red(X));
+			Shade(0, i * Wide1 * .6f, W, Wide1 * .6f, Red(Y)); Shade(0, H - (i + 1) * Wide1 * .6f, W, Wide1 * .6f, Red(-Y));
+		}
+	}
+	const float Hit = Me ? Me->LandedMarker() : 0.f;
+	if (Hit <= 0.f) return;
+	const FVector2D Middle(W * .5f, H * .5f);
+	const float In = 12 + 16 * FMath::Square(1 - Hit), Long = Me->bLandedHard ? 24 : 15;
+	for (const FVector2D& D : {FVector2D(1, 1), FVector2D(-1, 1), FVector2D(1, -1), FVector2D(-1, -1)})
+		for (const bool bBack : {true, false})
+		{
+			FCanvasLineItem L((Middle + D * (In - bBack * 1.5f)) * S, (Middle + D * (In + Long + bBack * 1.5f)) * S);
+			L.SetColor((bBack ? Ink : Me->bLandedHard ? Gold : FLinearColor(1, .95f, .85f)).CopyWithNewOpacity(FMath::Min(1.f, Hit * 1.6f))); L.LineThickness = (bBack ? 10.f : 5.5f) * S; L.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(L);
+		}
+}
+
 void AHuntHUD::DrawAim(const AHunterCharacter* Hunter)
 {
-	const float Mid = W * .5f, MidY = H * .5f, R = Hunter->InHand == EGun::Rifle ? Hunter->ReloadFraction() : 1.f, Hit = Hunter->HitMarker();
+	const float Mid = W * .5f, MidY = H * .5f, R = Hunter->InHand == EGun::Rifle ? Hunter->ReloadFraction() : 1.f;
 	auto Line = [&](FVector2D A, FVector2D B, float Thick, FLinearColor C)
 	{
 		FCanvasLineItem L(A * S, B * S);
@@ -379,9 +412,6 @@ void AHuntHUD::DrawAim(const AHunterCharacter* Hunter)
 		Shade(Mid - 2.5f, MidY - 2.5f, 5, 5, FLinearColor(.01f, .006f, .004f, .8f));
 		Shade(Mid - 1.5f, MidY - 1.5f, 3, 3, C);
 	}
-	if (Hit > 0.f)
-		for (const FVector2D& D : {FVector2D(1, 1), FVector2D(-1, 1), FVector2D(1, -1), FVector2D(-1, -1)})
-			Line(Middle + D * (12 + 8 * (1 - Hit)), Middle + D * (26 + 8 * (1 - Hit)), 5.f, HuntOrange.CopyWithNewOpacity(Hit));
 	if (R < 1.f) Bar(Mid - 70, MidY + 44, 140, 22, R, Blue);
 	if (const float Head = Hunter->HeadMarker()) Text(TEXT("Headshot!"), Mid, MidY - 100 - (1 - Head) * 30, 34, Gold.CopyWithNewOpacity(FMath::Min(1.f, Head * 2)), true);
 }
@@ -398,11 +428,12 @@ void AHuntHUD::DrawRound()
 	if (GS->Phase == EHuntPhase::Results)
 	{
 		const bool bHunters = GS->Winner == EHuntTeam::Hunters;
-		if (PC->Podium && !PC->bShowScores) { DrawAwards(); return; }
+		if (PC->Podium && !PC->bShowScores) { DrawAwards(); DrawFame(true); return; }
 		Shade(0, 0, W, H, FLinearColor(.02f, .01f, .005f, .35f));
 		Icon(bHunters ? EIcon::Hunter : Beast(), Mid, 120, 180, bHunters ? HuntOrange : DeerGreen);
 		Text(bHunters ? TEXT("Hunters win!") : TEXT("Animals win!"), Mid, 205, 64, bHunters ? HuntOrange : DeerGreen, true);
 		DrawScores(340);
+		DrawFame(false);
 		const int32 Next = GS->NextUp(), In = FMath::CeilToInt(GS->SecondsLeft());
 		Banner(Next == AHuntGameState::SameMap ? FString::Printf(TEXT("Next round in %d"), In) : Next == AHuntGameState::WaitingScreen ? FString::Printf(TEXT("Back to the waiting screen in %d"), In)
 			: FString::Printf(TEXT("Next map: %s, in %d"), WildRig::Species(EWild(Next)).MapTitle, In), 980, 22, HudCream, EIcon::Clock);
@@ -833,7 +864,8 @@ void AHuntHUD::DrawShop(const AHuntCharacter* Me)
 	CoinsSeen = Coins;
 	const FString Count = FString::FromInt(Coins);
 	const float Y = 1000.f, KeyWide = FMath::Max(48.f, Wide(KeyFor(EAct::Shop), 18.f, true) + 27.f), Long = 70.f + Wide(Count, 27, true) + 26.f + KeyWide + 12.f + Wide(TEXT("Shop"), 19, true);
-	float X = W * .5f - Long * .5f;
+	float X = W * .5f - (Long + 330.f) * .5f;
+	const float BagX = X + Long + 62.f;
 	Pill(X - 22, Y - 7, Long + 52, 64, 1.f);
 	Icon(EIcon::Coin, X + 30, Y + 25, 56, Gold);
 	Text(Count, X + 66, Y + 4, 27, Gold);
@@ -842,7 +874,18 @@ void AHuntHUD::DrawShop(const AHuntCharacter* Me)
 	X += 70.f + Wide(Count, 27, true) + 26.f;
 	X += Key(KeyFor(EAct::Shop), X, Y + 1, 48) + 12.f;
 	Text(TEXT("Shop"), X, Y + 10, 19, HudCream);
-	if (GS->IsFull(Me->GetPlayerState()) && Since > 1.6f) Text(GS->bOwnCoins ? TEXT("Your purse is full. Buy something to earn more") : TEXT("Your team's purse is full. Buy something to earn more"), W * .5f, Y - 34, 15, HudCream, true);
+	if (GS->IsFull(Me->GetPlayerState()) && Since > 1.6f) Text(GS->bOwnCoins ? TEXT("Your purse is full. Buy something to earn more") : TEXT("Your team's purse is full. Buy something to earn more"), W * .5f - 165, Y - 34, 15, HudCream, true);
+	// Bought and waiting: three slots beside the purse
+	if (const AHuntPlayerState* P = Me->GetPlayerState<AHuntPlayerState>()) if (!Animal || !Animal->IsBeast())
+		for (int32 i = 0; i < AHuntPlayerState::BagSlots; ++i)
+		{
+			const int32 What = P->InBag(i);
+			const float X1 = BagX + i * 92.f, Y1 = 962.f;
+			Box("T_Panel", X1, Y1, 84, 84, 22, .24f, What < 0 ? FLinearColor(1, 1, 1, .45f) : FLinearColor::White);
+			if (What >= 0) Icon(AWildWorld::Kind == EWild::Ruins && Ware(Hunter != nullptr, What).Icon == EIcon::Net ? EIcon::Blink : Ware(Hunter != nullptr, What).Icon, X1 + 42, Y1 + 42, 58, FLinearColor::White);
+			Key(KeyFor(EAct(int32(EAct::Item1) + i)), X1 + 24, Y1 + 66, 36);
+			if (What >= 0) Text(Ware(Hunter != nullptr, What).Name, X1 + 42, Y1 - 24, 13, HudCream, true);
+		}
 	// Bought and working: with the time that is left
 	float On[MostWares] = {};
 	if (Hunter) { On[int32(EHunterWare::Reload)] = (Hunter->QuickUntil - Hunter->ServerNow()) / AHunterCharacter::QuickSeconds; On[int32(EHunterWare::Uav)] = (GS->UavUntil - Hunter->ServerNow()) / AHuntGameState::UavSeconds; }
@@ -851,9 +894,9 @@ void AHuntHUD::DrawShop(const AHuntCharacter* Me)
 	for (int32 i = 0; i < WareCount(Hunter != nullptr); ++i)
 	{
 		if (On[i] <= 0.f) continue;
-		const float X1 = W * .5f - 52.f + 112.f * Shown++;
-		Icon(Ware(Hunter != nullptr, i).Icon, X1 + 52, 944, 58, DeerGreen);
-		Bar(X1 + 6, 972, 92, 18, On[i], DeerGreen);
+		const float X1 = BagX + 80.f + 112.f * Shown++;
+		Icon(Ware(Hunter != nullptr, i).Icon, X1 + 52, 868, 58, DeerGreen);
+		Bar(X1 + 6, 896, 92, 18, On[i], DeerGreen);
 	}
 }
 
@@ -922,6 +965,19 @@ void AHuntHUD::DrawCage(const AAnimalCharacter* Deer)
 	else Text(bMissed ? TEXT("Clang! Start again") : TEXT("Press these keys in order"), Mid + Shake, Y + 144, 17, bMissed ? HuntOrange : Dim, true);
 	const int32 All = AAnimalCharacter::BoltsAlone;
 	for (int32 i = 0; i < All; ++i) Icon(EIcon::Lock, Mid + (i - (All - 1) * .5f) * 56, Y + 200, 48, i < Deer->Bolts ? DeerGreen : FLinearColor(.17f, .13f, .1f));
+}
+
+/** What the round brought, and how far the next look is. */
+void AHuntHUD::DrawFame(bool bPodium)
+{
+	const AHuntPlayerController* PC = CastChecked<AHuntPlayerController>(PlayerOwner);
+	if (!PC->FameWon) return;
+	const int32 Next = HuntLooks::NextNeeds(), Have = HuntLooks::Fame(), Lines = PC->NewLooks.Num();
+	const float High = 92 + Lines * 38, X = W - 60 - 440, Y = bPodium ? H - 60 - High : 30.f;
+	Board(X, Y, 440, High);
+	Text(FString::Printf(TEXT("+%d fame"), PC->FameWon), X + 30, Y + 18, 22, Gold);
+	for (int32 i = 0; i < Lines; ++i) Text(PC->NewLooks[i], X + 30, Y + 54 + i * 38, 18, DeerGreen);
+	Text(Next ? FString::Printf(TEXT("Next look: %d of %d"), Have, Next) : FString(TEXT("You have every look")), X + 30, Y + High - 38, 15, Dim);
 }
 
 void AHuntHUD::DrawAwards()

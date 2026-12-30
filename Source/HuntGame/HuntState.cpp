@@ -10,7 +10,7 @@
 const FWare& Ware(bool bHunter, int32 Index)
 {
 	static const FWare Hunters[MostWares] = {
-		{EIcon::Whistle, TEXT("Whistle"), 10, TEXT("Every animal nearby yelps, and you see where.")}, {EIcon::Net, TEXT("Extra trap"), 15, TEXT("One more to use, up to five.")}, {EIcon::Drone, TEXT("UAV"), 30, TEXT("A map of every animal for 7 seconds. The whole team sees it.")}, {EIcon::Reload, TEXT("Fast reload"), 20, TEXT("Reload in half the time for 40 seconds.")},
+		{EIcon::Whistle, TEXT("Whistle"), 10, TEXT("Every animal nearby yelps, and you see where.")}, {EIcon::Net, TEXT("Extra trap"), 15, TEXT("One more, right where you stand.")}, {EIcon::Drone, TEXT("UAV"), 30, TEXT("A map of every animal for 7 seconds. The whole team sees it.")}, {EIcon::Reload, TEXT("Fast reload"), 20, TEXT("Reload in half the time for 40 seconds.")},
 		{EIcon::Aim, TEXT("Net gun"), 45, TEXT("Three shots. Each one wraps up whoever it hits.")}, {EIcon::Flame, TEXT("RPG"), 135, TEXT("One rocket. Every animal near the bang falls asleep.")}, {EIcon::Star, TEXT("Dynamite"), 15, TEXT("Blows open caved-in tunnels and loose dirt.")}};
 	static const FWare Animals[MostWares] = {
 		{EIcon::Key, TEXT("One-pin lock"), 20, TEXT("The next lock you pick has one pin instead of three.")}, {EIcon::Decoy, TEXT("Decoy"), 15, TEXT("A copy of you runs off to fool the hunters.")}, {EIcon::Bolt, TEXT("Speed boost"), 10, TEXT("Run much faster for 5 seconds.")}, {EIcon::Smoke, TEXT("Smoke bomb"), 15, TEXT("A cloud that nobody can see through.")}};
@@ -86,7 +86,7 @@ void AHuntGameState::NewPurses(int32 Hunters, int32 Animals, float Seconds)
 	HunterCoins = AnimalCoins = HunterEarned = AnimalEarned = 0;
 	Part[0] = Part[1] = 0.f;
 	bOwnCoins = bOwnCoinsNext;
-	for (APlayerState* S : PlayerArray) if (AHuntPlayerState* P = Cast<AHuntPlayerState>(S)) { P->Coins = 0; P->CoinPart = 0.f; }
+	for (APlayerState* S : PlayerArray) if (AHuntPlayerState* P = Cast<AHuntPlayerState>(S)) { P->Coins = 0; P->CoinPart = 0.f; P->Bag.Init(-1, AHuntPlayerState::BagSlots); }
 	UE_LOG(LogHunt, Log, TEXT("Coins: %d hunters can earn %d (rate %.2f), %d animals can earn %d (food %.2f)"), Hunters, HunterMost, HunterRate, Animals, AnimalMost, FoodRate);
 }
 
@@ -118,12 +118,15 @@ void AHuntPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AHuntPlayerState, Team);
 	DOREPLIFETIME(AHuntPlayerState, Wish);
 	DOREPLIFETIME(AHuntPlayerState, DeerTrick);
+	DOREPLIFETIME(AHuntPlayerState, Outfit);
+	DOREPLIFETIME(AHuntPlayerState, Fur);
 	DOREPLIFETIME(AHuntPlayerState, Points);
 	DOREPLIFETIME(AHuntPlayerState, Catches);
 	DOREPLIFETIME(AHuntPlayerState, Rescues);
 	DOREPLIFETIME(AHuntPlayerState, bOut);
 	DOREPLIFETIME(AHuntPlayerState, bSoup);
 	DOREPLIFETIME(AHuntPlayerState, Coins);
+	DOREPLIFETIME(AHuntPlayerState, Bag);
 	DOREPLIFETIME(AHuntPlayerState, Anger);
 }
 

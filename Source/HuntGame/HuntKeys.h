@@ -4,7 +4,7 @@
 #include "Widgets/SCompoundWidget.h"
 
 /** Everything a player can put on another key. */
-enum class EAct : uint8 { Forward, Back, Left, Right, Jump, Sprint, Sneak, Interact, Fire, Zoom, Trick, Special, Taunt, Spectate, Shop, Scores, Team, Swap, Count };
+enum class EAct : uint8 { Forward, Back, Left, Right, Jump, Sprint, Sneak, Interact, Fire, Zoom, Trick, Special, Taunt, Spectate, Shop, Scores, Team, Swap, Item1, Item2, Item3, Count };
 
 /** The keys this player picked, kept on this PC. */
 namespace HuntKeys

@@ -1,4 +1,5 @@
 #include "LowPoly.h"
+#include "HuntLooks.h"
 #include "WildWorld.h"
 #include "HuntGame.h"
 #include "Engine/GameInstance.h"
@@ -524,16 +525,20 @@ void UHuntArt::Play2D(const UObject* Context, FName Name, float Volume)
 
 UStaticMesh* UHuntArt::Mesh(FName Asked)
 {
-	const FName Name = Costume(Asked);
+	FString Plain, Number;
+	const bool bDressed = Asked.ToString().Split(TEXT("~"), &Plain, &Number);
+	const int32 Look = bDressed ? FCString::Atoi(*Number) : 0;
+	const FName Part = Costume(bDressed ? FName(*Plain) : Asked), Name = bDressed ? FName(*FString::Printf(TEXT("%s~%d"), *Part.ToString(), Look)) : Part;
 	if (TObjectPtr<UStaticMesh>* Found = Meshes.Find(Name)) return *Found;
 
 	FLowPoly M;
 	FName Mat = "M_LowPoly";
-	const FString N = Name.ToString();
+	const FString N = Part.ToString();
 
 	const FColor Fur(156, 98, 56), FurDark(112, 68, 40), Cream(226, 200, 164), Black(28, 24, 24), White(244, 240, 230), Antler(206, 178, 138);
 	const FColor Bark(134, 98, 70), BarkDark(104, 76, 56), Wood(150, 108, 66), Metal(108, 114, 122), Orange(236, 112, 34), Skin(228, 176, 138);
 	const bool bWizard = N.StartsWith(TEXT("Wizard"));
+	if (Look > 0 && HuntLooks::BuildHunter(N, M, Look)) { UStaticMesh* Result = Build(M, Mat); Meshes.Add(Name, Result); return Result; }
 	const FColor Olive = bWizard ? FColor(56, 76, 172) : FColor(86, 92, 56), Denim = bWizard ? FColor(48, 62, 140) : FColor(66, 78, 100);
 
 	// ---- Trees and plants
@@ -931,6 +936,7 @@ UStaticMesh* UHuntArt::Mesh(FName Asked)
 	else if (N == TEXT("DartDrop")) { Mat = "M_Glow"; M.Blob(FVector(0, 0, 3), FVector(8, 8, 3), FColor(70, 210, 230), .2f, 1); }
 	else UE_LOG(LogHunt, Error, TEXT("Unknown mesh %s"), *N);
 
+	if (Look > 0) HuntLooks::Paint(M, N, Look);
 	if (bKeepShapes) { TArray<FVector>& Keep = Shapes.Add(Name); for (const FVector& P : M.Verts) Keep.Add(P); }
 	UStaticMesh* Result = Build(M, Mat);
 	Meshes.Add(Name, Result);

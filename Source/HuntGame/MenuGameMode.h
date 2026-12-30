@@ -31,6 +31,12 @@ private:
 	TSharedPtr<class SWidget> MapBoard;
 	TSharedPtr<class SWidget> SettingsBoard;
 	TSharedPtr<class SWidget> CreditsBoard;
+	TSharedPtr<class SWidget> Wardrobe;
+	/** The logo and the buttons. They make room for the two stands of the wardrobe. */
+	TSharedPtr<class SWidget> Buttons;
+	void DressStands();
+	UPROPERTY() TObjectPtr<class AHuntCharacter> Stands[2];
+	int32 StandShows = -1;
 	/** Chosen "Host a game": the map opens for friends. */
 	bool bHosting = false;
 	TSharedPtr<class STextBlock> MapTitle;

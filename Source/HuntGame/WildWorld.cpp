@@ -1,4 +1,5 @@
 #include "WildWorld.h"
+#include "HuntLooks.h"
 #include "WildBurrow.h"
 #include "HuntGame.h"
 #include "AnimalCharacter.h"
@@ -501,6 +502,33 @@ void AWildWorld::NextPhoto()
 	const int32 N = Photo++;
 	static const bool bPoses = FParse::Param(FCommandLine::Get(), TEXT("HuntPoses"));
 	if (bPoses) { PosePhoto(N); return; }
+	static const bool bLooks = FParse::Param(FCommandLine::Get(), TEXT("HuntLooks"));   // the outfits, the furs, and the furs from far away between the plants
+	if (bLooks)
+	{
+		static TArray<TWeakObjectPtr<AHuntCharacter>> Row;
+		for (auto& R : Row) if (R.IsValid()) R->Destroy();
+		Row.Reset();
+		FActorSpawnParameters Q;
+		Q.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const bool bCoats = N % 6 < 2, bBack = N % 6 == 1 || N % 6 == 3, bFar = N % 6 > 3;
+		const int32 Many = bCoats ? HuntLooks::Outfits : HuntLooks::Furs;
+		FVector2D Mid(Camp.X, Camp.Y + 700);
+		if (bFar) { FVector Bush = Ground(N % 6 == 4 ? 2600 : -2600, 3600); FindBush(Bush, 9000.f, Bush); Mid = FVector2D(Bush.X, Bush.Y); }
+		const FSpecies& Sp = WildRig::Species(Kind);
+		for (int32 i = 0; i < Many; ++i)
+		{
+			const float X = Mid.X + (i - (Many - 1) * .5f) * (bCoats ? 95.f : bFar ? 230.f : Sp.Radius * 2.f + 70.f);
+			AHuntCharacter* C = GetWorld()->SpawnActor<AHuntCharacter>(bCoats ? AHunterCharacter::StaticClass() : AAnimalCharacter::ClassFor(Kind), Ground(X, Mid.Y, bCoats ? 94 : Sp.Half + 2), FRotator(0, bBack ? -60 : bFar ? 160 : 60, 0), Q);
+			if (!C) continue;
+			C->GetCharacterMovement()->DisableMovement();
+			C->SetLook(i);
+			Row.Add(C);
+		}
+		const FVector Look = Ground(Mid.X, Mid.Y, bCoats ? 95 : Sp.Half), Eye = Ground(Mid.X, Mid.Y + (bCoats ? 560 : bFar ? 1500 : 430), bFar ? 165 : 150);
+		Overview->SetWorldLocationAndRotation(Eye, (Look - Eye).Rotation());
+		Overview->SetFieldOfView(bFar ? 45.f : 80.f);
+		return;
+	}
 	static const bool bPoster = FParse::Param(FCommandLine::Get(), TEXT("HuntPoster"));   // pictures for the loading screen
 	static const bool bPhotos = FParse::Param(FCommandLine::Get(), TEXT("HuntPhotos"));
 	if (Kind == EWild::Burrow && bPhotos && !FParse::Param(FCommandLine::Get(), TEXT("HuntPortrait")))
@@ -744,7 +772,9 @@ void AWildWorld::Tick(float DeltaSeconds)
 	{
 		NextShot = Now + ShotEvery;
 		if (Photo == 0) { NextPhoto(); return; }
-		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Shots/shot%02d.png"), ShotNumber++), true, false);
+		static FString Into = TEXT("Shots");   // several tests at once need a folder each
+		static const bool bNamed = FParse::Value(FCommandLine::Get(), TEXT("HuntShotDir="), Into);
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / Into / FString::Printf(TEXT("shot%02d.png"), ShotNumber++), true, false);
 		if (Photo > 0) bNextPhoto = true;
 	}
 	// Hunters get the worst of it; an animal knows its own home.

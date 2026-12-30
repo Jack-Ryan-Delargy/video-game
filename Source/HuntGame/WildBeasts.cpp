@@ -117,6 +117,7 @@ AAnimalCharacter* AHuntGameMode::ChangeBody(AAnimalCharacter* Old, EWild Kind)
 	AAnimalCharacter* New = GetWorld()->SpawnActor<AAnimalCharacter>(AAnimalCharacter::ClassFor(Kind), Where, Way, P);
 	if (!New) return nullptr;
 	New->bMasterKey = bKey;
+	if (!New->IsBeast()) Dress(New, C);
 	if (Kind == EWild::Forest)
 	{
 		const AHuntPlayerState* S = C->GetPlayerState<AHuntPlayerState>();
@@ -467,6 +468,8 @@ void ASnowball::Burst(const FVector& Where)
 		Bits[i]->SetRelativeScale3D(FVector(FMath::FRandRange(.16f, .42f)));
 		Fly.Add(FRotator(0, i * 360.f / Bits.Num(), 0).Vector() * FMath::FRandRange(250.f, 800.f) + FVector(0, 0, FMath::FRandRange(300.f, 800.f)));
 	}
+	HuntFeel::ShakeAt(this, Where, 3000.f, .9f);
+	HuntFeel::Burst(this, Where, FVector::UpVector, EBlow::Dust, 3.f);
 	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Crash", Where, 1.f, 6500.f);
 	if (!HasAuthority()) return;
 	SetLifeSpan(2.f);
@@ -478,7 +481,7 @@ void ASnowball::Burst(const FVector& Where)
 		const float Away = FVector::Dist(It->GetActorLocation(), Where);
 		if (Away > Reach) continue;
 		if (Away < 200.f) GM->HitHunter(Who, *It, EHit::Beast);
-		else { It->LaunchCharacter((It->GetActorLocation() - Where).GetSafeNormal2D() * 750.f + FVector(0, 0, 330), true, true); It->MulticastShoved(); }
+		else { It->LaunchCharacter((It->GetActorLocation() - Where).GetSafeNormal2D() * 750.f + FVector(0, 0, 330), true, true); It->MulticastShoved(); It->MulticastHit(EBlow::Heavy, It->GetActorLocation(), (It->GetActorLocation() - Where).GetSafeNormal2D(), Who); }
 	}
 }
 

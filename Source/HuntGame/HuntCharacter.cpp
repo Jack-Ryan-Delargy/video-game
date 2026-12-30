@@ -1,4 +1,5 @@
 #include "HuntCharacter.h"
+#include "HuntLooks.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "HuntGame.h"
@@ -106,6 +107,7 @@ void AHuntCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AHuntCharacter, InteractProgress);
+	DOREPLIFETIME(AHuntCharacter, Dress);
 }
 
 float AHuntCharacter::ServerNow() const
@@ -137,7 +139,11 @@ UStaticMeshComponent* AHuntCharacter::AddPart(FName Name, USceneComponent* Paren
 void AHuntCharacter::LoadParts()
 {
 	UHuntArt* Art = UHuntArt::Get(this);
-	if (Art) for (const auto& P : Parts) P.Key->SetStaticMesh(Art->Mesh(P.Value));
+	if (Art) for (const auto& P : Parts) 
+	{
+		const FName Name = HuntLooks::Dressed(P.Value, Dress);
+		if (!P.Key->GetStaticMesh() || Name != P.Value || HuntLooks::Dressed(P.Value, 1) != P.Value) P.Key->SetStaticMesh(Art->Mesh(Name));   // a gun in the hand stays what it is
+	}
 }
 
 void AHuntCharacter::SetupPlayerInputComponent(UInputComponent* Input)
@@ -174,6 +180,56 @@ void AHuntCharacter::SetInteracting(bool bHeld)
 {
 	bInteracting = bHeld;
 	if (!HasAuthority()) ServerSetInteracting(bHeld);
+}
+
+void AHuntCharacter::MulticastHit_Implementation(EBlow Blow, FVector_NetQuantize Where, FVector_NetQuantizeNormal Way, AHuntCharacter* By)
+{
+	struct FFeel { float Squash, Shake, Push, Hurt; const TCHAR* Sound; float Far, Pitch; };
+	static const FFeel Feels[] = {{.5f, .45f, 5.f, .55f, TEXT("S_DartHit"), 4500.f, 1.f}, {.4f, .4f, 4.f, .45f, TEXT("S_DartHit"), 4500.f, 1.25f}, {1.f, .8f, 9.f, .9f, TEXT("S_Headshot"), 7000.f, 1.f},
+		{.6f, .55f, 7.f, .6f, TEXT("S_Thump"), 3500.f, 1.2f}, {1.f, .8f, 11.f, .85f, TEXT("S_Thump"), 5000.f, .85f}, {1.15f, 1.f, 13.f, 1.f, TEXT("S_KnockOut"), 6000.f, 1.f}, {0, 0, 0, 0, nullptr, 0, 1}, {0, 0, 0, 0, nullptr, 0, 1}};
+	const FFeel& F = Feels[int32(Blow)];
+	const FVector Dir = FVector(Way);
+	BlowAt = GetWorld()->GetTimeSeconds();
+	BlowMuch = F.Squash;
+	BlowWay = GetActorRotation().UnrotateVector(Dir.GetSafeNormal2D());
+	HuntFeel::Burst(this, Where, Dir, Blow, FMath::Clamp(GetSimpleCollisionHalfHeight() / 75.f, .7f, 1.5f));
+	UHuntArt* Art = UHuntArt::Get(this);
+	if (Art && F.Sound) Art->PlayAt(this, F.Sound, Where, 1.f, F.Far, F.Pitch * FMath::FRandRange(.94f, 1.06f));
+	AHuntCameraManager* View = HuntFeel::Mine(this);
+	const bool bMine = IsLocallyControlled() && IsPlayerControlled();
+	if (View && bMine)
+	{
+		const FVector Side = FRotator(0, GetControlRotation().Yaw, 0).UnrotateVector(Dir);
+		View->Shake(F.Shake);
+		View->Nudge(FRotator(-Side.X, Side.Y * .7f, Side.Y) * F.Push);
+		View->HurtAt = BlowAt;
+		View->HurtMuch = F.Hurt;
+		View->HurtYaw = (-Dir).Rotation().Yaw;
+	}
+	else if (F.Shake > .7f) HuntFeel::ShakeAt(this, Where, 1500.f, F.Shake * .5f);
+	if (By && By != this && By->IsLocallyControlled() && By->IsPlayerControlled())
+	{
+		By->LandedAt = BlowAt;
+		By->bLandedHard = F.Squash >= 1.f;
+		if (Art) Art->Play2D(this, "S_Marker", By->bLandedHard ? .8f : .5f);
+		if (View && Blow >= EBlow::Knock) { View->Shake(F.Shake * .4f); View->Nudge(FRotator(-3.f, 0, 0)); }
+	}
+}
+
+FVector AHuntCharacter::Squash() const
+{
+	const float T = GetWorld()->GetTimeSeconds() - BlowAt;
+	if (T > .7f || T < 0.f) return FVector(1.f);
+	const float V = BlowMuch * .34f * FMath::Exp(-T * 6.5f) * FMath::Cos(T * 26.f);
+	return FVector(1.f + V * .6f, 1.f + V * .6f, 1.f - V);
+}
+
+FQuat AHuntCharacter::Flinch() const
+{
+	const float T = GetWorld()->GetTimeSeconds() - BlowAt;
+	if (T > .6f || T < 0.f) return FQuat::Identity;
+	const float V = BlowMuch * 26.f * FMath::Sin(FMath::Min(1.f, T / .6f) * PI) * FMath::Exp(-T * 3.f);
+	return FRotator(-BlowWay.X * V, 0, BlowWay.Y * V).Quaternion();
 }
 
 void AHuntCharacter::ServerSetInteracting_Implementation(bool bHeld) { bInteracting = bHeld; }

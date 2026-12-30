@@ -38,23 +38,26 @@ void AHerd::Join(AWildWorld* InWorld)
 	}
 	const TArray<FBone>& Bones = WildRig::Bones(Kind);
 	TArray<FName> Names;
+	TArray<int32> Times;
 	for (const FBone& B : Bones)
 	{
 		int32 Set = Names.Find(B.Mesh);
-		if (Set == INDEX_NONE)
-		{
-			Set = Names.Add(B.Mesh);
-			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this);
-			C->SetMobility(EComponentMobility::Movable);
-			C->SetStaticMesh(UHuntArt::Get(this)->Mesh(B.Mesh));
-			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			C->SetupAttachment(RootComponent);
-			C->RegisterComponent();
-			Sets.Add(C);
-			Spots.AddDefaulted();
-		}
-		Slot.Add(MakeTuple(Set, Spots[Set].Num()));
-		Spots[Set].AddDefaulted(Count);
+		if (Set == INDEX_NONE) { Set = Names.Add(B.Mesh); Times.Add(0); }
+		Slot.Add(MakeTuple(Set, Times[Set]++));
+	}
+	Sorts = Names.Num();
+	Alike.Init(0, HuntLooks::Furs);
+	for (int32 i = 0; i < Count; ++i) Turn.Add(Alike[FurOf(i)]++);
+	for (int32 f = 0; f < HuntLooks::Furs; ++f) for (int32 s = 0; s < Sorts; ++s)
+	{
+		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(UHuntArt::Get(this)->Mesh(HuntLooks::Dressed(Names[s], f)));
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetupAttachment(RootComponent);
+		C->RegisterComponent();
+		Sets.Add(C);
+		Spots.AddDefaulted_GetRef().AddDefaulted(Times[s] * Alike[f]);
 	}
 	for (int32 i = 0; i < Sets.Num(); ++i)
 	{
@@ -189,7 +192,7 @@ void AHerd::Tick(float Dt)
 		for (int32 b = 0; b < Bones.Num(); ++b)
 		{
 			Pose[b] = Pose[b] * (Bones[b].Parent < 0 ? Root : Pose[Bones[b].Parent]);
-			Spots[Slot[b].Key][Slot[b].Value + i] = Pose[b];
+			Spots[SetOf(b, i)][SpotOf(b, i)] = Pose[b];
 		}
 	}
 	for (int32 i = 0; i < Sets.Num(); ++i) Sets[i]->BatchUpdateInstancesTransforms(0, Spots[i], OldSpots[i], true, true, true);
@@ -246,7 +249,7 @@ int32 AHerd::DartTouches(const FVector& From, const FVector& To, float& Along) c
 		if (FMath::PointDistToSegmentSquared(M.Where, From, To) > FMath::Square(400.f)) continue;
 		for (const WildRig::FTarget& Part : WildRig::Targets(Kind))   // the same body as the animals that people play
 		{
-			const FTransform& Bone = Spots[Slot[Part.Bone].Key][Slot[Part.Bone].Value + i];
+			const FTransform& Bone = Spots[SetOf(Part.Bone, i)][SpotOf(Part.Bone, i)];
 			FVector A, B;
 			FMath::SegmentDistToSegmentSafe(From, To, Bone.TransformPosition(Part.A), Bone.TransformPosition(Part.B), A, B);
 			const float T = FVector::Dist(From, A) / FMath::Max(1.f, FVector::Dist(From, To));

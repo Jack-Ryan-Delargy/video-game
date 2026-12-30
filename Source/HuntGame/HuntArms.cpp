@@ -161,6 +161,7 @@ ABoom::ABoom()
 void ABoom::BeginPlay()
 {
 	Super::BeginPlay();
+	HuntFeel::ShakeAt(this, GetActorLocation(), 5200.f * Size, 1.3f);
 	UHuntArt* Art = UHuntArt::Get(this);
 	if (!Art) return;
 	for (UStaticMeshComponent* C : Puffs) C->SetStaticMesh(Art->Mesh("Puff"));

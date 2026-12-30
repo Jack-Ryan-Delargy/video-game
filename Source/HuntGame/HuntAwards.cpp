@@ -50,6 +50,7 @@ void AHuntGameState::GiveAwards()
 		FHuntAward& A = Podium.AddDefaulted_GetRef();
 		A.Who = All[i]->GetPlayerName();
 		A.bHunter = All[i]->Team == EHuntTeam::Hunters;
+		A.Look = A.bHunter ? All[i]->Outfit : All[i]->Fur;
 		A.Detail = FString::Printf(TEXT("%d points"), All[i]->Points - All[i]->Tally.PointsBefore);
 	}
 	ForceNetUpdate();

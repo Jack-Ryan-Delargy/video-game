@@ -28,8 +28,10 @@ public:
 	/** A thrown dart gun hit a hunter on the head. */
 	void Clonk(AAnimalCharacter* Animal, AHunterCharacter* Hunter);
 	void DartHit(class AHuntCharacter* Shooter, AAnimalCharacter* Deer, EZone Zone);
-	/** Pays for something in the shop and uses it at once. */
+	/** Pays for something in the shop and puts it into a free slot of the player. */
 	bool Buy(class AHuntCharacter* Who, int32 Index);
+	/** Uses what is in one of the player's slots. It stays there if it cannot be used now. */
+	bool UseBag(class AHuntCharacter* Who, int32 Slot);
 	/** An animal found food. */
 	void Eat(AAnimalCharacter* Animal, int32 Worth, bool bRisky);
 	/** Part of the beast meter, from 0 to 1. */
@@ -119,6 +121,7 @@ public:
 	UPROPERTY(Config) int32 PlayersWithBots = 5;
 
 private:
+	bool UseWare(class AHuntCharacter* Who, int32 Index);
 	AHuntGameState* State() const { return GetGameState<AHuntGameState>(); }
 	void ListChanged();
 	void ShowList();
@@ -145,6 +148,8 @@ private:
 	float NextCave = 0.f, NextAlarm = 0.f;
 	void OfferBeast(float Now);
 	AAnimalCharacter* BodyOf(const APlayerState* Who) const;
+	/** Dresses a new body the way its player wants. Computer players pick something for the round. */
+	void Dress(class AHuntCharacter* Body, AController* C);
 	void SpawnFor(AController* C, EHuntTeam Team, int32 Index, int32 TeamSize);
 
 	/** Computer players only, with this PC watching. Used for unattended tests. */

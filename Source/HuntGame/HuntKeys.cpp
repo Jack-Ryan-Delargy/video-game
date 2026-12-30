@@ -31,7 +31,8 @@ static const FKeyRow& KeyRow(int32 i)
 		{TEXT("Trick"), TEXT("Trick, trap or teleport"), TEXT("Trick"), 0.f, EKeys::Q}, {TEXT("Special"), TEXT("Freeze lava, or swap trick"), TEXT("SwitchTrick"), 0.f, EKeys::R},
 		{TEXT("Taunt"), TEXT("Taunt, or smoke bomb"), TEXT("Taunt"), 0.f, EKeys::G}, {TEXT("Spectate"), TEXT("Watch others when caged"), TEXT("Spectate"), 0.f, EKeys::F},
 		{TEXT("Shop"), TEXT("Open the shop"), TEXT("Shop"), 0.f, EKeys::CapsLock}, {TEXT("Scores"), TEXT("Scores"), TEXT("Scores"), 0.f, EKeys::Tab},
-		{TEXT("Team"), TEXT("Choose a team"), TEXT("SwitchTeam"), 0.f, EKeys::T}, {TEXT("Swap"), TEXT("Swap guns"), TEXT("SwapGun"), 0.f, EKeys::X}};
+		{TEXT("Team"), TEXT("Choose a team"), TEXT("SwitchTeam"), 0.f, EKeys::T}, {TEXT("Swap"), TEXT("Swap guns"), TEXT("SwapGun"), 0.f, EKeys::X},
+		{TEXT("Item1"), TEXT("Use what is in slot 1"), TEXT("Item1"), 0.f, EKeys::One}, {TEXT("Item2"), TEXT("Use what is in slot 2"), TEXT("Item2"), 0.f, EKeys::Two}, {TEXT("Item3"), TEXT("Use what is in slot 3"), TEXT("Item3"), 0.f, EKeys::Three}};
 	return Rows[i];
 }
 

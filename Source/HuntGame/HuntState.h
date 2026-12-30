@@ -42,6 +42,7 @@ struct FHuntAward
 	UPROPERTY() FString Who;
 	UPROPERTY() FString Detail;
 	UPROPERTY() bool bHunter = false;
+	UPROPERTY() uint8 Look = 0;
 };
 
 UCLASS()
@@ -59,6 +60,9 @@ public:
 	UPROPERTY(Replicated) EHuntTeam Wish = EHuntTeam::None;
 	/** What Q does when this player is a deer: the bush or the bounce. */
 	UPROPERTY(Replicated) ETrick DeerTrick = ETrick::Bush;
+	/** What this player wears as a hunter, and the fur they have on this map. */
+	UPROPERTY(Replicated) uint8 Outfit = 0;
+	UPROPERTY(Replicated) uint8 Fur = 0;
 	UPROPERTY(Replicated) int32 Points = 0;
 	UPROPERTY(Replicated) int32 Catches = 0;
 	UPROPERTY(Replicated) int32 Rescues = 0;
@@ -66,6 +70,12 @@ public:
 	/** Coins of this player alone, when the host chose that. */
 	UPROPERTY(Replicated) int32 Coins = 0;
 	float CoinPart = 0.f;
+	/** Bought and not used yet: one thing in each slot, as its number in the shop, or -1. Empty again when the next round starts. */
+	UPROPERTY(Replicated) TArray<int8> Bag;
+	static constexpr int32 BagSlots = 3;
+	int32 InBag(int32 Slot) const { return Bag.IsValidIndex(Slot) ? Bag[Slot] : -1; }
+	int32 FreeSlot() const { for (int32 i = 0; i < BagSlots; ++i) if (InBag(i) < 0) return i; return -1; }
+	void PutInBag(int32 Slot, int32 What) { if (Bag.Num() != BagSlots) Bag.Init(-1, BagSlots); Bag[Slot] = int8(What); ForceNetUpdate(); }
 	/** Wild animals shot within the last minute. At five the herd has had enough. */
 	UPROPERTY(Replicated) int32 Anger = 0;
 	TArray<float> WildShots;

@@ -4,6 +4,13 @@
 #include "HuntSteam.h"
 #include "HuntGameMode.h"
 #include "HuntKeys.h"
+#include "HuntGraphics.h"
+#include "HuntLooks.h"
+#include "HuntOptions.h"
+#include "AnimalCharacter.h"
+#include "HunterCharacter.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "HuntGame.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -54,6 +61,7 @@ void AMenuPlayerController::BeginPlay()
 	HuntSteam::WatchForProblems();
 	AHuntGameMode::Forget();
 	HuntKeys::Load();
+	HuntGraphics::Begin();
 	HuntSteam::SetHosting(TEXT(""));
 	const bool bSteam = HuntSteam::Ready();
 	Style = FButtonStyle().SetNormal(*Art->Brush("T_Button", .34f)).SetHovered(*Art->Brush("T_ButtonHover", .34f)).SetPressed(*Art->Brush("T_ButtonDown", .34f))
@@ -64,7 +72,7 @@ void AMenuPlayerController::BeginPlay()
 	auto Text = [](const TCHAR* S, int32 Size, FLinearColor Color) { return SNew(STextBlock).Text(FText::FromString(S)).Font(Fat(Size)).ColorAndOpacity(Color); };
 	auto Button = [&](const TCHAR* Label, EIcon Icon, TFunction<void()> Do)
 	{
-		return SNew(SBox).HeightOverride(82).WidthOverride(500)
+		return SNew(SBox).HeightOverride(72).WidthOverride(470)
 		[
 			SNew(SButton).ButtonStyle(&Style).ContentPadding(FMargin(26, 0)).VAlign(VAlign_Center).OnClicked_Lambda([Do] { Do(); return FReply::Handled(); })
 			.OnHovered_Lambda([this] { if (UHuntArt* A = UHuntArt::Get(this)) A->Play2D(this, "S_Tick", .25f); })
@@ -100,8 +108,9 @@ void AMenuPlayerController::BeginPlay()
 	auto Toggle = [this](TSharedPtr<SWidget>& Show)
 	{
 		const bool bOpen = Show->GetVisibility() == EVisibility::Visible;
-		for (TSharedPtr<SWidget>* P : {&JoinBoard, &HelpBoard, &MapBoard, &SettingsBoard, &CreditsBoard}) (*P)->SetVisibility(EVisibility::Collapsed);
+		for (TSharedPtr<SWidget>* P : {&JoinBoard, &HelpBoard, &MapBoard, &SettingsBoard, &CreditsBoard, &Wardrobe}) (*P)->SetVisibility(EVisibility::Collapsed);
 		if (!bOpen) Show->SetVisibility(EVisibility::Visible);
+		Buttons->SetVisibility(Wardrobe->GetVisibility() == EVisibility::Visible ? EVisibility::Collapsed : EVisibility::Visible);
 	};
 
 	JoinBoard = Board(
@@ -136,7 +145,8 @@ void AMenuPlayerController::BeginPlay()
 					.Value_Lambda([] { return AHuntPlayerController::Sensitivity(); }).OnValueChanged_Lambda([](float V) { AHuntPlayerController::SetSensitivity(V); })
 				]
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 26, 0, 6)[Text(TEXT("Keys"), 20, MenuCream)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 16, 0, 0)[SNew(SHuntOptions, Art, nullptr)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 20, 0, 6)[Text(TEXT("Keys"), 20, MenuCream)]
 			+ SVerticalBox::Slot().AutoHeight()[SNew(SHuntKeys, Art, false)]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 0)[SNew(STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("In a game, press Esc to change these."))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(Tan)]
 		]);
@@ -190,25 +200,30 @@ void AMenuPlayerController::BeginPlay()
 	if (FParse::Param(FCommandLine::Get(), TEXT("HuntMaps"))) PickMap(false, Toggle);
 	HelpBoard->SetVisibility(FParse::Param(FCommandLine::Get(), TEXT("HuntHelp")) ? EVisibility::Visible : EVisibility::Collapsed);
 
+	Wardrobe = Board(SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight()[SNew(SHuntWardrobe, Art)] + SVerticalBox::Slot().AutoHeight().Padding(0, 16, 0, 0).HAlign(HAlign_Left)[Button(TEXT("Back"), EIcon::Paw, [this, Toggle] { Toggle(Wardrobe); })]);
+	const bool bDressing = FParse::Param(FCommandLine::Get(), TEXT("HuntWardrobe"));
+	Wardrobe->SetVisibility(bDressing ? EVisibility::Visible : EVisibility::Collapsed);
 	Menu = SNew(SOverlay)
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90, 0, 0, 0)
 		[
-			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 0, 0, 26)[SNew(SBox).WidthOverride(640).HeightOverride(329)[SNew(SImage).Image(Art->Brush("T_Logo"))]]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Play with computers"), EIcon::Paw, [this, Toggle] { PickMap(false, Toggle); })]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Host a game for friends"), EIcon::Star, [this, Toggle] { PickMap(true, Toggle); })]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Join a friend"), EIcon::Friends, [this, Toggle] { Toggle(JoinBoard); })]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("How to play"), EIcon::Eye, [this, Toggle] { Toggle(HelpBoard); })]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Settings"), EIcon::Aim, [this, Toggle] { Toggle(SettingsBoard); })]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Credits"), EIcon::Star, [this, Toggle] { Toggle(CreditsBoard); })]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Quit"), EIcon::Drop, [this] { UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false); })]
+			SAssignNew(Buttons, SVerticalBox).Visibility(bDressing ? EVisibility::Collapsed : EVisibility::Visible)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 0, 0, 16)[SNew(SBox).WidthOverride(520).HeightOverride(267)[SNew(SImage).Image(Art->Brush("T_Logo"))]]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("Play with computers"), EIcon::Paw, [this, Toggle] { PickMap(false, Toggle); })]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("Host a game for friends"), EIcon::Star, [this, Toggle] { PickMap(true, Toggle); })]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("Join a friend"), EIcon::Friends, [this, Toggle] { Toggle(JoinBoard); })]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("Wardrobe"), EIcon::Hunter, [this, Toggle] { Toggle(Wardrobe); })]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("How to play"), EIcon::Eye, [this, Toggle] { Toggle(HelpBoard); })]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("Settings"), EIcon::Aim, [this, Toggle] { Toggle(SettingsBoard); })]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("Credits"), EIcon::Star, [this, Toggle] { Toggle(CreditsBoard); })]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("Quit"), EIcon::Drop, [this] { UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false); })]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[JoinBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[HelpBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[SettingsBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[CreditsBoard.ToSharedRef()]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 40, 0)[Wardrobe.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 60, 0)[MapBoard.ToSharedRef()]
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 13.1"), 12, Tan)];
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 14"), 12, Tan)];
 	GEngine->GameViewport->AddViewportWidgetContent(Menu.ToSharedRef(), 10);
 	const FString Problem = HuntSteam::TakeProblem();
 	static FString Straight;   // -HuntJoin=CODE joins a friend at once
@@ -268,6 +283,37 @@ void AMenuPlayerController::ListHosts()
 		];
 }
 
+/** A hunter and an animal in front of the camera, wearing what the wardrobe says. They turn slowly. */
+void AMenuPlayerController::DressStands()
+{
+	const bool bOpen = Wardrobe && Wardrobe->GetVisibility() == EVisibility::Visible && PlayerCameraManager;
+	const EWild Kind = EWild(SHuntWardrobe::Animal);
+	if (!bOpen || StandShows != SHuntWardrobe::Animal) { for (TObjectPtr<AHuntCharacter>& C : Stands) if (C) { C->Destroy(); C = nullptr; } StandShows = -1; }
+	if (!bOpen) return;
+	const FRotator Way(0, PlayerCameraManager->GetCameraRotation().Yaw, 0);
+	const FVector Eye = PlayerCameraManager->GetCameraLocation(), Ahead = Way.Vector(), Right = FRotationMatrix(Way).GetUnitAxis(EAxis::Y);
+	const FSpecies& Sp = WildRig::Species(Kind);
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const float Half = i ? Sp.Half : 92.f, Far = i ? 640.f + Sp.Radius : 600.f;
+		FVector At = Eye + Ahead * Far - Right * (i ? 210.f : 440.f);
+		At.Z = AWildWorld::Height(At.X, At.Y) + Half + 2.f;
+		if (!Stands[i])
+		{
+			FActorSpawnParameters P;
+			P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			Stands[i] = GetWorld()->SpawnActor<AHuntCharacter>(i ? AAnimalCharacter::ClassFor(Kind) : AHunterCharacter::StaticClass(), At, FRotator::ZeroRotator, P);
+			if (!Stands[i]) continue;
+			Stands[i]->GetCharacterMovement()->DisableMovement();
+			Stands[i]->SetActorEnableCollision(false);
+		}
+		const int32 Look = i ? HuntLooks::MyFur(Kind) : HuntLooks::MyOutfit();
+		if (Stands[i]->LookNow() != Look) Stands[i]->SetLook(Look);
+		Stands[i]->SetActorLocationAndRotation(At, FRotator(0, Way.Yaw + 180.f + 50.f * FMath::Sin(GetWorld()->GetTimeSeconds() * .7f + i), 0));
+	}
+	StandShows = SHuntWardrobe::Animal;
+}
+
 void AMenuPlayerController::Open(const FString& Url)
 {
 	FString Map, Options;
@@ -279,6 +325,7 @@ void AMenuPlayerController::PlayerTick(float Dt)
 {
 	Super::PlayerTick(Dt);
 	if (Hosts && GetWorld()->GetRealTimeSeconds() > NextList) { NextList = GetWorld()->GetRealTimeSeconds() + 2.f; ListHosts(); }
+	DressStands();
 	AActor* View = AWildWorld::Get(this);
 	if (View && GetViewTarget() != View) SetViewTarget(View);
 }
@@ -286,6 +333,6 @@ void AMenuPlayerController::PlayerTick(float Dt)
 void AMenuPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (Menu && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Menu.ToSharedRef());
-	Menu.Reset(); JoinBoard.Reset(); HelpBoard.Reset(); MapBoard.Reset(); MapTitle.Reset(); Hosts.Reset();
+	Menu.Reset(); Wardrobe.Reset(); Buttons.Reset(); JoinBoard.Reset(); HelpBoard.Reset(); MapBoard.Reset(); MapTitle.Reset(); Hosts.Reset();
 	Super::EndPlay(Reason);
 }

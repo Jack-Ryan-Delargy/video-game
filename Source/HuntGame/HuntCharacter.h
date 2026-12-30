@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "HuntFeel.h"
 #include "HuntCharacter.generated.h"
 
 class UCameraComponent;
@@ -53,6 +54,11 @@ public:
 	FString PlayerLabel() const;
 
 	UPROPERTY(Replicated) float InteractProgress = 0.f;
+	/** Every PC: this one was hit. By gets a mark on the crosshair, and whoever was hit feels it. */
+	UFUNCTION(NetMulticast, Unreliable) void MulticastHit(EBlow Blow, FVector_NetQuantize Where, FVector_NetQuantizeNormal Way, AHuntCharacter* By);
+	/** 1 just after something of ours hit somebody, fading to 0. */
+	float LandedMarker() const { return FMath::Clamp(1.f - (GetWorld()->GetTimeSeconds() - LandedAt) / .4f, 0.f, 1.f); }
+	bool bLandedHard = false;
 	float Stamina = 1.f;
 	bool bExhausted = false;
 
@@ -65,6 +71,13 @@ protected:
 	virtual float SprintSeconds() const { return 5.f; }
 	UStaticMeshComponent* AddPart(FName Name, USceneComponent* Parent, const FVector& Where);
 	void LoadParts();
+	UFUNCTION() void OnRep_Look() { LoadParts(); }
+	UPROPERTY(ReplicatedUsing = OnRep_Look) uint8 Dress = 0;
+public:
+	/** Host, or a stand in the menu: which outfit or fur it wears. */
+	void SetLook(int32 Index) { Dress = uint8(Index); LoadParts(); }
+	int32 LookNow() const { return Dress; }
+protected:
 
 	UFUNCTION(Server, Reliable) void ServerSetInteracting(bool bHeld);
 	void MoveForward(float V);
@@ -77,6 +90,12 @@ protected:
 	void SneakOff() { UnCrouch(); }
 	virtual void InteractOn() { SetInteracting(true); }
 	virtual void InteractOff() { SetInteracting(false); }
+
+	/** Rubber: how much wider and lower a body is after a hit, and the way it tips. */
+	FVector Squash() const;
+	FQuat Flinch() const;
+	float BlowAt = -10.f, BlowMuch = 0.f, LandedAt = -10.f;
+	FVector BlowWay = FVector::ZeroVector;
 
 	bool bSprintHeld = false;
 	bool bInteracting = false;

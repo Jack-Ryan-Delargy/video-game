@@ -1158,6 +1158,7 @@ void AAnimalCharacter::OnFootstep(float Speed)
 	if (IsBeast())   // everybody hears it coming
 	{
 		if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, bWet ? "S_Splash" : "S_Hoof", GetActorLocation(), IsLocallyControlled() ? .5f : 1.f, 5500.f, FMath::FRandRange(.42f, .52f));
+		if (!IsLocallyControlled()) HuntFeel::ShakeAt(this, GetActorLocation(), 1700.f, .28f);
 		if (World && !bWet && Speed > 300.f) World->AddTrack(GetActorLocation(), GetActorRotation().Yaw, 0);
 		return;
 	}
@@ -1342,7 +1343,8 @@ void AAnimalCharacter::Animate(float Dt)
 	if (IsLimping() && State == EAnimalState::Free) { const float Hop = FMath::Sin(Gait.Stride) * Gait.Walk; Tilt.Pitch -= 7.f * Hop; Tilt.Roll += 9.f * FMath::Max(0.f, Hop); }
 	Lie = FMath::RInterpTo(Lie, bDressed ? FRotator::ZeroRotator : Tilt, Dt, 8.f);
 	const FTransform Dance = WildRig::Dance(Kind, Gait);
-	Rig->SetRelativeRotation(Lie.Quaternion() * Dance.GetRotation());
+	Rig->SetRelativeRotation(Flinch() * Lie.Quaternion() * Dance.GetRotation());
+	Rig->SetRelativeScale3D(Squash() * Species().Big);
 	Rig->SetRelativeLocation(FVector(0, 0, FloatUp - SinkDown) + Dance.GetTranslation());
 
 	WildRig::Pose(Kind, Gait, Placed);

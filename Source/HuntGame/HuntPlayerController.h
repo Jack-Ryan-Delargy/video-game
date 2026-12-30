@@ -8,6 +8,7 @@ class AHuntPlayerController : public APlayerController
 {
 	GENERATED_BODY()
 public:
+	AHuntPlayerController();
 	bool MayBeBeast() const;
 	virtual void BeginPlay() override;
 	virtual void PlayerTick(float DeltaSeconds) override;
@@ -17,7 +18,17 @@ public:
 	bool bAskLeave = false;   // the pause board is open
 	bool bShop = false;
 	bool bKeys = false;       // choosing keys
+	/** Tells the host what this player wears. It shows at once, but not in the middle of a hunt. */
+	void SendLooks();
+	/** What the last round brought: fame, and new looks. */
+	int32 FameWon = 0;
+	TArray<FString> NewLooks;
 	void BuyWare(int32 Index) { ServerBuy(Index); }
+	/** A short line in the middle of this player's screen only. */
+	static void Tell(const class AHuntCharacter* Who, const FString& Text);
+	UFUNCTION(Client, Reliable) void ClientNote(const FString& Text);
+	FString Note;
+	float NoteAt = -10.f;
 	/** Is there anything this player could buy for right now? */
 	bool CanShop() const;
 	/** How fast the view turns, on this PC. 1 is normal. Kept between games. */
@@ -51,7 +62,15 @@ private:
 	/** 1 to 6: a map while the pause board is open. 1 to 4: something from the open shop. */
 	template <int32 N> void MapKey() { if (bShop) { ServerBuy(N); } else if (bAskLeave && !bKeys) PickMap(N); }
 	UFUNCTION(Server, Reliable) void ServerBuy(int32 Index);
+	/** The number keys use something from the slots, unless the open shop or the pause board wants them. */
+	template <int32 N> void ItemKey() { if (!bShop && !bAskLeave) ServerUse(N); }
+	UFUNCTION(Server, Reliable) void ServerUse(int32 Slot);
 	void PickMap(int32 Index);
+	UFUNCTION(Server, Reliable) void ServerLooks(uint8 Outfit, uint8 Fur);
+	void CountFame();
+	int32 PointsBefore = 0;
+	float FameAt = 0.f;
+	bool bPlayed = false;
 	/** Boards that need the mouse. The sliders and the map list: on the waiting screen, and for the host also behind Esc. */
 	void TickBoards();
 	void ShowBoard(TSharedPtr<class SWidget>& Board, bool bShow, TFunctionRef<TSharedRef<class SWidget>()> Make);

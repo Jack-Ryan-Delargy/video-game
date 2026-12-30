@@ -179,6 +179,7 @@ void AHunterCharacter::ShootArms(const FVector& From, const FVector& Way, EGun W
 void AHunterCharacter::MulticastArms_Implementation(EGun Which)
 {
 	Kick = Which == EGun::Rocket ? 2.f : 1.f;
+	if (AHuntCameraManager* View = IsLocallyControlled() && IsPlayerControlled() ? HuntFeel::Mine(this) : nullptr) { View->Shake(Which == EGun::Rocket ? .6f : .2f); View->Nudge(FRotator(Which == EGun::Rocket ? 7.f : 2.5f, 0, 0)); }
 	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, Which == EGun::Net ? "S_Boing" : Which == EGun::Rocket ? "S_Shot" : "S_Leap", GetActorLocation(), 1.f, Which == EGun::Rocket ? 9000.f : 3500.f, Which == EGun::Rocket ? .6f : 1.2f);
 }
 
@@ -206,7 +207,7 @@ void AHunterCharacter::SwapGun()
 
 void AHunterCharacter::ServerSwap_Implementation(EGun Which) { if (Which == EGun::Rifle || ShotsOf(Which) > 0) InHand = Which; }
 
-void AHunterCharacter::ClientHit_Implementation(bool bHead) { LastHit = GetWorld()->GetTimeSeconds(); if (bHead) LastHead = LastHit; }
+void AHunterCharacter::ClientHit_Implementation(bool bHead) { LandedAt = GetWorld()->GetTimeSeconds(); bLandedHard = bHead; if (bHead) LastHead = LandedAt; }
 
 void AHunterCharacter::MulticastFired_Implementation() { if (!IsLocallyControlled()) ShotEffects(); }
 
@@ -214,7 +215,10 @@ void AHunterCharacter::ShotEffects()
 {
 	LastShot = GetWorld()->GetTimeSeconds();
 	Kick = 1.f;
-	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Shot", GetActorLocation(), .8f, 6500.f);
+	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Shot", GetActorLocation(), .85f, 6500.f, FMath::FRandRange(.96f, 1.04f));
+	const bool bMine = IsLocallyControlled() && IsPlayerControlled();
+	if (AHuntCameraManager* View = bMine ? HuntFeel::Mine(this) : nullptr) { View->Shake(.22f); View->Nudge(FRotator(3.6f, FMath::FRandRange(-1.f, 1.f), 0)); }
+	if (AWildWorld::Kind != EWild::Ruins && !(bMine && bZoom)) HuntFeel::Burst(this, (bMine ? ViewRifle : HeldRifle)->GetComponentTransform().TransformPosition(FVector(70, 0, 3)), GetBaseAimRotation().Vector(), EBlow::Muzzle);
 }
 
 void AHunterCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -243,7 +247,6 @@ void AHunterCharacter::MulticastShoved_Implementation()
 {
 	LastShot = GetWorld()->GetTimeSeconds();
 	Kick = 1.5f;
-	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_Bonk", GetActorLocation(), 1.f, 3500.f);
 }
 
 bool AHunterCharacter::PickUp(EHuntItem Item)
@@ -414,6 +417,15 @@ void AHunterCharacter::ServerPlaceTrap_Implementation()
 	MulticastPickedUp();
 }
 
+bool AHunterCharacter::UseExtraTrap()
+{
+	const int32 Had = Traps++;
+	if (AWildWorld::Kind == EWild::Ruins) ServerBlink_Implementation(GetBaseAimRotation().Yaw); else ServerPlaceTrap_Implementation();
+	if (Traps == Had) return true;
+	Traps = Had;
+	return false;
+}
+
 AHuntCharacter* AHunterCharacter::FindInteractTarget() const
 {
 	const AWildWorld* W = AWildWorld::Get(this);
@@ -513,7 +525,8 @@ void AHunterCharacter::Tick(float Dt)
 	const bool bDazed = IsDazed() || (HeldBy && HeldBy->Kind == EWild::Gator);
 	const float Flail = bBurning || HeldBy ? FMath::Sin(Clock * 19.f) : 0.f;   // arms and legs everywhere
 	FallBlend = FMath::FInterpTo(FallBlend, bDazed ? 1.f : 0.f, Dt, bDazed ? 9.f : 4.f);
-	Rig->SetRelativeLocationAndRotation(FVector(-60.f, 0, 22.f) * FallBlend, FRotator(86.f * FallBlend, bBurning && GetCharacterMovement()->IsFalling() ? Clock * 420.f : HeldBy && HeldBy->Kind == EWild::Gator ? 90.f : 0.f, Reel * 14.f + Flail * 9.f));
+	Rig->SetRelativeLocationAndRotation(FVector(-60.f, 0, 22.f) * FallBlend, FRotator(86.f * FallBlend, bBurning && GetCharacterMovement()->IsFalling() ? Clock * 420.f : HeldBy && HeldBy->Kind == EWild::Gator ? 90.f : 0.f, Reel * 14.f + Flail * 9.f).Quaternion() * Flinch());
+	Rig->SetRelativeScale3D(Squash());
 	Stars->SetVisibility(IsDazed() || GetWorld()->GetTimeSeconds() < SparkUntil);
 	if (HasAuthority() && AWildWorld::Kind == EWild::Ruins && Traps < FreeBlinks && GetWorld()->GetTimeSeconds() > NextBlink) { ++Traps; NextBlink = GetWorld()->GetTimeSeconds() + BlinkSeconds; }
 	Stars->SetRelativeRotation(FRotator(0, GetWorld()->GetTimeSeconds() * 220.f, 0));
@@ -560,6 +573,10 @@ void AHunterCharacter::Tick(float Dt)
 
 	if (IsLocallyControlled())
 	{
+		// A click when the next dart is in.
+		const bool bLoaded = ReloadFraction() >= 1.f;
+		if (bLoaded && !bWasLoaded && bArmed && IsPlayerControlled()) if (UHuntArt* Art = UHuntArt::Get(this)) Art->Play2D(this, "S_Reload", .45f);
+		bWasLoaded = bLoaded;
 		const float Fov = FMath::FInterpTo(Camera->FieldOfView, (bZoom && Shown == EGun::Rifle ? 28.f : 95.f) + WoozyBlend * FMath::Sin(Clock * 3.7f) * (bZoom && Shown == EGun::Rifle ? 4.f : 13.f), Dt, 12.f);
 		Camera->SetFieldOfView(Fov);
 		LookScale = Fov / 95.f;
@@ -611,6 +628,7 @@ void ADart::Struck(AHuntCharacter* Who, EZone Zone)
 	if (!GM || !Shooter) return;
 	if (AHunterCharacter* Hunter = Cast<AHunterCharacter>(Who)) GM->Drug(Shooter, Hunter);
 	else GM->DartHit(Shooter, CastChecked<AAnimalCharacter>(Who), Zone);
+	if (IsValid(Who)) Who->MulticastHit(Zone == EZone::Head ? EBlow::Head : Zone == EZone::Foot ? EBlow::Foot : EBlow::Dart, GetActorLocation(), GetActorForwardVector(), Shooter);
 	if (AHunterCharacter* H = Cast<AHunterCharacter>(Shooter)) H->ClientHit(Zone == EZone::Head);
 }
 
@@ -670,6 +688,11 @@ void ADart::Tick(float Dt)
 		return;
 	}
 	bLanded = Body || bWall;
+	if (bWall && !Body)
+	{
+		HuntFeel::Burst(this, Wall.ImpactPoint, Wall.ImpactNormal, EBlow::Dust);
+		if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, "S_DartMiss", Wall.ImpactPoint, .8f, 2600.f, FMath::FRandRange(.9f, 1.15f));
+	}
 	SetActorLocation(Body ? FMath::Lerp(From, To, First) : To);
 	if (!bLanded || !HasAuthority()) return;
 	SetLifeSpan(Body ? .05f : 2.5f);

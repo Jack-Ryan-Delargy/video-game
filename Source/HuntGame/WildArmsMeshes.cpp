@@ -120,6 +120,20 @@ bool BuildArmsMesh(const FString& N, FLowPoly& M)
 		M.Box(FVector(-1, 0, 130), FVector(44, 48, 35), Glass);
 		M.Solid(Cabin);
 	}
+	else if (N == TEXT("SparkStar") || N == TEXT("SparkBlue"))   // a fat little star, facing X
+	{
+		const bool bBlue = N == TEXT("SparkBlue");
+		const FColor Out = bBlue ? FColor(40, 170, 230) : FColor(255, 176, 30), In = bBlue ? FColor(190, 244, 255) : FColor(255, 240, 150);
+		for (int32 i = 0; i < 10; ++i)
+		{
+			auto Tip = [](int32 k, float Big) { const float A = k * PI / 5.f + PI / 2.f, R = (k & 1 ? 4.6f : 10.f) * Big; return FVector(0, FMath::Cos(A) * R, FMath::Sin(A) * R); };
+			for (const float S : {-1.f, 1.f})
+			{
+				M.Tri(FVector(S * 3.4f, 0, 0), Tip(i, 1), Tip(i + 1, 1), FVector::ZeroVector, Out);
+				M.Tri(FVector(S * 4.2f, 0, 0), Tip(i, .58f) + FVector(S * 2.2f, 0, 0), Tip(i + 1, .58f) + FVector(S * 2.2f, 0, 0), FVector::ZeroVector, In);
+			}
+		}
+	}
 	else return false;
 	return true;
 }

@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "WildRig.h"
+#include "HuntLooks.h"
 #include "Herd.generated.h"
 
 class UInstancedStaticMeshComponent;
@@ -58,5 +59,11 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Sets;
 	TArray<TArray<FTransform>> Spots, OldSpots;
 	TArray<TPair<int32, int32>> Slot;
+	/** Every herd has every colour the players can have, so that no fur stands out. Each fur has its own sets. */
+	int32 FurOf(int32 Index) const { const int32 k = Index % Each; return k < HuntLooks::Furs ? (k + Index / Each) % HuntLooks::Furs : 0; }
+	TArray<int32> Turn, Alike;
+	int32 Sorts = 0;
+	int32 SetOf(int32 Bone, int32 Index) const { return FurOf(Index) * Sorts + Slot[Bone].Key; }
+	int32 SpotOf(int32 Bone, int32 Index) const { return Slot[Bone].Value * Alike[FurOf(Index)] + Turn[Index]; }
 	UPROPERTY() TObjectPtr<class AWildWorld> World;
 };

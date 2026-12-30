@@ -39,7 +39,10 @@ bool AHuntBot::Shop(AHuntCharacter* Me, int32 Index)
 	for (const APlayerState* Mate : GS->PlayerArray) if (const AHuntPlayerState* M = Cast<AHuntPlayerState>(Mate)) if (!M->IsABot() && M->Team == P->Team) return false;   // people decide what their team buys
 	NextShop = Now + FMath::FRandRange(6.f, 15.f);
 	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
-	return GM && GM->Buy(Me, Index);
+	// Computers use a thing the moment they buy it. What did not work then goes off later.
+	for (int32 i = 0; GM && i < AHuntPlayerState::BagSlots; ++i) if (P->InBag(i) >= 0 && GM->UseBag(Me, i)) return true;
+	const int32 Free = P->FreeSlot();
+	return GM && GM->Buy(Me, Index) && GM->UseBag(Me, Free);
 }
 
 FVector AHuntBot::RandomSpot(const FVector& Near, float Radius) const

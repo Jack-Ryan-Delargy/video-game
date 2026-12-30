@@ -2,6 +2,7 @@
 #include "AnimalCharacter.h"
 #include "HuntGameMode.h"
 #include "HuntState.h"
+#include "HuntLooks.h"
 #include "LowPoly.h"
 #include "WildWorld.h"
 #include "Camera/CameraComponent.h"
@@ -135,23 +136,24 @@ void APodium::BeginPlay()
 		FFigure& F = Figures.AddDefaulted_GetRef();
 		F.bHunter = GS->Podium[i].bHunter;
 		F.Gait.Time = i * 1.7f;
+		const int32 Look = GS->Podium[i].Look;
 		F.Root = NewObject<USceneComponent>(this);
 		F.Root->SetupAttachment(RootComponent);
 		F.Root->RegisterComponent();
 		F.Root->SetRelativeLocation(Step(i));
 		if (F.bHunter)
 		{
-			F.Torso = Part("HunterTorso", F.Root, FVector(0, 0, 90));
-			F.Head = Part("HunterHead", F.Torso, FVector(0, 0, 68));
-			F.Arms = Part("HunterArms", F.Torso, FVector(0, 0, 52));
+			F.Torso = Part(HuntLooks::Dressed("HunterTorso", Look), F.Root, FVector(0, 0, 90));
+			F.Head = Part(HuntLooks::Dressed("HunterHead", Look), F.Torso, FVector(0, 0, 68));
+			F.Arms = Part(HuntLooks::Dressed("HunterArms", Look), F.Torso, FVector(0, 0, 52));
 			Part("Rifle", F.Arms, FVector(38, 12, -4));
 			for (int32 k = 0; k < 2; ++k)
 			{
-				F.Thigh[k] = Part("HunterThigh", F.Root, FVector(0, k ? 11 : -11, 88));
-				F.Shin[k] = Part("HunterShin", F.Thigh[k], FVector(0, 0, -42));
+				F.Thigh[k] = Part(HuntLooks::Dressed("HunterThigh", Look), F.Root, FVector(0, k ? 11 : -11, 88));
+				F.Shin[k] = Part(HuntLooks::Dressed("HunterShin", Look), F.Thigh[k], FVector(0, 0, -42));
 			}
 		}
-		else for (const FBone& B : WildRig::Bones(Kind)) F.Limbs.Add(Part(B.Mesh, B.Parent < 0 ? F.Root : static_cast<USceneComponent*>(F.Limbs[B.Parent]), B.At));
+		else for (const FBone& B : WildRig::Bones(Kind)) F.Limbs.Add(Part(HuntLooks::Dressed(B.Mesh, Look), B.Parent < 0 ? F.Root : static_cast<USceneComponent*>(F.Limbs[B.Parent]), B.At));
 		if (!F.bHunter && Kind == EWild::Ruins) F.Root->SetRelativeScale3D(FVector(.72f));
 	}
 	for (int32 i = 0; i < 66; ++i) Paper.Add(Part(*FString::Printf(TEXT("Paper%d"), i % 4), RootComponent, FVector::ZeroVector));

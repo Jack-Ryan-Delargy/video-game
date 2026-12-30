@@ -32,8 +32,11 @@ private:
 	void Banner(const FString& Str, float Y, float Size, FLinearColor Color, EIcon Which);
 	void Slot(float X, float Y, EIcon Which, const FString& KeyName, const FString& Label, float Ready, FLinearColor Color, int32 Count = -1);
 	void DrawAim(const class AHunterCharacter* Hunter);
+	/** The cross on the crosshair when something of ours hit, and red at the side a hit came from. */
+	void DrawFeel(const class AHuntCharacter* Me);
 	void DrawLobby();
 	void DrawPause();
+	void DrawFame(bool bPodium);
 	/** What to do right now, top left, for both teams. */
 	void DrawObjective(const class AHuntCharacter* Me);
 	FString Words(const FString& Str) const { return HuntWords(this, Str); }

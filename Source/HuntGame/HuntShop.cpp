@@ -2,6 +2,7 @@
 #include "HuntHUD.h"
 #include "HuntPlayerController.h"
 #include "HuntState.h"
+#include "HuntKeys.h"
 #include "LowPoly.h"
 #include "WildWorld.h"
 #include "Styling/CoreStyle.h"
@@ -44,7 +45,7 @@ void SHuntShop::Construct(const FArguments& Args, AHuntPlayerController* InOwner
 			SNew(SBox).WidthOverride(Count > 4 ? 206 : 236).HeightOverride(286)
 			[
 				SNew(SButton).ButtonStyle(&ShopCard).IsFocusable(false).ContentPadding(FMargin(18, 16, 18, 14)).HAlign(HAlign_Fill)
-				.IsEnabled_Lambda([this, i] { const AHuntGameState* G = Game(); return G && Owner.IsValid() && G->CoinsOf(Owner->PlayerState) >= G->Price(bHunter, i); })
+				.IsEnabled_Lambda([this, i] { const AHuntGameState* G = Game(); return G && Owner.IsValid() && Owner->PlayerState && CastChecked<AHuntPlayerState>(Owner->PlayerState)->FreeSlot() >= 0 && G->CoinsOf(Owner->PlayerState) >= G->Price(bHunter, i); })
 				.OnClicked_Lambda([this, i] { if (Owner.IsValid()) Owner->BuyWare(i); return FReply::Handled(); })
 				[
 					SNew(SVerticalBox)
@@ -75,7 +76,10 @@ void SHuntShop::Construct(const FArguments& Args, AHuntPlayerController* InOwner
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Font(ShopFont(28)).ColorAndOpacity(ShopCream).Text(FText::FromString(HuntWords(InOwner, bHunter ? TEXT("Hunter shop") : TEXT("Animal shop"))))]
-						+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(24, 6, 0, 0)[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(ShopTan).Text_Lambda([this] { const AHuntGameState* G = Game(); return FText::FromString(G ? FString::Printf(TEXT("%s can hold %d at a time."), G->bOwnCoins ? TEXT("Your own coins. You") : TEXT("Shared by your team. It"), G->Most(bHunter)) : FString()); })]
+						+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(24, 6, 0, 0)[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(ShopTan).Text_Lambda([this] { const AHuntGameState* G = Game(); 
+							const AHuntPlayerState* P = Owner.IsValid() ? Cast<AHuntPlayerState>(Owner->PlayerState) : nullptr;
+							if (P && P->FreeSlot() < 0) return FText::FromString(HuntKeys::Fill(TEXT("All your slots are full. Close the shop and use something with {Item1}, {Item2} or {Item3}.")));
+							return FText::FromString(G ? FString::Printf(TEXT("%s can hold %d at a time."), G->bOwnCoins ? TEXT("Your own coins. You") : TEXT("Shared by your team. It"), G->Most(bHunter)) : FString()); })]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SImage).Image(Art->Icon(EIcon::Coin, 56.f, ShopGold))]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 2)[SNew(STextBlock).Font(ShopFont(30)).ColorAndOpacity(ShopGold).Text_Lambda([this] { const AHuntGameState* G = Game(); return FText::AsNumber(G && Owner.IsValid() ? G->CoinsOf(Owner->PlayerState) : 0); })]
 					]

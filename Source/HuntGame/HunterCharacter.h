@@ -33,6 +33,8 @@ public:
 	/** 0 just after a shot, 1 when the next dart is ready. */
 	float ReloadFraction() const;
 	void PlaceTrap();
+	/** Host: a trap from the shop goes down at once, and a wizard teleports. False if there is no room for it here. */
+	bool UseExtraTrap();
 	// ---- Bought guns
 	UPROPERTY(Replicated) EGun InHand = EGun::Rifle;
 	UPROPERTY(Replicated) int32 Nets = 0;
@@ -109,8 +111,6 @@ public:
 
 	bool IsZoomed() const { return bZoom; }
 	void SetZoom(bool bOn) { bZoom = bOn; }
-	/** 1 just after a dart of ours hit an animal, fading to 0. */
-	float HitMarker() const { return FMath::Clamp(1.f - (GetWorld()->GetTimeSeconds() - LastHit) / .45f, 0.f, 1.f); }
 	/** 1 just after a headshot, fading to 0. */
 	float HeadMarker() const { return FMath::Clamp(1.f - (GetWorld()->GetTimeSeconds() - LastHead) / 1.4f, 0.f, 1.f); }
 	UFUNCTION(Client, Unreliable) void ClientHit(bool bHead);
@@ -151,8 +151,9 @@ protected:
 
 	bool bZoom = false, bWasHeld = false;
 	float LastShake = 0.f;
+	bool bWasLoaded = true;
 	float LastShot = -100.f;
-	float LastHit = -100.f, LastHead = -100.f;
+	float LastHead = -100.f;
 	float Kick = 0.f;
 	float FallBlend = 0.f, WoozyBlend = 0.f, AirBlend = 0.f, HipYaw = 0.f, FootLift[2] = {0.f, 0.f};
 	FGait Gait;
