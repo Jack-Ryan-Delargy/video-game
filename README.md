@@ -48,6 +48,8 @@ Add these to `UnrealEditor-Cmd.exe HuntGame.uproject /Game/Maps/Forest -game`:
 - `-HuntLoosen`: a caged player plays the game in the cage (with `-HuntDrive`)
 - `-HuntSmoke` (with `-HuntDrive`): hunters throw smoke into small tunnels, and a groundhog sits in it
 - `-HuntBeast`: the beast meter is full as soon as the hunt begins (add `-HuntDrive -HuntBeastDrive` to play the beast by itself). With `-HuntPoses -HuntPhotos` it photographs the beast
+- `-HuntThrow`: every animal keeps jumping and throwing a dart gun, and the log says how far each one went
+- `-HuntCredits`: the menu opens with the credits
 - `-HuntHungry`: computer animals look for food as keenly as a person would
 - `-HuntCaged`: start the hunt with one computer deer caged
 - `-HuntSoup`: and put it in the pot (with `-HuntCarry`, only onto a hunter's shoulders)

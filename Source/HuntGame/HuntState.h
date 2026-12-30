@@ -179,6 +179,8 @@ public:
 	UPROPERTY(Replicated) int32 AnimalsTotal = 0;
 	/** The hunters' map shows every animal until this time. */
 	UPROPERTY(Replicated) float UavUntil = 0.f;
+	/** 1 when there are enough animals, down to .6 when there are as many hunters or more: then darts wear off sooner. */
+	UPROPERTY(Replicated) float DartHold = 1.f;
 	static constexpr float UavSeconds = 7.f;
 	/** The groundhogs' hill: when each wall of loose dirt closes again, and when each plugged hole opens. */
 	/** Groundhogs with many hunters after them rest less between two digs and two holes, and a big team of them rests more. */

@@ -639,6 +639,8 @@ void AAnimalCharacter::UseGun()
 	ServerUseGun(Aim.Vector());
 }
 
+void AAnimalCharacter::TestThrow(const FVector& Aim) { Gun = 1; NextGun = 0.f; ServerUseGun(Aim); }
+
 void AAnimalCharacter::ServerUseGun_Implementation(FVector_NetQuantizeNormal Aim)
 {
 	const float Now = GetWorld()->GetTimeSeconds();

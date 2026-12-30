@@ -756,7 +756,7 @@ void AHuntGameMode::TickCaves(float Now)
 	if (!Can.Num()) return;
 	GS->WallsUntil[Can[FMath::RandRange(0, Can.Num() - 1)]] = 0.f;
 	GS->ForceNetUpdate();
-	GS->Announce(TEXT("Rumble! A tunnel caved in. Dig through it, or blow it up"), "S_Crumble");
+	GS->Announce(TEXT("Rumble! A small tunnel caved in. Groundhogs can dig through"), "S_Crumble");
 }
 
 void AHuntGameMode::DartHit(AHuntCharacter* Hunter, AAnimalCharacter* Deer, EZone Zone)
@@ -796,7 +796,7 @@ void AHuntGameMode::DartHit(AHuntCharacter* Hunter, AAnimalCharacter* Deer, EZon
 	else if (Zone == EZone::Head || Now < Deer->SecondDartUntil)
 	{
 		Deer->State = EAnimalState::Asleep;
-		Deer->WakeAt = Now + 20.f;
+		Deer->WakeAt = Now + 20.f * State()->DartHold;
 		Deer->SlowUntil = Deer->LimpUntil = 0.f;
 		Deer->DropGun();
 		Deer->GetCharacterMovement()->Velocity *= FVector(.3, .3, 1);   // out of the sky, not on across the valley
@@ -804,8 +804,8 @@ void AHuntGameMode::DartHit(AHuntCharacter* Hunter, AAnimalCharacter* Deer, EZon
 	}
 	else
 	{
-		Deer->SecondDartUntil = Now + 15.f;
-		Deer->SlowUntil = Now + 5.f;
+		Deer->SecondDartUntil = Now + 15.f * State()->DartHold;
+		Deer->SlowUntil = Now + 5.f * State()->DartHold;
 		State()->Announce(Deer->PlayerLabel() + TEXT(" was hit by a dart"), "S_Hit");
 	}
 }
@@ -1199,6 +1199,14 @@ void AHuntGameMode::Tick(float Dt)
 	if (bAngry && GS->Phase == EHuntPhase::Hunt && FMath::Fmod(Now, 25.f) < Dt)
 		for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It)
 			if (!It->IsDazed()) { for (int32 i = 0; i < WildLimit; ++i) ShotWild(*It, i); break; }
+	static const bool bThrow = FParse::Param(FCommandLine::Get(), TEXT("HuntThrow"));   // measures thrown guns: every animal jumps high and throws one, at every slope in turn
+	if (bThrow && GS->Phase == EHuntPhase::Hunt)
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
+		{
+			const float Beat = FMath::Fmod(Now, 4.f);
+			if (Beat < Dt) It->LaunchCharacter(It->GetActorForwardVector() * 1400.f + FVector(0, 0, FMath::FRandRange(500.f, 2600.f)), true, true);
+			else if (Beat >= .8f && Beat < .8f + Dt) It->TestThrow(FRotator(FMath::FRandRange(-20.f, 75.f), It->GetActorRotation().Yaw, 0).Vector());
+		}
 	if (bHop && GS->Phase == EHuntPhase::Results && Now > GS->PhaseEnds - 3.f && GetWorld()->NextURL.IsEmpty()) NextMap();
 
 	if (GS->IsRoundRunning() && AWildWorld::Get(this))

@@ -16,4 +16,4 @@ The models and sounds were made by AI-written code. Check Steam's AI disclosure 
 
 ## What Unreal Engine adds to the packaged game
 
-Unreal Engine 5.2 itself (Epic's licence), Steamworks (Valve), Ogg and Vorbis, Boost, Intel TBB and Open Image Denoise, and Microsoft and NVIDIA files. Before a release: check each licence, add a notices file with the texts they and Roboto ask for, and leave out debugging files such as `d3d12SDKLayers.dll`.
+Unreal Engine 5.2 itself (Epic's licence), Steamworks (Valve), Microsoft and NVIDIA files, and about 35 open source parts. `Tools/make_notices.py` puts their licence texts in `Tools/THIRD-PARTY NOTICES.txt`, `Tools/zip.sh` ships that file next to the game, and the Credits board in the menu names Unreal the way Epic asks. `d3d12SDKLayers.dll`, a debugging file, is left out. Run the script again after a change of Unreal version, and compare its list with the libraries in the build. Before a release, a person should still read the NVIDIA and Microsoft terms.

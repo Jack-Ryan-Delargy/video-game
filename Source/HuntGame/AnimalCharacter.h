@@ -197,6 +197,7 @@ public:
 	bool StealGun();
 	/** Host: lets go of it, for a hunter to find. */
 	void DropGun();
+	void TestThrow(const FVector& Aim);   // -HuntThrow
 	/** Where the barrel points: roughly where the player looks, but hooves are not made for this. */
 	FRotator GunAim() const;
 	virtual void Destroyed() override;

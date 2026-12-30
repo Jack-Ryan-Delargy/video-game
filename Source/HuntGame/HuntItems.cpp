@@ -1,4 +1,5 @@
 #include "HuntItems.h"
+#include "HuntGame.h"
 #include "AnimalCharacter.h"
 #include "WildWorld.h"
 #include "WildBurrow.h"
@@ -117,7 +118,14 @@ void AThrownGun::Tick(float Dt)
 	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
 	AAnimalCharacter* Who = Cast<AAnimalCharacter>(GetInstigator());
 	if (Struck && Who && GM) GM->Clonk(Who, Struck);
-	ADroppedItem::Drop(GetWorld(), To, EHuntItem::Rifle, false);
+	// Under the ground it slides to the nearest tunnel. If that is too far, it slides back towards the thrower instead.
+	if (AWildWorld::Kind == EWild::Burrow)
+	{
+		const FVector Hit = To;
+		for (float Back = 0.f; Back <= 1.f && FVector::Dist2D(Burrow::Open(To, true), Hands) > Farthest; Back += .1f) To = FMath::Lerp(Hit, Hands, Back);
+	}
+	const ADroppedItem* Lies = ADroppedItem::Drop(GetWorld(), To, EHuntItem::Rifle, false);
+	UE_LOG(LogHunt, Log, TEXT("Thrown gun: flew %.1f m, lies %.1f m away, %.1f m lower"), FVector::Dist2D(To, Hands) / 100.f, Lies ? FVector::Dist2D(Lies->GetActorLocation(), Hands) / 100.f : -1.f, (Hands.Z - To.Z) / 100.f);
 }
 
 APoop::APoop()

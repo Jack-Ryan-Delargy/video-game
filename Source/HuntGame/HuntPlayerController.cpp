@@ -398,7 +398,8 @@ void AHuntPlayerController::TestDrive(float Dt)
 		Hog->SafeUntil = Hog->ServerNow() + 5.f;
 		auto At = [&](float When) { return T >= When && T - Dt < When; };
 		auto Put = [&](const FVector2D& P, const FVector2D& To) { const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(To.Y - P.Y, To.X - P.X)); Hog->TeleportTo(AWildWorld::Ground(P.X, P.Y, 50), FRotator(0, Yaw, 0)); SetControlRotation(FRotator(-8, Yaw, 0)); Hog->TrickReady = Hog->HoleReady = 0.f; };
-		const FVector2D Wall = Burrow::Wall[0].At, Along(FRotator(0, Burrow::Wall[0].Yaw, 0).Vector());
+		const FVector2D Wall = Burrow::Wall[Burrow::DirtWalls].At, Along(FRotator(0, Burrow::Wall[Burrow::DirtWalls].Yaw, 0).Vector());   // a cave-in
+		if (T < Dt) { AHuntGameState* Game = GetWorld()->GetGameState<AHuntGameState>(); Game->WallsUntil[Burrow::DirtWalls] = 0.f; Game->ForceNetUpdate(); }
 		static TWeakObjectPtr<AHunterCharacter> Foe;
 		if (At(0.f) || T < Dt) Put({-7200, -3920}, {-6000, -3200});
 		else if (T < 6.f) { if (At(3.f)) SetControlRotation(FRotator(-8, 22, 0)); Hog->AddMovementInput(GetControlRotation().Vector(), .6f); }

@@ -100,7 +100,7 @@ void AMenuPlayerController::BeginPlay()
 	auto Toggle = [this](TSharedPtr<SWidget>& Show)
 	{
 		const bool bOpen = Show->GetVisibility() == EVisibility::Visible;
-		for (TSharedPtr<SWidget>* P : {&JoinBoard, &HelpBoard, &MapBoard, &SettingsBoard}) (*P)->SetVisibility(EVisibility::Collapsed);
+		for (TSharedPtr<SWidget>* P : {&JoinBoard, &HelpBoard, &MapBoard, &SettingsBoard, &CreditsBoard}) (*P)->SetVisibility(EVisibility::Collapsed);
 		if (!bOpen) Show->SetVisibility(EVisibility::Visible);
 	};
 
@@ -141,6 +141,23 @@ void AMenuPlayerController::BeginPlay()
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 0)[SNew(STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("In a game, press Esc to change these."))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(Tan)]
 		]);
 	SettingsBoard->SetVisibility(FParse::Param(FCommandLine::Get(), TEXT("HuntSettings")) ? EVisibility::Visible : EVisibility::Collapsed);
+
+	// Who and what made the game. Epic's licence asks for the words about Unreal.
+	TSharedRef<SVerticalBox> Thanks = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[Text(TEXT("Credits"), 26, MenuCream)];
+	const TPair<const TCHAR*, const TCHAR*> Credits[] = {
+		{TEXT("A game by"), TEXT("The Wildly Unfair team")},
+		{TEXT("Code, models, pictures and sounds"), TEXT("Made for this game with the help of AI (Claude, by Anthropic)")},
+		{TEXT("Thank you"), TEXT("To every friend who was shot, roasted, slapped with a fish or hit by a flying gun while testing")},
+		{TEXT("Font"), TEXT("Roboto, by Google, under the Apache License 2.0")},
+		{TEXT("Unreal Engine"), TEXT("Wildly Unfair uses Unreal\u00AE Engine. Unreal\u00AE is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere. Unreal\u00AE Engine, Copyright 1998 \u2013 2026, Epic Games, Inc. All rights reserved.")},
+		{TEXT("Everything else inside"), TEXT("All license texts are in the file THIRD-PARTY NOTICES.txt, next to the game.")}};
+	for (const auto& C : Credits)
+	{
+		Thanks->AddSlot().AutoHeight().Padding(0, 14, 0, 2)[Text(C.Key, 16, MenuOrange)];
+		Thanks->AddSlot().AutoHeight()[SNew(STextBlock).AutoWrapText(true).Text(FText::FromString(C.Value)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 15)).ColorAndOpacity(MenuCream)];
+	}
+	CreditsBoard = Board(SNew(SBox).WidthOverride(680)[Thanks]);
+	CreditsBoard->SetVisibility(FParse::Param(FCommandLine::Get(), TEXT("HuntCredits")) ? EVisibility::Visible : EVisibility::Collapsed);
 
 	// One card for each map: its picture, its name and its animal.
 	TSharedRef<SVerticalBox> Cards = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[SAssignNew(MapTitle, STextBlock).Font(Fat(26)).ColorAndOpacity(MenuCream)];
@@ -183,13 +200,15 @@ void AMenuPlayerController::BeginPlay()
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Join a friend"), EIcon::Friends, [this, Toggle] { Toggle(JoinBoard); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("How to play"), EIcon::Eye, [this, Toggle] { Toggle(HelpBoard); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Settings"), EIcon::Aim, [this, Toggle] { Toggle(SettingsBoard); })]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Credits"), EIcon::Star, [this, Toggle] { Toggle(CreditsBoard); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 5)[Button(TEXT("Quit"), EIcon::Drop, [this] { UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false); })]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[JoinBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[HelpBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[SettingsBoard.ToSharedRef()]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 90, 0)[CreditsBoard.ToSharedRef()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 60, 0)[MapBoard.ToSharedRef()]
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 13"), 12, Tan)];
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 24, 16)[Text(TEXT("Early test version 13.1"), 12, Tan)];
 	GEngine->GameViewport->AddViewportWidgetContent(Menu.ToSharedRef(), 10);
 	const FString Problem = HuntSteam::TakeProblem();
 	static FString Straight;   // -HuntJoin=CODE joins a friend at once

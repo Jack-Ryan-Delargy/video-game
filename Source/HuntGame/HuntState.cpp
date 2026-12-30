@@ -75,6 +75,7 @@ void AHuntGameState::NewPurses(int32 Hunters, int32 Animals, float Seconds)
 	const float AnimalHelp = FMath::Clamp(1.f + .3f * (2.f - Ratio), 1.f, 1.5f);
 	HunterRate = FMath::Clamp(Ratio / 4.f, 1.f, 1.5f);
 	DigRest = FMath::Clamp(.3f + .35f * Ratio, .4f, 1.2f);
+	DartHold = FMath::Clamp(Ratio / 2.f, .6f, 1.f);
 	SmokeRest = 45.f * FMath::Clamp(1.f / Ratio, 1.f, 2.5f);
 	// A small group finds less food, so each piece is worth more to it.
 	// More, because the hiding time has nothing to find and the best food is beside the camp.
@@ -138,6 +139,7 @@ void AHuntGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AHuntGameState, UavUntil);
 	DOREPLIFETIME(AHuntGameState, WallsUntil);
 	DOREPLIFETIME(AHuntGameState, DigRest);
+	DOREPLIFETIME(AHuntGameState, DartHold);
 	DOREPLIFETIME(AHuntGameState, SmokeRest);
 	DOREPLIFETIME(AHuntGameState, PlugsUntil);
 	DOREPLIFETIME(AHuntGameState, Times);
