@@ -153,5 +153,13 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> SoftWalls;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Plugs;
 	TArray<FVector4> Glows;
+	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Dome;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Clouds;
+	float CloudCover = 0.f;
+	void BuildClouds();
+public:
+	/** Stages turn to the sun of the map, and their camera is set for it, so that every show is lit the same way. */
+	void LightStage(class AActor* Stage, class UCameraComponent* Eye) const;
+private:
 	float SkyBright = 3.f, Dark = 0.f;
 };

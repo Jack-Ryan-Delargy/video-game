@@ -36,6 +36,7 @@ private:
 	void DrawFeel(const class AHuntCharacter* Me);
 	void DrawLobby();
 	void DrawPause();
+	void DrawLesson(const class AHuntLesson* Lesson);
 	void DrawFame(bool bPodium);
 	/** What to do right now, top left, for both teams. */
 	void DrawObjective(const class AHuntCharacter* Me);

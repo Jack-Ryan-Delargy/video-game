@@ -111,14 +111,14 @@ FLinearColor AWildWorld::GroundColour(const FVector& P)
 		Trodden = FLinearColor(92, 76, 50);
 		break;
 	case EWild::Jungle:
-		Col = FMath::Lerp(FLinearColor(70, 92, 38), FLinearColor(88, 116, 44), FMath::SmoothStep(-.2f, .2f, Patch));
+		Col = FMath::Lerp(FLinearColor(58, 80, 36), FLinearColor(78, 104, 42), FMath::SmoothStep(-.2f, .2f, Patch));
 		Col = FMath::Lerp(Col, FLinearColor(112, 74, 44), .75f * FMath::SmoothStep(.08f, .32f, Fine));
 		if (CreekDistance(P.X, P.Y) < 440.f) Col = FMath::Lerp(FLinearColor(186, 160, 112), Col, FMath::SmoothStep(280.f, 440.f, CreekDistance(P.X, P.Y)));
 		Trodden = FLinearColor(122, 88, 56);
 		break;
 	case EWild::Ruins:
-		Col = FMath::Lerp(FLinearColor(62, 53, 54), FLinearColor(82, 70, 68), FMath::SmoothStep(-.22f, .22f, Patch));
-		Col = FMath::Lerp(Col, FLinearColor(108, 58, 42), .55f * FMath::SmoothStep(.08f, .32f, Fine));
+		Col = FMath::Lerp(FLinearColor(66, 60, 66), FLinearColor(92, 84, 86), FMath::SmoothStep(-.22f, .22f, Patch));
+		Col = FMath::Lerp(Col, FLinearColor(112, 68, 52), .5f * FMath::SmoothStep(.08f, .32f, Fine));
 		Col = FMath::Lerp(FLinearColor(196, 74, 26), Col, FMath::SmoothStep(300.f, 520.f, CreekDistance(P.X, P.Y)));   // baked by the lava
 		Trodden = FLinearColor(104, 86, 78);
 		break;
@@ -140,7 +140,7 @@ void AWildWorld::SetMood()
 		{FRotator(-29, -140, 0), 5.2f, FLinearColor(1.f, .93f, .84f), 1.4f, .012f, .75f, .05f, FLinearColor(.5f, .58f, .7f), .1f, FLinearColor(1.3f, 1.55f, 1.9f)},
 		{FRotator(-38, 60, 0), 3.8f, FLinearColor(1.f, .94f, .72f), 3.4f, .17f, .96f, .1f, FLinearColor(.24f, .3f, .2f), .6f, FLinearColor::White},
 		{FRotator(-52, 50, 0), 7.6f, FLinearColor(1.f, .92f, .74f), 2.f, .02f, .75f, .1f, FLinearColor(.26f, .38f, .28f), .45f, FLinearColor(1.4f, 1.7f, 2.1f)},
-		{FRotator(-24, 150, 0), 6.6f, FLinearColor(1.f, .7f, .52f), 2.8f, .009f, .6f, .1f, FLinearColor(.3f, .08f, .04f), .8f, FLinearColor(1.7f, .52f, .36f)},
+		{FRotator(-24, 150, 0), 6.6f, FLinearColor(1.f, .74f, .56f), 3.6f, .009f, .6f, .1f, FLinearColor(.26f, .085f, .05f), 1.05f, FLinearColor(1.15f, .5f, .42f)},
 		{FRotator(-40, 125, 0), 7.f, FLinearColor(1.f, .9f, .7f), 2.2f, .008f, .6f, .1f, FLinearColor(.5f, .5f, .44f), .45f, FLinearColor(1.3f, 1.6f, 2.f)},
 	};
 	const FMood& M = Moods[int32(Kind)];
@@ -156,6 +156,18 @@ void AWildWorld::SetMood()
 	Fog->SetFogHeightFalloff(M.Falloff);
 	Fog->SetFogInscatteringColor(M.FogColour);
 	Post->Settings.AutoExposureBias = M.Exposure;
+	// Each map its own touch of colour: how vivid, how much contrast, and the tint of what is in the shade.
+	struct FTouch { float Vivid, Contrast; FLinearColor Shade; float Bloom; };
+	static const FTouch Touches[WildCount] = {
+		{1.08f, 1.04f, FLinearColor(.97f, .98f, 1.1f), .5f}, {.97f, 1.05f, FLinearColor(1.f, .97f, 1.06f), .5f}, {1.12f, 1.05f, FLinearColor(.94f, 1.f, 1.12f), .6f},
+		{1.05f, 1.12f, FLinearColor(.95f, 1.03f, 1.02f), .5f}, {1.02f, 1.08f, FLinearColor(.95f, 1.f, 1.1f), .5f}, {.94f, 1.03f, FLinearColor(.95f, .96f, 1.16f), .9f}, {1.08f, 1.02f, FLinearColor(1.f, .97f, 1.08f), .8f}};
+	const FTouch& Touch = Touches[int32(Kind)];
+	FPostProcessSettings& Look = Post->Settings;
+	Look.bOverride_ColorSaturation = Look.bOverride_ColorContrast = Look.bOverride_ColorGainShadows = Look.bOverride_BloomIntensity = true;
+	Look.ColorSaturation = FVector4(1, 1, 1, Touch.Vivid);
+	Look.ColorContrast = FVector4(1, 1, 1, Touch.Contrast);
+	Look.ColorGainShadows = FVector4(Touch.Shade.R, Touch.Shade.G, Touch.Shade.B, 1);
+	Look.BloomIntensity = Touch.Bloom;
 }
 
 // ---- Plants
@@ -199,6 +211,15 @@ void AWildWorld::BuildPlants()
 	case EWild::Ruins: PlantRuins(Plant); break;
 	case EWild::Burrow: PlantBurrow(Plant); break;
 	}
+	// A little grass around everything that stands on the ground, so that nothing looks put there.
+	static const TCHAR* Tufts[WildCount] = {TEXT("Grass"), TEXT("GrassDry"), TEXT("GrassFrost"), TEXT("GrassMarsh"), TEXT("GrassLush"), TEXT("GrassMagic"), nullptr};
+	if (const TCHAR* Tuft = Tufts[int32(Kind)])
+		for (const FVector& O : Obstacles)
+			for (int32 i = Plant.R.RandRange(2, 5); i > 0; --i)
+			{
+				const FVector2D P = FVector2D(O) + FVector2D(FRotator(0, Plant.R.FRandRange(0.f, 360.f), 0).Vector()) * O.Z * Plant.R.FRandRange(.45f, .85f);
+				if (ToCamp(P.X, P.Y) > 1000.f && Depth(P.X, P.Y) < 5.f && (Kind != EWild::Ruins || CreekDistance(P.X, P.Y) > 400.f)) Plant.Put(Tuft, P, Plant.R.FRandRange(.6f, 1.15f));
+			}
 	int32 Total = 0;
 	for (const auto& S : Plant.Spots)
 	{
@@ -419,7 +440,7 @@ void AWildWorld::PlantSwamp(FPlanter& Plant)
 		const float W = Wet(P);
 		if (ToCamp(P.X, P.Y) < 1000.f) continue;
 		if (W > -25.f && W < 40.f) Plant.Put("Reeds", P, R.FRandRange(.9f, 1.7f));
-		else if (W < -25.f && i % 3 == 0) Plant.Put(i % 2 ? "FernMarsh" : "GrassMarsh", P, R.FRandRange(.9f, 1.6f));
+		else if (W < -25.f && i % 3 < 2) Plant.Put(i % 2 ? "FernMarsh" : "GrassMarsh", P, R.FRandRange(.9f, 1.6f));
 	}
 	for (int32 i = 0; i < 1500; ++i)
 	{
@@ -469,13 +490,13 @@ void AWildWorld::PlantJungle(FPlanter& Plant)
 		Plant.Put(R.FRand() < .5f ? FName("BushLeafy") : Plant.Pick(TEXT("Banana"), 2), P, R.FRandRange(.9f, 1.5f), 6.f);
 		Bushes.Add(FVector(P.X, P.Y, 1.f));
 	}
-	for (int32 i = 0; i < 4200; ++i)
+	for (int32 i = 0; i < 7600; ++i)
 	{
 		const FVector2D P = Plant.Random(PlayHalfSize + 300.f);
 		if (ToCamp(P.X, P.Y) < 1000.f || !Dry(P, 360.f)) continue;
-		Plant.Put(i % 3 == 0 ? FName("FernJungle") : FName("GrassLush"), P, R.FRandRange(.9f, 1.9f));
+		Plant.Put(i % 3 == 0 ? FName("FernJungle") : FName("GrassLush"), P, R.FRandRange(.8f, 1.8f));
 	}
-	for (int32 i = 0; i < 420; ++i)
+	for (int32 i = 0; i < 900; ++i)
 	{
 		const FVector2D P = Plant.Random(PlayHalfSize);
 		if (ToCamp(P.X, P.Y) > 1000.f && Dry(P, 380.f)) Plant.Put(Plant.Pick(TEXT("Flower"), 2), P, R.FRandRange(.8f, 1.5f));

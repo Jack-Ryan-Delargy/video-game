@@ -1,4 +1,5 @@
 #include "HuntGameMode.h"
+#include "HuntLesson.h"
 #include "HuntLooks.h"
 #include "AnimalCharacter.h"
 #include "WildWorld.h"
@@ -181,6 +182,7 @@ void AHuntGameMode::AfterRound()
 
 void AHuntGameMode::Go()
 {
+	if (Lesson) { Lesson->Skip(); return; }
 	if (State()->Phase == EHuntPhase::Results) AfterRound();
 	else if (State()->Phase == EHuntPhase::Lobby && GetWorld()->NextURL.IsEmpty()) { if (MapList.Num()) PlayFromList(); else StartRound(); }
 }
@@ -201,6 +203,7 @@ void AHuntGameMode::BeginPlay()
 	}
 	GConfig->GetBool(TEXT("HuntGame"), TEXT("OwnCoins"), State()->bOwnCoinsNext, GGameUserSettingsIni);
 	State()->bOwnCoinsNext |= FParse::Param(Cmd, TEXT("HuntOwnCoins"));
+	if (GetNetMode() == NM_Standalone && AWildWorld::Kind == EWild::Forest && (UGameplayStatics::HasOption(OptionsString, TEXT("Lesson")) || FParse::Param(Cmd, TEXT("HuntLessonDrive")))) Lesson = GetWorld()->SpawnActor<AHuntLesson>();
 	bWatchOnly = FParse::Param(Cmd, TEXT("HuntWatch"));
 	bAutoStart = bWatchOnly || FParse::Param(Cmd, TEXT("HuntAuto"));
 
@@ -1234,6 +1237,7 @@ void AHuntGameMode::Tick(float Dt)
 	if (bSteamTest) HuntSteam::TestServer();
 	AHuntGameState* GS = State();
 	if (!GS) return;
+	if (Lesson) { Lesson->Step(this, Dt); return; }
 	const float Now = GS->GetServerWorldTimeSeconds();
 	const bool bDone = Now >= GS->PhaseEnds;
 	static const bool bHop = FParse::Param(FCommandLine::Get(), TEXT("HuntHop"));   // tests changing the map after every round

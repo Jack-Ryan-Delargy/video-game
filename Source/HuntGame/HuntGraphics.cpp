@@ -9,10 +9,10 @@
 #include "RHI.h"
 #include "Scalability.h"
 
-static int32 Level = 3, Wanted = HuntGraphics::Auto;
-static bool bBegun = false, bFixed = false;
-static double Sum = 0., Quiet = 0.;
-static int32 Frames = 0, Slow = 0;
+static int32 GfxLevel = 3, GfxWanted = HuntGraphics::Auto;
+static bool bGfxBegun = false, bGfxFixed = false;
+static double GfxSum = 0., GfxQuiet = 0.;
+static int32 GfxFrames = 0, GfxSlow = 0;
 
 const TCHAR* HuntGraphics::Name(int32 L)
 {
@@ -20,34 +20,34 @@ const TCHAR* HuntGraphics::Name(int32 L)
 	return Names[FMath::Clamp(L, 0, Levels - 1)];
 }
 
-int32 HuntGraphics::Choice() { return Wanted; }
-int32 HuntGraphics::Now() { return Level; }
+int32 HuntGraphics::Choice() { return GfxWanted; }
+int32 HuntGraphics::Now() { return GfxLevel; }
 
-static void Use(int32 L)
+static void GfxUse(int32 L)
 {
-	Level = FMath::Clamp(L, 0, HuntGraphics::Levels - 1);
+	GfxLevel = FMath::Clamp(L, 0, HuntGraphics::Levels - 1);
 	static const float Sharp[] = {62.f, 80.f, 100.f, 100.f};
 	Scalability::FQualityLevels Q;
-	Q.SetFromSingleQualityLevel(Level);
-	Q.ResolutionQuality = Sharp[Level];
+	Q.SetFromSingleQualityLevel(GfxLevel);
+	Q.ResolutionQuality = Sharp[GfxLevel];
 	Q.ViewDistanceQuality = 3;                          // bushes and grass must not end earlier for anybody
 	Q.FoliageQuality = 3;
-	Q.ShadowQuality = FMath::Max(1, Level);             // a shadow gives an animal away, so everybody has them
+	Q.ShadowQuality = FMath::Max(1, GfxLevel);             // a shadow gives an animal away, so everybody has them
 	Q.TextureQuality = 3;                               // the game has almost no textures
 	Scalability::SetQualityLevels(Q, true);
-	Sum = 0.; Frames = Slow = 0; Quiet = 4.;
-	UE_LOG(LogHunt, Log, TEXT("Graphics: %s%s"), HuntGraphics::Name(Level), Wanted == HuntGraphics::Auto ? TEXT(", chosen by itself") : TEXT(""));
+	GfxSum = 0.; GfxFrames = GfxSlow = 0; GfxQuiet = 4.;
+	UE_LOG(LogHunt, Log, TEXT("Graphics: %s%s"), HuntGraphics::Name(GfxLevel), GfxWanted == HuntGraphics::Auto ? TEXT(", chosen by itself") : TEXT(""));
 }
 
 void HuntGraphics::Begin()
 {
-	if (bBegun) return;
-	bBegun = true;
+	if (bGfxBegun) return;
+	bGfxBegun = true;
 	int32 Test = 0;
-	if (FParse::Value(FCommandLine::Get(), TEXT("HuntQuality="), Test)) { bFixed = true; Wanted = Test; Use(Test); return; }
-	if (FApp::IsUnattended() || FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen")) || !FApp::CanEverRender()) { bFixed = true; return; }   // test pictures always look the same
-	Wanted = FMath::Clamp(HuntPrefs::GetInt(TEXT("Graphics"), Auto), Auto, Levels - 1);
-	if (Wanted != Auto) { Use(Wanted); return; }
+	if (FParse::Value(FCommandLine::Get(), TEXT("HuntQuality="), Test)) { bGfxFixed = true; GfxWanted = Test; GfxUse(Test); return; }
+	if (FApp::IsUnattended() || FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen")) || !FApp::CanEverRender()) { bGfxFixed = true; return; }   // test pictures always look the same
+	GfxWanted = FMath::Clamp(HuntPrefs::GetInt(TEXT("Graphics"), Auto), Auto, Levels - 1);
+	if (GfxWanted != Auto) { GfxUse(GfxWanted); return; }
 	// A new graphics card starts from scratch.
 	const int32 Card = int32(GetTypeHash(GRHIAdapterName) & 0x7fffffff);
 	int32 Found = HuntPrefs::GetInt(TEXT("GraphicsAuto"), -1);
@@ -59,29 +59,29 @@ void HuntGraphics::Begin()
 		HuntPrefs::SetInt(TEXT("GraphicsCard"), Card);
 		HuntPrefs::SetInt(TEXT("GraphicsAuto"), Found);
 	}
-	Use(Found);
+	GfxUse(Found);
 }
 
 void HuntGraphics::Choose(int32 L)
 {
-	Wanted = FMath::Clamp(L, Auto, Levels - 1);
-	HuntPrefs::SetInt(TEXT("Graphics"), Wanted);
-	if (Wanted == Auto) { HuntPrefs::SetInt(TEXT("GraphicsAuto"), -1); bBegun = bFixed = false; Begin(); }
-	else Use(Wanted);
+	GfxWanted = FMath::Clamp(L, Auto, Levels - 1);
+	HuntPrefs::SetInt(TEXT("Graphics"), GfxWanted);
+	if (GfxWanted == Auto) { HuntPrefs::SetInt(TEXT("GraphicsAuto"), -1); bGfxBegun = bGfxFixed = false; Begin(); }
+	else GfxUse(GfxWanted);
 }
 
 void HuntGraphics::Watch(float Dt, bool bCounts)
 {
-	if (bFixed || Wanted != Auto || Level <= 0) return;
-	if (!bCounts || !FApp::HasFocus()) { Quiet = 4.; Sum = 0.; Frames = 0; return; }
-	if (Quiet > 0.) { Quiet -= Dt; return; }   // loading and switching always stutter
-	Sum += Dt; ++Frames;
-	if (Sum < 8.) return;
-	const float Rate = Frames / Sum;
-	Sum = 0.; Frames = 0;
-	Slow = Rate < 48.f ? Slow + 1 : 0;
-	if (Slow < 2) return;   // for 16 seconds in a row
+	if (bGfxFixed || GfxWanted != Auto || GfxLevel <= 0) return;
+	if (!bCounts || !FApp::HasFocus()) { GfxQuiet = 4.; GfxSum = 0.; GfxFrames = 0; return; }
+	if (GfxQuiet > 0.) { GfxQuiet -= Dt; return; }   // loading and switching always stutter
+	GfxSum += Dt; ++GfxFrames;
+	if (GfxSum < 8.) return;
+	const float Rate = GfxFrames / GfxSum;
+	GfxSum = 0.; GfxFrames = 0;
+	GfxSlow = Rate < 48.f ? GfxSlow + 1 : 0;
+	if (GfxSlow < 2) return;   // for 16 seconds in a row
 	UE_LOG(LogHunt, Log, TEXT("Graphics: only %.0f pictures a second"), Rate);
-	Use(Level - 1);
-	HuntPrefs::SetInt(TEXT("GraphicsAuto"), Level);
+	GfxUse(GfxLevel - 1);
+	HuntPrefs::SetInt(TEXT("GraphicsAuto"), GfxLevel);
 }

@@ -6,6 +6,7 @@
 #include "HuntKeys.h"
 #include "HuntGraphics.h"
 #include "HuntLooks.h"
+#include "HuntPrefs.h"
 #include "HuntOptions.h"
 #include "AnimalCharacter.h"
 #include "HunterCharacter.h"
@@ -113,6 +114,8 @@ void AMenuPlayerController::BeginPlay()
 		Buttons->SetVisibility(Wardrobe->GetVisibility() == EVisibility::Visible ? EVisibility::Collapsed : EVisibility::Visible);
 	};
 
+	// Somebody who never played gets the tutorial offered first.
+	const bool bNew = !HuntPrefs::GetInt(TEXT("Learned"), 0) && !HuntLooks::Fame();
 	JoinBoard = Board(
 		SNew(SBox).WidthOverride(480)
 		[
@@ -124,12 +127,18 @@ void AMenuPlayerController::BeginPlay()
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 6)[Button(TEXT("Join"), EIcon::Friends, [this] { Join(Address->GetText().ToString()); })]
 			+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Status, STextBlock).AutoWrapText(true).Font(Fat(15)).ColorAndOpacity(MenuOrange)]
 		]);
-	HelpBoard = Board(
+	HelpBoard = Board(SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 22)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Play the tutorial"), EIcon::Star, [this] { Open(TEXT("/Game/Maps/Forest?Lesson")); })]
+			+ SHorizontalBox::Slot().VAlign(VAlign_Center).Padding(24, 0, 0, 0)[SNew(SBox).WidthOverride(360)[SNew(STextBlock).AutoWrapText(true).Text(FText::FromString(bNew ? TEXT("New here? This takes about five minutes, and it earns you your first outfit.") : TEXT("About five minutes: first as a hunter, then as a deer."))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 15)).ColorAndOpacity(MenuCream)]]
+		]
+		+ SVerticalBox::Slot().AutoHeight()[
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 50, 0)[Controls(TEXT("Hunters"), EIcon::Hunter, MenuOrange, TEXT("A dart in the head puts an animal to sleep, in the body it takes two. Caged animals earn you coins. Carry one to the pot to get rid of it."), {
-			{TEXT("{Fire}"), TEXT("Fire a dart")}, {TEXT("{Zoom}"), TEXT("Look through the scope")}, {TEXT("{Trick}"), TEXT("Lay a trap, or teleport")}, {TEXT("{Interact}"), TEXT("Hold to catch, carry and cook")}, {TEXT("{Special}"), TEXT("Freeze lava, or board up a hole")}, {TEXT("{Shop}"), TEXT("Open the team's shop")}, {TEXT("{Sprint}"), TEXT("Run")}, {TEXT("{Sneak}"), TEXT("Sneak")}})]
+			{TEXT("{Fire}"), TEXT("Fire a dart")}, {TEXT("{Zoom}"), TEXT("Look through the scope")}, {TEXT("{Trick}"), TEXT("Lay a trap, or teleport")}, {TEXT("{Interact}"), TEXT("Hold to catch, carry and cook")}, {TEXT("{Special}"), TEXT("Freeze lava, or board up a hole")}, {TEXT("{Shop}"), TEXT("Open the team's shop")}, {TEXT("{Item1}"), TEXT("Use slot 1. Slots 2 and 3 have their own keys")}, {TEXT("{Sprint}"), TEXT("Run")}, {TEXT("{Sneak}"), TEXT("Sneak")}})]
 		+ SHorizontalBox::Slot().AutoWidth()[Controls(TEXT("Animals"), EIcon::Deer, MenuGreen, TEXT("Stay free until time runs out, or fix the hunters' truck and drive off. Eat food and steal lunch for coins, gang up on lone hunters, fill the beast meter, and save friends from the pot."), {
-			{TEXT("{Fire}"), TEXT("Shove a hunter")}, {TEXT("{Jump}"), TEXT("Leap, swing or hold to glide")}, {TEXT("{Trick}"), TEXT("Your animal's silly trick")}, {TEXT("{Interact}"), TEXT("Climb, pick a lock, tip the pot")}, {TEXT("{Spectate}"), TEXT("Watch the others when caged")}, {TEXT("{Shop}"), TEXT("Open the team's shop")}, {TEXT("{Sprint}"), TEXT("Run")}, {TEXT("{Sneak}"), TEXT("Lie low, graze or dive")}})]);
+			{TEXT("{Fire}"), TEXT("Shove a hunter")}, {TEXT("{Jump}"), TEXT("Leap, swing or hold to glide")}, {TEXT("{Trick}"), TEXT("Your animal's silly trick")}, {TEXT("{Interact}"), TEXT("Climb, pick a lock, tip the pot")}, {TEXT("{Spectate}"), TEXT("Watch the others when caged")}, {TEXT("{Shop}"), TEXT("Open the team's shop")}, {TEXT("{Sprint}"), TEXT("Run")}, {TEXT("{Item1}"), TEXT("Use slot 1. Slots 2 and 3 have their own keys")}, {TEXT("{Sneak}"), TEXT("Lie low, graze or dive")}})]]);
 	JoinBoard->SetVisibility(EVisibility::Collapsed);
 	SettingsBoard = Board(
 		SNew(SBox).WidthOverride(810)
@@ -198,7 +207,7 @@ void AMenuPlayerController::BeginPlay()
 	MapBoard = Board(Cards);
 	MapBoard->SetVisibility(EVisibility::Collapsed);
 	if (FParse::Param(FCommandLine::Get(), TEXT("HuntMaps"))) PickMap(false, Toggle);
-	HelpBoard->SetVisibility(FParse::Param(FCommandLine::Get(), TEXT("HuntHelp")) ? EVisibility::Visible : EVisibility::Collapsed);
+	HelpBoard->SetVisibility(FParse::Param(FCommandLine::Get(), TEXT("HuntHelp")) || (bNew && !FString(FCommandLine::Get()).Contains(TEXT("-Hunt"))) ? EVisibility::Visible : EVisibility::Collapsed);
 
 	Wardrobe = Board(SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight()[SNew(SHuntWardrobe, Art)] + SVerticalBox::Slot().AutoHeight().Padding(0, 16, 0, 0).HAlign(HAlign_Left)[Button(TEXT("Back"), EIcon::Paw, [this, Toggle] { Toggle(Wardrobe); })]);
 	const bool bDressing = FParse::Param(FCommandLine::Get(), TEXT("HuntWardrobe"));
@@ -212,7 +221,7 @@ void AMenuPlayerController::BeginPlay()
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("Host a game for friends"), EIcon::Star, [this, Toggle] { PickMap(true, Toggle); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("Join a friend"), EIcon::Friends, [this, Toggle] { Toggle(JoinBoard); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("Wardrobe"), EIcon::Hunter, [this, Toggle] { Toggle(Wardrobe); })]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("How to play"), EIcon::Eye, [this, Toggle] { Toggle(HelpBoard); })]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("Learn to play"), EIcon::Eye, [this, Toggle] { Toggle(HelpBoard); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("Settings"), EIcon::Aim, [this, Toggle] { Toggle(SettingsBoard); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("Credits"), EIcon::Star, [this, Toggle] { Toggle(CreditsBoard); })]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4)[Button(TEXT("Quit"), EIcon::Drop, [this] { UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false); })]

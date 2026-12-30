@@ -443,7 +443,7 @@ void AWildWorld::TickBurrow(float Dt)
 		const FVector Eye = PC->PlayerCameraManager->GetCameraLocation();
 		Dark = Eye.Z > 5000.f || (Eye.Z > Burrow::Solid + 40.f && Eye.Y > Burrow::Edge - 200.f) ? 0.f : 1.f - FMath::SmoothStep(3300.f, 5500.f, float(Eye.Y));
 		// It is the groundhogs' home, so they see a little more.
-		Sky->SetIntensity(FMath::Lerp(SkyBright, Cast<AAnimalCharacter>(PC->GetPawn()) ? 2.f : 1.35f, Dark));
+		Sky->SetIntensity(FMath::Lerp(SkyBright, Cast<AAnimalCharacter>(PC->GetPawn()) ? 2.6f : 1.8f, Dark));
 	}
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
 	if (!GS) return;

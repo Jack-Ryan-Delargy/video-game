@@ -1,5 +1,6 @@
 #include "HuntHUD.h"
 #include "HuntLooks.h"
+#include "HuntLesson.h"
 #include "HuntEscape.h"
 #include "HideShow.h"
 #include "AnimalCharacter.h"
@@ -169,6 +170,7 @@ void AHuntHUD::DrawHUD()
 	if (GS->Phase == EHuntPhase::Lobby) DrawLobby(); else DrawRound();
 	if (GS->IsRoundRunning()) DrawFeel(Cast<AHuntCharacter>(PC->GetPawn()));
 	float Y = GS->Phase == EHuntPhase::Hide && Cast<AHunterCharacter>(PC->GetPawn()) ? 28.f : 122.f;   // below the beast meter
+	if (const AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) if (GM->Lesson) Y = 250.f;
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (GS->Phase != EHuntPhase::Lobby && GS->Phase != EHuntPhase::Results)
 		for (const AHuntGameState::FLine& L : GS->Feed)   // news, top right
@@ -460,18 +462,23 @@ void AHuntHUD::DrawRound()
 		DrawUav(Hunter);
 	}
 
-	// Clock, and one deer for each animal: green while it is free
-	Board(Mid - 135, 12, 270, 106);
-	Icon(EIcon::Clock, Mid - 76, 60, 62, bFinal ? HuntOrange : HudCream);
-	Text(FString::Printf(TEXT("%d:%02d"), Left / 60, Left % 60), Mid + 34, 27, 38, bFinal ? HuntOrange : HudCream, true);
-	if (GS->Phase == EHuntPhase::Hide) Banner(TEXT("Hide!"), 170, 21, DeerGreen, EIcon::Bush); else if (bFinal) Banner(TEXT("Final push: cages locked"), 170, 19, HuntOrange, EIcon::Lock);
-	for (int32 i = 0; i < GS->AnimalsTotal; ++i)
-		Icon(Beast(), Mid + (i - (GS->AnimalsTotal - 1) * .5f) * 52, 146, 54, i < GS->AnimalsFree ? DeerGreen : FLinearColor(.13f, .1f, .085f, .9f));
-
-	DrawBeast(Me, Deer);
+	const AHuntGameMode* Rules = GetWorld()->GetAuthGameMode<AHuntGameMode>();
+	const AHuntLesson* Lesson = Rules ? Rules->Lesson.Get() : nullptr;
+	if (Lesson) DrawLesson(Lesson);
+	else
+	{
+		// Clock, and one deer for each animal: green while it is free
+		Board(Mid - 135, 12, 270, 106);
+		Icon(EIcon::Clock, Mid - 76, 60, 62, bFinal ? HuntOrange : HudCream);
+		Text(FString::Printf(TEXT("%d:%02d"), Left / 60, Left % 60), Mid + 34, 27, 38, bFinal ? HuntOrange : HudCream, true);
+		if (GS->Phase == EHuntPhase::Hide) Banner(TEXT("Hide!"), 170, 21, DeerGreen, EIcon::Bush); else if (bFinal) Banner(TEXT("Final push: cages locked"), 170, 19, HuntOrange, EIcon::Lock);
+		for (int32 i = 0; i < GS->AnimalsTotal; ++i)
+			Icon(Beast(), Mid + (i - (GS->AnimalsTotal - 1) * .5f) * 52, 146, 54, i < GS->AnimalsFree ? DeerGreen : FLinearColor(.13f, .1f, .085f, .9f));
+		DrawBeast(Me, Deer);
+	}
 	if (!Me || PC->bSpectate) { DrawWatch(Deer); return; }
 
-	DrawObjective(Me);
+	if (!Lesson) DrawObjective(Me);
 	// Who you are, and stamina
 	const FLinearColor Side = Hunter ? HuntOrange : DeerGreen;
 	if (Hunter ? !Hunter->IsDazed() && !Hunter->HeldBy : Deer->State == EAnimalState::Free && !Deer->IsBeast()) DrawShop(Me);
@@ -874,7 +881,7 @@ void AHuntHUD::DrawShop(const AHuntCharacter* Me)
 	X += 70.f + Wide(Count, 27, true) + 26.f;
 	X += Key(KeyFor(EAct::Shop), X, Y + 1, 48) + 12.f;
 	Text(TEXT("Shop"), X, Y + 10, 19, HudCream);
-	if (GS->IsFull(Me->GetPlayerState()) && Since > 1.6f) Text(GS->bOwnCoins ? TEXT("Your purse is full. Buy something to earn more") : TEXT("Your team's purse is full. Buy something to earn more"), W * .5f - 165, Y - 34, 15, HudCream, true);
+	if (GS->IsFull(Me->GetPlayerState()) && Since > 1.6f) Text(GS->bOwnCoins ? TEXT("Your purse is full. Buy something to earn more") : TEXT("Your team's purse is full. Buy something to earn more"), W * .5f - 165, Y - 58, 15, HudCream, true);
 	// Bought and waiting: three slots beside the purse
 	if (const AHuntPlayerState* P = Me->GetPlayerState<AHuntPlayerState>()) if (!Animal || !Animal->IsBeast())
 		for (int32 i = 0; i < AHuntPlayerState::BagSlots; ++i)
@@ -973,11 +980,37 @@ void AHuntHUD::DrawFame(bool bPodium)
 	const AHuntPlayerController* PC = CastChecked<AHuntPlayerController>(PlayerOwner);
 	if (!PC->FameWon) return;
 	const int32 Next = HuntLooks::NextNeeds(), Have = HuntLooks::Fame(), Lines = PC->NewLooks.Num();
-	const float High = 92 + Lines * 38, X = W - 60 - 440, Y = bPodium ? H - 60 - High : 30.f;
+	const float High = 112 + Lines * 38, X = W - 60 - 440, Y = bPodium ? H - 60 - High : 30.f;
 	Board(X, Y, 440, High);
 	Text(FString::Printf(TEXT("+%d fame"), PC->FameWon), X + 30, Y + 18, 22, Gold);
 	for (int32 i = 0; i < Lines; ++i) Text(PC->NewLooks[i], X + 30, Y + 54 + i * 38, 18, DeerGreen);
-	Text(Next ? FString::Printf(TEXT("Next look: %d of %d"), Have, Next) : FString(TEXT("You have every look")), X + 30, Y + High - 38, 15, Dim);
+	Text(Next ? FString::Printf(TEXT("Next look: %d of %d"), Have, Next) : FString(TEXT("You have every look")), X + 30, Y + High - 50, 15, Dim);
+}
+
+/** What the tutorial wants now, and where. */
+void AHuntHUD::DrawLesson(const AHuntLesson* Lesson)
+{
+	const AHuntLesson::FTask& Task = Lesson->Now();
+	const float Long = 1060.f, X = W * .5f - Long * .5f, Y = 16.f;
+	// Two or three lines, broken between words
+	TArray<FString> Words, Lines;
+	HuntKeys::Fill(Task.Text).ParseIntoArrayWS(Words);
+	for (const FString& Word : Words)
+	{
+		if (Lines.Num() && Wide(Lines.Last() + TEXT(" ") + Word, 20, true) < Long - 190.f) Lines.Last() += TEXT(" ") + Word;
+		else Lines.Add(Word);
+	}
+	const float High = 136.f + Lines.Num() * 32.f, Done = Lesson->SinceDone();
+	const FLinearColor Side = Task.bHunter ? HuntOrange : DeerGreen;
+	Board(X, Y, Long, High);
+	Icon(Task.bHunter ? EIcon::Hunter : EIcon::Deer, X + 78, Y + High * .5f, 92, Side);
+	Text(Task.Title, X + 146, Y + 26, 28, Side);
+	for (int32 i = 0; i < Lines.Num(); ++i) Text(Lines[i], X + 146, Y + 70 + i * 32, 20, HudCream);
+	Text(Lesson->IsOver() ? TEXT("Press Enter to go back to the menu") : TEXT("Enter: skip this"), X + 146, Y + High - 44, 15, Lesson->IsOver() ? Gold : Dim);
+	Text(FString::Printf(TEXT("%d of %d"), Lesson->At + 1, AHuntLesson::Tasks().Num()), X + Long - 110, Y + 32, 16, Dim);
+	if (Done < 1.1f) { const float Pop = 1.f + .5f * FMath::Square(FMath::Max(0.f, 1.f - Done * 4.f)); Icon(EIcon::Star, W * .5f, 330, 120 * Pop, Gold); Text(TEXT("Done!"), W * .5f, 396, 34 * Pop, Gold, true); return; }
+	FVector Where;
+	if (Lesson->Spot(Where)) Marker(Where, EIcon::Star, TEXT("Here"), Gold);
 }
 
 void AHuntHUD::DrawAwards()

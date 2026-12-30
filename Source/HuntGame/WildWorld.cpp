@@ -171,6 +171,7 @@ void AWildWorld::BeginPlay()
 	if (bShotTest) UHuntArt::Get(this)->bKeepShapes = true;
 	const double Start = FPlatformTime::Seconds();
 	BuildGround();
+	BuildClouds();
 	BuildPlants();
 	BuildCamp();
 	if (HasLava()) BuildVolcano();
@@ -210,6 +211,48 @@ void AWildWorld::BeginPlay()
 	if (bShotTest) ShotTest();
 }
 
+void AWildWorld::LightStage(AActor* Stage, UCameraComponent* Eye) const
+{
+	Stage->SetActorRotation(FRotator(0, Sun->GetRelativeRotation().Yaw + 62.f, 0));
+	FPostProcessSettings& Look = Eye->PostProcessSettings;
+	Look.bOverride_AutoExposureBias = Look.bOverride_ColorSaturation = Look.bOverride_ColorContrast = Look.bOverride_ColorGainShadows = true;
+	Look.AutoExposureBias = -.1f + FMath::Log2(6.6f / SunBright);
+	Look.ColorSaturation = Look.ColorContrast = Look.ColorGainShadows = FVector4(1, 1, 1, 1);
+}
+
+/** A dome far outside the map with slow clouds painted on it. */
+void AWildWorld::BuildClouds()
+{
+	struct FClouds { float Much; FLinearColor Light, Shade; };
+	static const FClouds All[WildCount] = {
+		{.52f, FLinearColor(1.f, .9f, .76f), FLinearColor(.5f, .5f, .58f)}, {.4f, FLinearColor(1.1f, 1.f, .86f), FLinearColor(.62f, .62f, .68f)},
+		{.5f, FLinearColor(1.f, 1.f, 1.02f), FLinearColor(.5f, .6f, .76f)}, {0.f, FLinearColor::White, FLinearColor::White},
+		{.5f, FLinearColor(1.05f, 1.02f, .94f), FLinearColor(.52f, .6f, .68f)}, {.78f, FLinearColor(.5f, .12f, .04f), FLinearColor(.07f, .035f, .035f)},
+		{.48f, FLinearColor(1.05f, 1.f, .9f), FLinearColor(.55f, .6f, .7f)}};
+	const FClouds& Mine = All[int32(Kind)];
+	CloudCover = Mine.Much;
+	if (CloudCover <= 0.f) return;
+	TArray<FVector> V, N; TArray<int32> T;
+	const int32 Round = 40, Up = 12;
+	for (int32 j = 0; j <= Up; ++j) for (int32 i = 0; i <= Round; ++i)
+	{
+		const FVector D = FRotator(90.f * j / Up, 360.f * i / Round, 0).Vector();
+		V.Add(D * 90000.f); N.Add(D);
+		if (j < Up && i < Round) { const int32 a = j * (Round + 1) + i, b = a + Round + 1; T.Append({a, b, a + 1, a + 1, b, b + 1}); }
+	}
+	Dome = NewObject<UProceduralMeshComponent>(this, "Dome");
+	Dome->SetupAttachment(RootComponent);
+	Dome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Dome->SetCastShadow(false);
+	Dome->RegisterComponent();
+	Dome->CreateMeshSection(0, V, T, N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+	Clouds = UMaterialInstanceDynamic::Create(UHuntArt::Get(this)->Material("M_Clouds"), this);
+	Clouds->SetScalarParameterValue("Much", CloudCover);
+	Clouds->SetVectorParameterValue("Light", Mine.Light);
+	Clouds->SetVectorParameterValue("Shade", Mine.Shade);
+	Dome->SetMaterial(0, Clouds);
+}
+
 void AWildWorld::BuildGround()
 {
 	const float Half = PlayHalfSize + 3000.f;
@@ -235,13 +278,27 @@ void AWildWorld::BuildGround()
 	if (Kind == EWild::Mountain || Kind == EWild::Burrow) return;
 	const float S = PlayHalfSize + 500.f, Z = WaterZ();
 	const FBox2D Area = Kind == EWild::Savanna ? FBox2D(FVector2D(700, 300), FVector2D(3700, 3300)) : Kind == EWild::Swamp ? FBox2D(FVector2D(-S, -S), FVector2D(S, S)) : FBox2D(FVector2D(-S, -400), FVector2D(S, 2200));
-	Water->CreateMeshSection(0, {FVector(Area.Min, Z), FVector(Area.Max.X, Area.Min.Y, Z), FVector(Area.Max, Z), FVector(Area.Min.X, Area.Max.Y, Z)}, {0, 2, 1, 0, 3, 2},
+	if (!HasLava())
+	{
+		// Every corner knows how deep the water is there, so that the edges can look shallow.
+		const int32 Nx = FMath::CeilToInt(Area.GetSize().X / 110.f), Ny = FMath::CeilToInt(Area.GetSize().Y / 110.f);
+		TArray<FVector> Wv, Wn; TArray<int32> Wt; TArray<FVector2D> Wu;
+		for (int32 X = 0; X <= Nx; ++X) for (int32 Y = 0; Y <= Ny; ++Y)
+		{
+			const FVector2D Q = Area.Min + FVector2D(X * Area.GetSize().X / Nx, Y * Area.GetSize().Y / Ny);
+			Wv.Add(FVector(Q, Z)); Wn.Add(FVector::UpVector); Wu.Add(FVector2D(Z - Height(Q.X, Q.Y), 0));
+			if (X < Nx && Y < Ny) { const int32 a = X * (Ny + 1) + Y, b = a + Ny + 1; Wt.Append({a, b + 1, b, a, a + 1, b + 1}); }
+		}
+		Water->CreateMeshSection(0, Wv, Wt, Wn, Wu, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+	}
+	else Water->CreateMeshSection(0, {FVector(Area.Min, Z), FVector(Area.Max.X, Area.Min.Y, Z), FVector(Area.Max, Z), FVector(Area.Min.X, Area.Max.Y, Z)}, {0, 2, 1, 0, 3, 2},
 		{FVector::UpVector, FVector::UpVector, FVector::UpVector, FVector::UpVector}, {FVector2D(0, 0), FVector2D(1, 0), FVector2D(1, 1), FVector2D(0, 1)},
 		TArray<FColor>(), TArray<FProcMeshTangent>(), false);
 	if (HasLava()) { Water->SetMaterial(0, UHuntArt::Get(this)->Material("M_Lava")); return; }
 	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(UHuntArt::Get(this)->Material("M_Water"), this);
 	M->SetVectorParameterValue("Colour", Kind == EWild::Savanna ? FLinearColor(.07f, .19f, .2f) : Kind == EWild::Swamp ? FLinearColor(.045f, .075f, .035f) : Kind == EWild::Jungle ? FLinearColor(.03f, .2f, .17f) : FLinearColor(.05f, .16f, .19f));
 	M->SetScalarParameterValue("Shine", Kind == EWild::Swamp ? .09f : Kind == EWild::Savanna ? .3f : .5f);   // murky water mirrors little of the sky
+	M->SetScalarParameterValue("Weed", Kind == EWild::Swamp ? .85f : 0.f);
 	Water->SetMaterial(0, M);
 }
 
@@ -794,6 +851,7 @@ void AWildWorld::Tick(float DeltaSeconds)
 		Fog->SetFogMaxOpacity(FMath::Lerp(FogMost, W.Most, Seen));
 		Fog->SetFogInscatteringColor(FMath::Lerp(FogColour, W.Colour, Seen));
 		Sun->SetIntensity(SunBright * FMath::Lerp(1.f, W.Sun, Seen));
+		if (Clouds) Clouds->SetScalarParameterValue("Much", CloudCover * FMath::Max(0.f, 1.f - 1.6f * Seen));   // the storm swallows the sky
 	}
 	if (Kind == EWild::Mountain || Kind == EWild::Jungle)
 	{

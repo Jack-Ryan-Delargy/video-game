@@ -59,6 +59,7 @@ void AHuntBot::Tick(float Dt)
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
 	AHuntCharacter* Me = Cast<AHuntCharacter>(GetPawn());
 	if (!Me || !GS || !GS->IsRoundRunning()) return;
+	if (const AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) if (GM->Lesson) return;   // they stand still in the tutorial
 	if (AAnimalCharacter* D = Cast<AAnimalCharacter>(Me))
 	{
 		if (D->CanLoosen() && FMath::FRand() < Dt * (D->HasChance() ? .13f : .03f)) D->ServerLoosen(true);

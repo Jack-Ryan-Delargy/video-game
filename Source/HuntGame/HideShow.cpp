@@ -24,6 +24,7 @@ AHideShow::AHideShow()
 	Lamp->SetLightColor(FLinearColor(1.f, .84f, .62f));
 	Lamp->SetIntensityUnits(ELightUnits::Unitless);
 	Lamp->SetIntensity(34.f);
+	Lamp->SetCastShadows(false);   // the curtain would shade the whole stage
 	Lamp->SetAttenuationRadius(2600.f);
 }
 
@@ -51,6 +52,7 @@ USceneComponent* AHideShow::Root()
 void AHideShow::BeginPlay()
 {
 	Super::BeginPlay();
+	if (const AWildWorld* World = AWildWorld::Get(this)) World->LightStage(this, Camera);
 	Part("Stage", RootComponent, FVector::ZeroVector);
 }
 

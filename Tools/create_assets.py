@@ -144,7 +144,10 @@ tex = mel.create_material_expression(m, unreal.MaterialExpressionTextureSample, 
 tex.set_editor_property("texture", leaves)
 colour = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -250, -100)
 mel.connect_material_expressions(tex, "RGB", colour, "A")
-mel.connect_material_expressions(vertex_colour(m), "", colour, "B")
+own = custom(m, ("C", "R"), 3, -380, 0, "return R > 0 ? C * (1 + float3(.3, .16, .1) * (R - .5)) : C;")   # no two plants have quite the same colour
+mel.connect_material_expressions(vertex_colour(m), "", own, "C")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionPerInstanceRandom, -700, 120), "", own, "R")
+mel.connect_material_expressions(own, "", colour, "B")
 mel.connect_material_property(colour, "", P.MP_BASE_COLOR)
 # Leaves right in front of the camera dissolve, so they never block the view.
 near = mel.create_material_expression(m, unreal.MaterialExpressionCustom, -500, -350)
@@ -161,7 +164,7 @@ mel.connect_material_expressions(tex, "A", near, "A")
 mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionPixelDepth, -800, -400), "", near, "D")
 mel.connect_material_property(near, "", P.MP_OPACITY_MASK)
 through = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -100, 150)
-through.set_editor_property("const_b", .55)
+through.set_editor_property("const_b", .8)
 mel.connect_material_expressions(colour, "", through, "A")
 mel.connect_material_property(through, "", P.MP_SUBSURFACE_COLOR)
 constant(m, .9, P.MP_ROUGHNESS)
@@ -197,15 +200,35 @@ c = mel.create_material_expression(m, unreal.MaterialExpressionVectorParameter, 
 c.set_editor_property("parameter_name", "Colour")
 c.set_editor_property("default_value", unreal.LinearColor(.05, .16, .19, 1))
 # Slow painted ripples.
-ripple = custom(m, ("C", "W", "T", "D"), 3, -300, 0, """struct F {
+ripple = custom(m, ("C", "W", "T", "D", "U", "Weed"), 3, -300, 0, """struct F {
   float h(float2 p) { p = frac(p * float2(.1031, .1030)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.x); }
   float n(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
     return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + 1), f.x), f.y); }
 } f;
 float2 p = W.xy + 20000;
-float a = f.n(p / 90 + T * .11) + f.n(p / 63 - float2(T * .13, T * .07));
-float lines = smoothstep(.055, .02, abs(a - 1)) * saturate(1 - D / 5200);
-return C.rgb * (1 + .35 * (f.n(p / 340) - .5)) + lines * (C.rgb * .8 + .02);""")
+p += 14 * float2(f.n(p / 45), f.n(p / 45 + 9));
+float a = f.n(p / 74 + T * .11) + f.n(p / 52 - float2(T * .13, T * .07));
+float near = saturate(1 - D / 5200);
+float broken = smoothstep(.35, .7, f.n(p / 210 + T * .03));
+float lines = smoothstep(.04, .012, abs(a - 1)) * near * broken;
+// How deep it is here: pale at the edge, dark in the middle, and a line of foam that comes and goes.
+float deep = U.x;
+float3 c = lerp(C.rgb * 1.9 + float3(.03, .026, .012), C.rgb * .72, smoothstep(0, 85, deep));
+c *= 1 + .3 * (f.n(p / 340) - .5);
+c += lines * (C.rgb * .7 + .02);
+float edge = 5 + 4 * sin(T * .8 + f.n(p / 160) * 9) + 7 * f.n(p / 28);
+c = lerp(c, C.rgb * 2.2 + .16, .6 * smoothstep(edge, edge - 3, deep) * near);
+// Duckweed: small green dots that gather in patches.
+float2 g = p / 9; float2 cell = floor(g);
+float dots = step(length(frac(g) - .5), .22 + .26 * f.h(cell)) * step(1 - Weed * smoothstep(.46, .72, f.n(p / 260 + 4)), f.h(cell + 3));
+c = lerp(c, float3(.12, .2, .035) * (.7 + .7 * f.h(cell + 11)), dots * saturate(1 - D / 4200));
+return c;""")
+uv = mel.create_material_expression(m, unreal.MaterialExpressionTextureCoordinate, -700, 500)
+mel.connect_material_expressions(uv, "", ripple, "U")
+weed = mel.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -700, 600)
+weed.set_editor_property("parameter_name", "Weed")
+weed.set_editor_property("default_value", 0)
+mel.connect_material_expressions(weed, "", ripple, "Weed")
 mel.connect_material_expressions(c, "", ripple, "C")
 mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -700, 200), "", ripple, "W")
 mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionTime, -700, 300), "", ripple, "T")
@@ -216,6 +239,44 @@ shine = mel.create_material_expression(m, unreal.MaterialExpressionScalarParamet
 shine.set_editor_property("parameter_name", "Shine")
 shine.set_editor_property("default_value", .5)
 mel.connect_material_property(shine, "", P.MP_SPECULAR)
+finish(m)
+
+# Painted clouds on a dome around the map.
+m = material("M_Clouds")
+m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+m.set_editor_property("two_sided", True)
+puffs = """struct F {
+  float h(float2 p) { p = frac(p * float2(.1031, .1030)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.x); }
+  float n(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+    return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + 1), f.x), f.y); }
+  float c(float2 p) { return n(p) * .55 + n(p * 2.3 + 5) * .27 + n(p * 5.1 + 9) * .18; }
+} f;
+float3 d = normalize(W);
+float2 p = d.xy / (max(d.z, 0) + .22) * 1.5 + 50 + T * .006;
+float body = f.c(p);
+"""
+where = mel.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -900, 0)
+time = mel.create_material_expression(m, unreal.MaterialExpressionTime, -900, 100)
+for name, start, y in (("Light", (1, .97, .9, 1), 200), ("Shade", (.5, .56, .68, 1), 350)):
+    e = mel.create_material_expression(m, unreal.MaterialExpressionVectorParameter, -900, y)
+    e.set_editor_property("parameter_name", name)
+    e.set_editor_property("default_value", unreal.LinearColor(*start))
+    if name == "Light": light = e
+    else: shade = e
+much = mel.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -900, 500)
+much.set_editor_property("parameter_name", "Much")
+much.set_editor_property("default_value", .5)
+paint = custom(m, ("W", "T", "L", "S"), 3, -400, 0, puffs + "return lerp(S.rgb, L.rgb, smoothstep(-.03, .09, body - f.c(p + float2(.16, .12))));")
+cover = custom(m, ("W", "T", "M"), 1, -400, 300, puffs + "return smoothstep(0, .07, body - lerp(.8, .36, M)) * smoothstep(.02, .16, d.z) * .92 * step(.001, M);")
+for e in (paint, cover):
+    mel.connect_material_expressions(where, "", e, "W")
+    mel.connect_material_expressions(time, "", e, "T")
+mel.connect_material_expressions(light, "", paint, "L")
+mel.connect_material_expressions(shade, "", paint, "S")
+mel.connect_material_expressions(much, "", cover, "M")
+mel.connect_material_property(paint, "", P.MP_EMISSIVE_COLOR)
+mel.connect_material_property(cover, "", P.MP_OPACITY)
 finish(m)
 
 # Lava: dark crusts that drift on something very bright.

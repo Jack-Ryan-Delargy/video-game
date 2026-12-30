@@ -100,8 +100,9 @@ APodium::APodium()
 	Lamp->SetRelativeLocation(FVector(-100, 680, 560));
 	Lamp->SetLightColor(FLinearColor(1.f, .86f, .66f));
 	Lamp->SetIntensityUnits(ELightUnits::Unitless);
-	Lamp->SetIntensity(AWildWorld::Kind == EWild::Ruins ? 14.f : 34.f);   // the camera on the volcano map is set for a darker day
+	Lamp->SetIntensity(34.f);
 	Lamp->SetAttenuationRadius(2800.f);
+	Lamp->SetCastShadows(false);
 }
 
 UStaticMeshComponent* APodium::Part(FName Mesh, USceneComponent* Parent, const FVector& Where, float Scale)
@@ -127,6 +128,7 @@ FVector APodium::NameSpot(int32 Place) const { return GetActorTransform().Transf
 void APodium::BeginPlay()
 {
 	Super::BeginPlay();
+	if (const AWildWorld* World = AWildWorld::Get(this)) World->LightStage(this, Camera);
 	Part("Stage", RootComponent, FVector::ZeroVector);
 	Part("Podium", RootComponent, FVector::ZeroVector);
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();

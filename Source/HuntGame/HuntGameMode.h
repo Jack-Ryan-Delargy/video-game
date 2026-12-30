@@ -132,6 +132,11 @@ private:
 	/** Scores and coins survive a change of map. */
 	void Keep();
 	void GiveBack(APlayerState* Who);
+	friend class AHuntLesson;
+public:
+	/** Set while somebody plays the tutorial. */
+	UPROPERTY() TObjectPtr<class AHuntLesson> Lesson;
+private:
 	static FString KeepKey(const APlayerState* Who);
 	bool bArrived = false;   // on a map of the list, and nobody has pressed Enter
 
