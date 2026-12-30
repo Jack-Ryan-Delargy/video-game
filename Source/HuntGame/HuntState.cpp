@@ -75,9 +75,11 @@ void AHuntGameState::NewPurses(int32 Hunters, int32 Animals, float Seconds)
 	const float AnimalHelp = FMath::Clamp(1.f + .3f * (2.f - Ratio), 1.f, 1.5f);
 	HunterRate = FMath::Clamp(Ratio / 4.f, 1.f, 1.5f);
 	DigRest = FMath::Clamp(.3f + .35f * Ratio, .4f, 1.2f);
-	// Open land and big bodies make the savanna and the volcano easy for hunters, most of all when there are more of them.
-	const bool bOpen = AWildWorld::Kind == EWild::Savanna || AWildWorld::Kind == EWild::Ruins;
-	DartHold = FMath::Clamp(Ratio / 2.f, bOpen ? .45f : .6f, 1.f) * (bOpen ? .8f : 1.f);
+	DartHold = FMath::Clamp(Ratio / 2.f, .6f, 1.f);
+	// Open land and big bodies make the savanna and the volcano easy for hunters when there are about as many of them as animals, or more.
+	// With two animals or more for each hunter those maps are fair already, and nothing changes.
+	if (AWildWorld::Kind == EWild::Savanna || AWildWorld::Kind == EWild::Ruins)
+		DartHold = FMath::Clamp(Ratio / 2.f, .45f, 1.f) * FMath::GetMappedRangeValueClamped(FVector2f(1.34f, 2.f), FVector2f(.8f, 1.f), Ratio);
 	SmokeRest = 45.f * FMath::Clamp(1.f / Ratio, 1.f, 2.5f);
 	// A small group finds less food, so each piece is worth more to it.
 	// More, because the hiding time has nothing to find and the best food is beside the camp.
