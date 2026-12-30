@@ -881,7 +881,7 @@ void AHuntHUD::DrawShop(const AHuntCharacter* Me)
 	X += 70.f + Wide(Count, 27, true) + 26.f;
 	X += Key(KeyFor(EAct::Shop), X, Y + 1, 48) + 12.f;
 	Text(TEXT("Shop"), X, Y + 10, 19, HudCream);
-	if (GS->IsFull(Me->GetPlayerState()) && Since > 1.6f) Text(GS->bOwnCoins ? TEXT("Your purse is full. Buy something to earn more") : TEXT("Your team's purse is full. Buy something to earn more"), W * .5f - 165, Y - 58, 15, HudCream, true);
+	if (GS->IsFull(Me->GetPlayerState()) && Since > 1.6f) Text(GS->bOwnCoins ? TEXT("Your purse is full. Buy something to earn more") : TEXT("Your team's purse is full. Buy something to earn more"), W * .5f - 165, Y - 86, 15, HudCream, true);
 	// Bought and waiting: three slots beside the purse
 	if (const AHuntPlayerState* P = Me->GetPlayerState<AHuntPlayerState>()) if (!Animal || !Animal->IsBeast())
 		for (int32 i = 0; i < AHuntPlayerState::BagSlots; ++i)

@@ -379,7 +379,12 @@ void AHuntGameMode::Dress(AHuntCharacter* Body, AController* C)
 {
 	AHuntPlayerState* P = C->GetPlayerState<AHuntPlayerState>();
 	if (!Body || !P) return;
-	if (!C->IsPlayerController()) { P->Outfit = uint8((P->GetPlayerId() * 5 + State()->Round * 2) % HuntLooks::Outfits); P->Fur = uint8((P->GetPlayerId() + State()->Round) % HuntLooks::Furs); }
+	if (!C->IsPlayerController())
+	{
+		const int32 Mine = Bots.IndexOfByPredicate([C](const AHuntBot* B) { return B == C; }) + State()->Round * 2;   // they have no player number of their own
+		P->Outfit = uint8((Mine * 5 + 1) % HuntLooks::Outfits);
+		P->Fur = uint8(Mine % HuntLooks::Furs);
+	}
 	Body->SetLook(Body->IsA<AHunterCharacter>() ? P->Outfit : P->Fur);
 }
 
