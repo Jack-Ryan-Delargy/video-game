@@ -9,11 +9,12 @@ namespace Burrow
 {
 	/** South of this line (smaller Y) everything is inside the hill. */
 	static constexpr float Edge = 4500.f, Solid = 700.f, Field = 720.f;
-	static constexpr int32 Holes = 10, Walls = 3, Ramps = 5;
+	static constexpr int32 Holes = 10, DirtWalls = 3, Walls = 11, Ramps = 5;
 	/** A way for groundhogs only, between a burrow and the field. */
 	struct FHole { FVector2D Under, Up; };
 	extern const FHole Hole[Holes];
-	/** A wide tunnel filled with loose dirt. A digging groundhog makes it crumble for a while. */
+	/** A wide tunnel filled with loose dirt. A digging groundhog makes it crumble for a while.
+	 * After the first three come the places that are open at first and cave in during the round. With all of them shut every room can still be reached. */
 	struct FSoft { FVector2D At; float Yaw; };
 	extern const FSoft Wall[Walls];
 	extern const float RampX[Ramps];

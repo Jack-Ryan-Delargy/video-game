@@ -34,16 +34,17 @@ void SHuntShop::Construct(const FArguments& Args, AHuntPlayerController* InOwner
 	ShopCard = FButtonStyle().SetNormal(*Art->Brush("T_Button", .34f)).SetHovered(*Art->Brush("T_ButtonHover", .34f)).SetPressed(*Art->Brush("T_ButtonDown", .34f)).SetDisabled(*Art->Brush("T_Button", .34f, FLinearColor(.24f, .2f, .18f))).SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0, 3, 0, 0));
 	const bool bMagic = AWildWorld::Kind == EWild::Ruins;
 	TSharedRef<SHorizontalBox> Cards = SNew(SHorizontalBox);
-	for (int32 i = 0; i < WareCount; ++i)
+	const int32 Count = WareCount(bHunter);
+	for (int32 i = 0; i < Count; ++i)
 	{
 		const FWare& W = Ware(bHunter, i);
 		const EIcon Icon = bMagic && W.Icon == EIcon::Net ? EIcon::Blink : W.Icon;
 		Cards->AddSlot().AutoWidth().Padding(7, 0)
 		[
-			SNew(SBox).WidthOverride(236).HeightOverride(286)
+			SNew(SBox).WidthOverride(Count > 4 ? 206 : 236).HeightOverride(286)
 			[
 				SNew(SButton).ButtonStyle(&ShopCard).IsFocusable(false).ContentPadding(FMargin(18, 16, 18, 14)).HAlign(HAlign_Fill)
-				.IsEnabled_Lambda([this, i] { const AHuntGameState* G = Game(); return G && G->Purse(bHunter) >= G->Price(bHunter, i); })
+				.IsEnabled_Lambda([this, i] { const AHuntGameState* G = Game(); return G && Owner.IsValid() && G->CoinsOf(Owner->PlayerState) >= G->Price(bHunter, i); })
 				.OnClicked_Lambda([this, i] { if (Owner.IsValid()) Owner->BuyWare(i); return FReply::Handled(); })
 				[
 					SNew(SVerticalBox)
@@ -74,9 +75,9 @@ void SHuntShop::Construct(const FArguments& Args, AHuntPlayerController* InOwner
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Font(ShopFont(28)).ColorAndOpacity(ShopCream).Text(FText::FromString(HuntWords(InOwner, bHunter ? TEXT("Hunter shop") : TEXT("Animal shop"))))]
-						+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(24, 6, 0, 0)[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(ShopTan).Text_Lambda([this] { const AHuntGameState* G = Game(); return FText::FromString(G ? FString::Printf(TEXT("Shared by your team. Earned this round: %d of %d."), G->Earned(bHunter), G->Most(bHunter)) : FString()); })]
+						+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(24, 6, 0, 0)[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(ShopTan).Text_Lambda([this] { const AHuntGameState* G = Game(); return FText::FromString(G ? FString::Printf(TEXT("%s can hold %d at a time."), G->bOwnCoins ? TEXT("Your own coins. You") : TEXT("Shared by your team. It"), G->Most(bHunter)) : FString()); })]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SImage).Image(Art->Icon(EIcon::Coin, 56.f, ShopGold))]
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 2)[SNew(STextBlock).Font(ShopFont(30)).ColorAndOpacity(ShopGold).Text_Lambda([this] { const AHuntGameState* G = Game(); return FText::AsNumber(G ? G->Purse(bHunter) : 0); })]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 2)[SNew(STextBlock).Font(ShopFont(30)).ColorAndOpacity(ShopGold).Text_Lambda([this] { const AHuntGameState* G = Game(); return FText::AsNumber(G && Owner.IsValid() ? G->CoinsOf(Owner->PlayerState) : 0); })]
 					]
 					+ SVerticalBox::Slot().AutoHeight()[Cards]
 				]

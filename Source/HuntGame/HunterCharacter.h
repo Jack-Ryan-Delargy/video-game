@@ -1,6 +1,7 @@
 #pragma once
 #include "HuntCharacter.h"
 #include "WildRig.h"
+#include "HuntArms.h"
 #include "HunterCharacter.generated.h"
 
 enum class EHuntItem : uint8;
@@ -21,7 +22,10 @@ public:
 	virtual void Landed(const FHitResult& Hit) override;
 	virtual bool IsFrozen() const override;
 	virtual AHuntCharacter* FindInteractTarget() const override;
-	virtual float InteractSeconds() const override { return 1.2f; }
+	virtual float InteractSeconds() const override { return CanFixPot() ? 7.f : 1.2f; }
+	/** Beside a broken pot, with nothing else to do here. */
+	bool CanFixPot() const;
+	virtual bool CanWorkHere() const override { return CanFixPot(); }
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 	virtual void FinishInteract(AHuntCharacter* Target) override;
 
@@ -29,6 +33,19 @@ public:
 	/** 0 just after a shot, 1 when the next dart is ready. */
 	float ReloadFraction() const;
 	void PlaceTrap();
+	// ---- Bought guns
+	UPROPERTY(Replicated) EGun InHand = EGun::Rifle;
+	UPROPERTY(Replicated) int32 Nets = 0;
+	UPROPERTY(Replicated) int32 Rockets = 0;
+	UPROPERTY(Replicated) int32 Sticks = 0;
+	static constexpr int32 MostSticks = 3, NetShots = 3;
+	int32 ShotsOf(EGun Which) const { return Which == EGun::Net ? Nets : Which == EGun::Rocket ? Rockets : Which == EGun::Dynamite ? Sticks : int32(bArmed); }
+	/** The next one with something left in it. */
+	void SwapGun();
+	/** Host: takes something out of the shop into the hand. */
+	void Arm(EGun Which, int32 Shots);
+	/** Host, for computer players and tests too. */
+	void ShootArms(const FVector& From, const FVector& Way, EGun Which);
 	/** A wizard's Q: a jump of up to 10 m through anything. Traps counts how many are ready. */
 	static constexpr int32 FreeBlinks = 2;
 	static constexpr float BlinkSeconds = 9.f, BlinkFar = 1000.f;
@@ -87,6 +104,8 @@ public:
 	float SafeUntil = 0.f, ShovedAt = -100.f, Highest = -1e9f;
 	TWeakObjectPtr<class AAnimalCharacter> ShovedBy;
 	TMap<TWeakObjectPtr<AActor>, float> RecentHits;
+	/** Hits of the last few seconds: when, and how hard. Enough of them and the hunter goes down. */
+	TArray<FVector2D> Bruises;
 
 	bool IsZoomed() const { return bZoom; }
 	void SetZoom(bool bOn) { bZoom = bOn; }
@@ -108,8 +127,13 @@ public:
 protected:
 	virtual void OnFootstep(float Speed) override;
 	virtual int32 StepCount() const override { return FMath::FloorToInt(Gait.Stride / PI); }
-	virtual float SprintSeconds() const override { return 7.f; }
+	virtual float SprintSeconds() const override { return 12.f; }
 	UFUNCTION(Server, Reliable) void ServerFire(FVector_NetQuantize From, FVector_NetQuantizeNormal Direction);
+	UFUNCTION(Server, Reliable) void ServerArms(FVector_NetQuantize From, FVector_NetQuantizeNormal Direction, EGun Which);
+	UFUNCTION(Server, Reliable) void ServerSwap(EGun Which);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastArms(EGun Which);
+	EGun Shown = EGun::Rifle;
+	float ArmsAt = -10.f;
 	UFUNCTION(NetMulticast, Unreliable) void MulticastFired();
 	UFUNCTION(Server, Reliable) void ServerPlaceTrap();
 	UFUNCTION(Server, Reliable) void ServerFreeze(FVector_NetQuantize Where);

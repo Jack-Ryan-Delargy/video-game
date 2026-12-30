@@ -34,6 +34,8 @@ private:
 	void DrawAim(const class AHunterCharacter* Hunter);
 	void DrawLobby();
 	void DrawPause();
+	/** What to do right now, top left, for both teams. */
+	void DrawObjective(const class AHuntCharacter* Me);
 	FString Words(const FString& Str) const { return HuntWords(this, Str); }
 	/** For a player who is caged or out: who is where, and whom they are watching. */
 	void DrawBeast(const class AHuntCharacter* Me, const class AAnimalCharacter* Deer);

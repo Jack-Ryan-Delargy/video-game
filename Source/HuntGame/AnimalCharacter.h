@@ -67,6 +67,11 @@ public:
 	/** A dragon can stay up for this long after each leap, while its player holds Space. */
 	static constexpr float GlideSeconds = 2.4f;
 	float GlideLeft = GlideSeconds;
+	/** After a glide its wings need a rest: longer after a longer flight. */
+	static constexpr float WingsRestLeast = 4.f, WingsRestMost = 12.f;
+	float WingsReady = 0.f, WingsRest = 1.f;
+	bool bGlided = false;
+	float WingsWait() const { return FMath::Max(0.f, WingsReady - GetWorld()->GetTimeSeconds()); }
 	bool bWings = false;
 	/** Awake, not tangled, and the round is on. Also true up in a tree. */
 	bool CanAct() const { return State == EAnimalState::Free && !IsTangled() && !IsInHole() && !AHuntCharacter::IsFrozen(); }
@@ -85,8 +90,6 @@ public:
 	/** On the shoulders of a hunter, or in the pot. */
 	bool IsLifted() const { return State == EAnimalState::Carried || State == EAnimalState::Cooking; }
 	UPROPERTY(Replicated) TObjectPtr<class AHunterCharacter> Carrier;
-	/** Wriggling free from a hunter's shoulders: 0 to 1, by tapping Space. */
-	UPROPERTY(Replicated) float Wriggle = 0.f;
 	/** The soup is ready at this time. */
 	UPROPERTY(Replicated) float CookedAt = 0.f;
 	UPROPERTY(Replicated) float LimpUntil = 0.f;
@@ -109,6 +112,12 @@ public:
 	static constexpr float YelpSeconds = 3.f;
 
 	virtual void InteractOn() override;
+	/** A part of the hunters' truck, on the way to it. */
+	UPROPERTY(Replicated) TObjectPtr<class AEscapePart> Loot;
+	/** One that lies here for the taking, or null. */
+	class AEscapePart* LootHere() const;
+	/** Host: takes the part that lies here, or puts down its own. */
+	void TakeLoot();
 	/** Does this stretch of a dart's flight touch the body as drawn? Along is how far down the stretch, 0 to 1. */
 	bool DartTouches(const FVector& From, const FVector& To, float& Along, EZone* Zone = nullptr) const;
 
@@ -216,9 +225,9 @@ public:
 	/** Host: starts or ends that. */
 	void SetStone(bool bOn);
 
-	// ---- In the cage: press the keys in the right order to loosen a bolt. Each bolt is one pin less for the friend who picks the lock.
+	// ---- Alone in the cage: press the keys in the right order to loosen a bolt. With friends around, only they can open it.
 	UPROPERTY(Replicated) int32 Bolts = 0;
-	static constexpr int32 BoltsForFriend = 2, BoltsAlone = 3;
+	static constexpr int32 BoltsAlone = 3;
 	/** The only animal of a round gets one chance to break out by itself, until this time. */
 	UPROPERTY(Replicated) float ChanceEnds = 0.f;
 	static constexpr float ChanceSeconds = 25.f, MovesSeconds = 4.f;
@@ -267,6 +276,7 @@ protected:
 	virtual void SneakOn() override;
 	UFUNCTION(Server, Reliable) void ServerClimb();
 	UFUNCTION(Server, Reliable) void ServerHole();
+	UFUNCTION(Server, Reliable) void ServerLoot();
 	FVector HoleOut = FVector::ZeroVector;
 	bool bGoesUp = false, bWasDigging = false, bLeavesHole = false;
 	float NextDirt = 0.f, SmallBlend = 0.f;
@@ -293,7 +303,7 @@ protected:
 	/** Hangs over a shoulder or sits in the pot. Every PC works out the place by itself. */
 	void MoveLifted();
 	bool bWasLifted = false;
-	float LastWriggle = 0.f, NextBubble = 0.f;
+	float NextBubble = 0.f;
 	void Animate(float Dt);
 
 	/** The rock holds a dragon without pushing it out. */
@@ -303,6 +313,15 @@ protected:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Flames;
 	float NextButt = 0.f, HitUntil = 0.f, ButtBlend = 0.f, TrickBlend = 0.f, PickStart = 0.f, NextRustle = 0.f;
 	EHit HitKind = EHit::Shove;
+	/** Host: the way the hit goes, and where the animal was a frame ago. */
+	float HitYaw = 0.f;
+	FVector HitFrom = FVector::ZeroVector;
+	/** Is this hunter in a box around the animal? X is ahead (Min.X behind), measured from its middle to the hunter's middle. */
+	bool InBox(const class AHunterCharacter* Hunter, const FBox& Box, float Yaw) const;
+	/** Host: a sleeping body does not stay on top of rocks or in the lava. */
+	void RollOff();
+	float NextRoll = 0.f;
+	int32 Rolls = 0;
 	float NextGun = 0.f, GunUntil = 0.f, NextTaunt = 0.f, TauntEnds = 0.f, GunKick = 0.f;
 	FRotator Lie = FRotator::ZeroRotator;   // how the body lies on the slope
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> HeldGun;

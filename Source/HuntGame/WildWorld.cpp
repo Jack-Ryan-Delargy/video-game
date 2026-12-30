@@ -17,6 +17,7 @@
 #include "Components/SkyLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/StaticMeshActor.h"
 #include "EngineUtils.h"
 #include "GameFramework/HUD.h"
 #include "AIController.h"
@@ -182,7 +183,6 @@ void AWildWorld::BeginPlay()
 	Tracks.SetNum(MaxTracks * TrackSorts);
 	ClearTracks();
 	UE_LOG(LogHunt, Log, TEXT("Map built in %.2f s"), FPlatformTime::Seconds() - Start);
-	if (Kind == EWild::Savanna)
 	{
 		Herd = GetWorld()->SpawnActor<AHerd>();
 		Herd->Join(this);
@@ -519,6 +519,35 @@ void AWildWorld::NextPhoto()
 			Overview->SetWorldLocationAndRotation(Cam, (Hog + FVector(-60, 40, 45) - Cam).Rotation());
 			Overview->SetFieldOfView(78.f);
 		}
+		return;
+	}
+	static const bool bHerd = FParse::Param(FCommandLine::Get(), TEXT("HuntHerd"));   // the wild animals
+	if (bHerd && Herd)
+	{
+		const FVector Mid = Herd->Someone(N * 5 + 1);
+		FVector Eye = Mid + FRotator(0, N * 70.f, 0).Vector() * (Kind == EWild::Burrow ? 380.f : 750.f) + FVector(0, 0, Kind == EWild::Burrow ? 110.f : 260.f);
+		if (Kind != EWild::Burrow) Eye.Z = FMath::Max(Eye.Z, double(Height(Eye.X, Eye.Y)) + 160.);
+		Overview->SetWorldLocationAndRotation(Eye, (Mid + FVector(0, 0, 40) - Eye).Rotation());
+		Overview->SetFieldOfView(70.f);
+		return;
+	}
+	static const bool bArms = FParse::Param(FCommandLine::Get(), TEXT("HuntArms"));   // the new weapons, the truck and its parts
+	if (bArms)
+	{
+		static const FName Names[] = {"NetGun", "Rpg", "RocketShot", "Dynamite", "CarWheel", "CarBattery", "CarSteering", "Getaway"};
+		const int32 Which = (N / 2) % 8;
+		static TWeakObjectPtr<AStaticMeshActor> Thing;
+		if (Thing.IsValid()) Thing->Destroy();
+		AStaticMeshActor* A = GetWorld()->SpawnActor<AStaticMeshActor>();
+		Thing = A;
+		A->SetMobility(EComponentMobility::Movable);
+		A->GetStaticMeshComponent()->SetStaticMesh(UHuntArt::Get(this)->Mesh(Names[Which]));
+		const FBoxSphereBounds B = A->GetStaticMeshComponent()->GetStaticMesh()->GetBounds();
+		const FVector Mid = Ground(Camp.X, Camp.Y + 900, Which == 7 ? 0 : 120), At = Which == 7 ? Mid + FVector(0, 0, B.Origin.Z) : Mid;
+		A->SetActorLocation(At - B.Origin);
+		const FVector From = FRotator(-18, N % 2 ? 60 : 200, 0).Vector() * B.SphereRadius * -2.6f;
+		Overview->SetWorldLocationAndRotation(At + From, (-From).Rotation());
+		Overview->SetFieldOfView(50.f);
 		return;
 	}
 	const int32 View = bPoster ? 4 : N % 4;   // standing in a bush, lying in a bush, up a tree, open view

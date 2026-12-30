@@ -49,7 +49,7 @@ private:
 	void TurnFaster() { Turning(.05f); }
 	void TurnSlower() { Turning(-.05f); }
 	/** 1 to 6: a map while the pause board is open. 1 to 4: something from the open shop. */
-	template <int32 N> void MapKey() { if (bShop) { if (N < 4) ServerBuy(N); } else if (bAskLeave && !bKeys) PickMap(N); }
+	template <int32 N> void MapKey() { if (bShop) { ServerBuy(N); } else if (bAskLeave && !bKeys) PickMap(N); }
 	UFUNCTION(Server, Reliable) void ServerBuy(int32 Index);
 	void PickMap(int32 Index);
 	/** Boards that need the mouse. The sliders and the map list: on the waiting screen, and for the host also behind Esc. */

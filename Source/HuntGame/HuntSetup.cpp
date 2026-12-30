@@ -79,6 +79,9 @@ void SHuntSetup::Construct(const FArguments& Args, AHuntPlayerController* InOwne
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(16, 0, 0, 2)[SNew(SBox).WidthOverride(82)[Value]]
 		];
 	}
+	auto Whose = TAttribute<FText>::CreateLambda([this] { const AHuntGameState* G = Game(); return FText::FromString(G && G->bOwnCoinsNext ? TEXT("Coins: everyone has their own") : TEXT("Coins: shared by the team")); });
+	if (bHost) Times->AddSlot().AutoHeight().Padding(0, 8, 0, 0)[SetupButton(Whose, 330, 42, 14, [this] { if (AHuntGameMode* GM = Rules()) GM->SetOwnCoins(!Game()->bOwnCoinsNext); })];
+	else { TSharedRef<STextBlock> Coins = SetupText(TEXT(""), 15, SetupCream); Coins->SetText(Whose); Times->AddSlot().AutoHeight().Padding(0, 8, 0, 0)[Coins]; }
 	Times->AddSlot().AutoHeight().Padding(0, 8, 0, 0)[SetupText(TEXT("Changes count from the next round on."), 12, SetupDim)];
 
 	// Right: the maps to pick from, and the list

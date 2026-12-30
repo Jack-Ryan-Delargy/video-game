@@ -63,6 +63,22 @@ public:
 	void GoToMap(EWild Kind);
 	void Tangle(AAnimalCharacter* Deer);
 	bool IsAlone(const AHunterCharacter* Hunter) const;
+	/** One more hit on a hunter. True when that was enough to go down. */
+	bool Bruise(AHunterCharacter* Hunter, float Hard);
+	static constexpr float BruisesDown = 3.f, BruiseSeconds = 12.f;
+	/** A net from a net gun, and the bang of a rocket or of dynamite. */
+	void NetHit(AHunterCharacter* Hunter, AAnimalCharacter* Animal);
+	void Explode(AHunterCharacter* Hunter, const FVector& Where, bool bRocket);
+	/** A dart or a bang hit one of the wild animals. Five within a minute, and the herd comes for that hunter, once. */
+	void ShotWild(AHuntCharacter* Shooter, int32 Index);
+	static constexpr int32 WildLimit = 5;
+	static constexpr float WildSeconds = 60.f;
+	/** The herd reached that hunter. */
+	void Trample(AHunterCharacter* Hunter);
+	/** A hunter put the cooking pot back up. */
+	void FixPot(AHunterCharacter* Hunter);
+	/** The host decides who owns the coins, from the next round on. */
+	void SetOwnCoins(bool bOwn);
 	void Rescue(AAnimalCharacter* Rescuer, AAnimalCharacter* Deer);
 	/** The only animal of the round got out of the cage by itself. */
 	void BreakOut(AAnimalCharacter* Animal);
@@ -123,6 +139,10 @@ private:
 	void MatchBotCount();
 	void GrowFood(bool bAll);
 	void TickBeast(float Now);
+	void TickEscape(float Now, float Dt);
+	void TickCaves(float Now);
+	void HurtBeast(AAnimalCharacter* Beast, int32 Much);
+	float NextCave = 0.f, NextAlarm = 0.f;
 	void OfferBeast(float Now);
 	AAnimalCharacter* BodyOf(const APlayerState* Who) const;
 	void SpawnFor(AController* C, EHuntTeam Team, int32 Index, int32 TeamSize);

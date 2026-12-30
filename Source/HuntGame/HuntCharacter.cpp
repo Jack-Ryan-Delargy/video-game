@@ -49,16 +49,17 @@ public:
 FVector UHuntMovement::NewFallVelocity(const FVector& Before, const FVector& Gravity, float Dt) const
 {
 	FVector V = Super::NewFallVelocity(Before, Gravity, Dt);
+	if (!bWantsGlide || (Cast<AHuntCharacter>(CharacterOwner) && CastChecked<AHuntCharacter>(CharacterOwner)->IsFrozen())) return V;   // asleep in the air: down it goes
 	const AAnimalCharacter* Bird = bWantsGlide ? Cast<AAnimalCharacter>(CharacterOwner) : nullptr;
 	if (Bird && Bird->Kind == EWild::Phoenix) V.Z = FMath::Min(FMath::Max(Before.Z, -500.) + 1700.f * Dt, 430.);   // up and away
-	else if (bWantsGlide) V.Z = FMath::Max(V.Z, -double(GlideFall));
+	else V.Z = FMath::Max(V.Z, -double(GlideFall));
 	return V;
 }
 
 float UHuntMovement::GetMaxSpeed() const
 {
 	const AHuntCharacter* C = Cast<AHuntCharacter>(CharacterOwner);
-	if (bWantsGlide && IsFalling()) return GlideSpeed;
+	if (bWantsGlide && IsFalling() && C && !C->IsFrozen()) return GlideSpeed;
 	return C ? (C->IsFrozen() ? 0.f : C->SpeedFor(bWantsSprint, IsCrouching())) : Super::GetMaxSpeed();
 }
 
@@ -192,7 +193,7 @@ void AHuntCharacter::Tick(float Dt)
 	if (HasAuthority())
 	{
 		AHuntCharacter* Target = bInteracting && !IsFrozen() ? FindInteractTarget() : nullptr;
-		InteractProgress = Target ? InteractProgress + Dt / InteractSeconds() : 0.f;
+		InteractProgress = Target || (bInteracting && !IsFrozen() && CanWorkHere()) ? InteractProgress + Dt / InteractSeconds() : 0.f;
 		if (InteractProgress >= 1.f)
 		{
 			InteractProgress = 0.f;

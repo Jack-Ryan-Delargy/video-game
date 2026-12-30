@@ -18,6 +18,9 @@ Made with Unreal Engine 5.2.
 - Coins: limits and team size rules in `NewPurses` in `HuntState.cpp`
 - Beasts: what fills the meter in `FillBeast` calls in `HuntGameMode.cpp`, everything they do in `WildBeasts.cpp`, their models in `WildBeastMeshes.cpp`
 - Lunch, the pot and the podium: `HuntCamp.cpp`. Awards: `HuntAwards.cpp`. The game in the cage: `TickLoosen` in `AnimalCharacter.cpp`
+- The Great Escape: `HuntEscape.cpp` and `TickEscape` in `HuntGameMode.cpp`
+- Net gun, RPG and dynamite: `HuntArms.cpp`, and `NetHit` and `Explode` in `HuntGameMode.cpp`
+- Wild herds: `Herd.cpp`. Knocking hunters down: `HitHunter` in `HuntGameMode.cpp`
 - Shop: prices in `HuntState.cpp`, effects in `Buy` in `HuntGameMode.cpp`
 - Walking and running: step length, timing and pose of every animal in `WildRig.cpp`
 - Lava: `HeatSeconds` and the rest in `AnimalCharacter.h`, the freeze spell in `HunterCharacter.h`
@@ -50,6 +53,9 @@ Add these to `UnrealEditor-Cmd.exe HuntGame.uproject /Game/Maps/Forest -game`:
 - `-HuntSoup`: and put it in the pot (with `-HuntCarry`, only onto a hunter's shoulders)
 - `-HuntPot`: a camera on the pot
 - `-HuntCoins=99 -HuntShop`: coins for everyone, and buy everything in turn
+- `-HuntEscape`: the Great Escape opens as soon as the hunt begins
+- `-HuntCaves`: a tunnel caves in every 6 seconds on Groundhog hill
+- `-HuntOwnCoins`: everyone has their own coins
 - `-HuntStorm`: bad weather all the time
 - `-HuntDrive`: moves the player automatically
 - `-HuntShots=6`: a screenshot every 6 seconds, saved in `Saved/Shots`

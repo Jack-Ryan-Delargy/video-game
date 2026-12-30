@@ -22,7 +22,7 @@ static void Eyes(FLowPoly& M, FVector At, float Size)
 static bool Animal(const FString& N, FLowPoly& M)
 {
 	const FColor Rust(190, 118, 70), RustDark(120, 70, 46), Belly(236, 208, 168), Pink(222, 150, 136);
-	const FColor Wool(238, 234, 226), WoolShade(206, 200, 196), Horn(92, 82, 76), Muzzle(196, 180, 172);
+	const FColor Wool(234, 240, 248), WoolShade(206, 216, 230), Horn(164, 168, 178), Muzzle(204, 206, 214);
 	const FColor Brown(126, 82, 52), BrownDark(92, 58, 38), Cream(222, 194, 156);
 	const FColor Ape(128, 80, 48), ApeDark(98, 58, 36), Face(236, 192, 148);
 
@@ -595,4 +595,5 @@ bool BuildRuinsMesh(const FString& N, FLowPoly& M, FName& Material);
 bool BuildBurrowMesh(const FString& N, FLowPoly& M, FName& Material);
 bool BuildBeastMesh(const FString& N, FLowPoly& M);
 bool BuildStageMesh(const FString& N, FLowPoly& M, FName& Material);
-bool BuildWildMesh(const FString& N, FLowPoly& M, FName& Material) { return BuildStageMesh(N, M, Material) || BuildBeastMesh(N, M) || BuildRuinsMesh(N, M, Material) || BuildBurrowMesh(N, M, Material) || Animal(N, M) || Plants(N, M) || Things(N, M, Material); }
+bool BuildArmsMesh(const FString& N, FLowPoly& M);
+bool BuildWildMesh(const FString& N, FLowPoly& M, FName& Material) { return BuildArmsMesh(N, M) || BuildStageMesh(N, M, Material) || BuildBeastMesh(N, M) || BuildRuinsMesh(N, M, Material) || BuildBurrowMesh(N, M, Material) || Animal(N, M) || Plants(N, M) || Things(N, M, Material); }

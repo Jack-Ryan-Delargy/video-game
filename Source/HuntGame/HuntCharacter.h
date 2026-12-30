@@ -41,6 +41,8 @@ public:
 
 	/** What holding E would act on right now, or null. Works on every PC. */
 	virtual AHuntCharacter* FindInteractTarget() const { return nullptr; }
+	/** Something to work on that is nobody: a broken pot. */
+	virtual bool CanWorkHere() const { return false; }
 	virtual float InteractSeconds() const { return 1.f; }
 	virtual void FinishInteract(AHuntCharacter* Target) {}
 	void SetInteracting(bool bHeld);

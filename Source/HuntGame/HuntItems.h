@@ -48,10 +48,11 @@ public:
 	AThrownGun();
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
-	static constexpr float ThrowSpeed = 2500.f, Fall = 1100.f;
+	/** It never gets farther than Farthest from the hands that threw it, however high they were. */
+	static constexpr float ThrowSpeed = 1900.f, Fall = 1500.f, Farthest = 1500.f;
 private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Visual;
-	FVector Velocity;
+	FVector Velocity, Hands = FVector::ZeroVector;
 	bool bLanded = false;
 };
 

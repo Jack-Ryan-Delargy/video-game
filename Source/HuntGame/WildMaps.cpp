@@ -363,7 +363,7 @@ void AWildWorld::PlantMountain(FPlanter& Plant)
 		Plant.Put("LogSnow", P, R.FRandRange(.85f, 1.2f), 6.f, true);
 		Plant.Block(P, 160.f);
 	}
-	for (int32 i = 0; i < 90; ++i)
+	for (int32 i = 0; i < 150; ++i)
 	{
 		const FVector2D Middle = Plant.Random(PlayHalfSize - 200.f);
 		for (int32 j = R.RandRange(1, 4); j > 0; --j)

@@ -76,6 +76,7 @@ AThrownGun::AThrownGun()
 void AThrownGun::BeginPlay()
 {
 	Super::BeginPlay();
+	Hands = GetActorLocation();
 	Velocity = GetActorForwardVector() * ThrowSpeed + FVector(0, 0, 190);
 	if (UHuntArt* Art = UHuntArt::Get(this)) Visual->SetStaticMesh(Art->Mesh("Rifle"));
 }
@@ -87,6 +88,12 @@ void AThrownGun::Tick(float Dt)
 	const FVector From = GetActorLocation();
 	Velocity.Z -= Fall * Dt;
 	FVector To = From + Velocity * Dt;
+	if (FVector::Dist2D(To, Hands) > Farthest)   // that was as far as an animal can throw: from here it only drops
+	{
+		const FVector Edge = Hands + (To - Hands).GetSafeNormal2D() * Farthest;
+		To.X = Edge.X; To.Y = Edge.Y;
+		Velocity.X = Velocity.Y = 0.f;
+	}
 	Visual->AddLocalRotation(FRotator(-1000.f * Dt, 0, 0));   // end over end
 	AHunterCharacter* Struck = nullptr;
 	for (TActorIterator<AHunterCharacter> It(GetWorld()); It && !Struck; ++It)

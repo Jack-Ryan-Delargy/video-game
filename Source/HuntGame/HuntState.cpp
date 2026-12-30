@@ -1,6 +1,7 @@
 #include "HuntState.h"
 #include "WildWorld.h"
 #include "Herd.h"
+#include "HuntArms.h"
 #include "HuntGame.h"
 #include "LowPoly.h"
 #include "Engine/World.h"
@@ -8,18 +9,63 @@
 
 const FWare& Ware(bool bHunter, int32 Index)
 {
-	static const FWare Hunters[WareCount] = {
-		{EIcon::Whistle, TEXT("Whistle"), 10, TEXT("Every animal nearby yelps, and you see where.")}, {EIcon::Net, TEXT("Extra trap"), 15, TEXT("One more to use, up to five.")}, {EIcon::Drone, TEXT("UAV"), 30, TEXT("A map of every animal for 7 seconds. The whole team sees it.")}, {EIcon::Reload, TEXT("Fast reload"), 20, TEXT("Reload in half the time for 40 seconds.")}};
-	static const FWare Animals[WareCount] = {
+	static const FWare Hunters[MostWares] = {
+		{EIcon::Whistle, TEXT("Whistle"), 10, TEXT("Every animal nearby yelps, and you see where.")}, {EIcon::Net, TEXT("Extra trap"), 15, TEXT("One more to use, up to five.")}, {EIcon::Drone, TEXT("UAV"), 30, TEXT("A map of every animal for 7 seconds. The whole team sees it.")}, {EIcon::Reload, TEXT("Fast reload"), 20, TEXT("Reload in half the time for 40 seconds.")},
+		{EIcon::Aim, TEXT("Net gun"), 45, TEXT("Three shots. Each one wraps up whoever it hits.")}, {EIcon::Flame, TEXT("RPG"), 135, TEXT("One rocket. Every animal near the bang falls asleep.")}, {EIcon::Star, TEXT("Dynamite"), 15, TEXT("Blows open caved-in tunnels and loose dirt.")}};
+	static const FWare Animals[MostWares] = {
 		{EIcon::Key, TEXT("One-pin lock"), 20, TEXT("The next lock you pick has one pin instead of three.")}, {EIcon::Decoy, TEXT("Decoy"), 15, TEXT("A copy of you runs off to fool the hunters.")}, {EIcon::Bolt, TEXT("Speed boost"), 10, TEXT("Run much faster for 5 seconds.")}, {EIcon::Smoke, TEXT("Smoke bomb"), 15, TEXT("A cloud that nobody can see through.")}};
-	return (bHunter ? Hunters : Animals)[FMath::Clamp(Index, 0, WareCount - 1)];
+	return (bHunter ? Hunters : Animals)[FMath::Clamp(Index, 0, WareCount(bHunter) - 1)];
 }
 
-void AHuntPlayerState::AddCoins(float N) { if (AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>()) if (Team != EHuntTeam::None) GS->Earn(Team == EHuntTeam::Hunters, N); }
+int32 WareCount(bool bHunter) { return !bHunter ? 4 : AWildWorld::Kind == EWild::Burrow ? 7 : 6; }
+
+int32 AHuntGameState::Price(bool bHunters, int32 Index) const
+{
+	if (bHunters && Index == int32(EHunterWare::Uav)) return FMath::RoundToInt(HunterMost * .73f / 5.f) * 5;
+	if (bHunters && Index == int32(EHunterWare::Rocket)) return FMath::RoundToInt(HunterMost * .9f / 5.f) * 5;
+	return Ware(bHunters, Index).Price;
+}
+
+int32 AHuntGameState::CoinsOf(const APlayerState* Who) const
+{
+	const AHuntPlayerState* P = Cast<AHuntPlayerState>(Who);
+	return !P || P->Team == EHuntTeam::None ? 0 : bOwnCoins ? P->Coins : Purse(P->Team == EHuntTeam::Hunters);
+}
+
+bool AHuntGameState::IsFull(const APlayerState* Who) const
+{
+	const AHuntPlayerState* P = Cast<AHuntPlayerState>(Who);
+	return P && CoinsOf(P) >= Most(P->Team == EHuntTeam::Hunters);
+}
+
+int32& AHuntGameState::PurseOf(AHuntPlayerState* Who) { return bOwnCoins ? Who->Coins : Purse(Who->Team == EHuntTeam::Hunters); }
+
+bool AHuntGameState::HasRoom(bool bHunters) const
+{
+	if (!bOwnCoins) return Purse(bHunters) < Most(bHunters);
+	for (const APlayerState* S : PlayerArray) if (const AHuntPlayerState* P = Cast<AHuntPlayerState>(S)) if (P->Team == (bHunters ? EHuntTeam::Hunters : EHuntTeam::Animals) && P->Coins < Most(bHunters)) return true;
+	return false;
+}
+
+void AHuntGameState::BeastGone()
+{
+	const float Now = GetServerWorldTimeSeconds();
+	BeastWho = nullptr;
+	BeastStage = BeastCount < MostBeasts && RoundEnds - Now > BeastPause ? EBeast::Filling : EBeast::Done;
+	if (BeastStage == EBeast::Filling)
+	{
+		BeastMeter = 0.f;
+		BeastFrom = Now + BeastPause;
+		for (APlayerState* S : PlayerArray) if (AHuntPlayerState* P = Cast<AHuntPlayerState>(S)) { P->BeastFill = 0.f; P->bBeastPass = false; }
+	}
+	ForceNetUpdate();
+}
+
+void AHuntPlayerState::AddCoins(float N) { if (AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>()) if (Team != EHuntTeam::None) GS->Earn(Team == EHuntTeam::Hunters, N, this); }
 
 /**
- * Both teams can earn the same buying power in a round, however many people share it: 150 against 120, because the hunters' shop costs
- * a quarter more. About two to four animals for each hunter is a fair fight. Outside that, the outnumbered side gets up to half more.
+ * Both teams have purses with the same buying power, however many people share them: 150 against 120, because the hunters' shop costs
+ * a quarter more. What is spent can be earned again, all round long. About two to four animals for each hunter is a fair fight. Outside that, the outnumbered side gets up to half more.
  */
 void AHuntGameState::NewPurses(int32 Hunters, int32 Animals, float Seconds)
 {
@@ -31,26 +77,38 @@ void AHuntGameState::NewPurses(int32 Hunters, int32 Animals, float Seconds)
 	DigRest = FMath::Clamp(.3f + .35f * Ratio, .4f, 1.2f);
 	SmokeRest = 45.f * FMath::Clamp(1.f / Ratio, 1.f, 2.5f);
 	// A small group finds less food, so each piece is worth more to it.
-	// Doubled, because the hiding time has nothing to find and the best food is beside the camp.
-	FoodRate = 2.f * AnimalHelp * FMath::Max(1.f, FMath::Sqrt(4.f / AnimalsAtStart));
+	// More, because the hiding time has nothing to find and the best food is beside the camp.
+	FoodRate = 1.6f * AnimalHelp * FMath::Max(1.f, FMath::Sqrt(4.f / AnimalsAtStart));
 	HunterMost = FMath::Max(50, FMath::RoundToInt(15.f * HunterRate * Long) * 10);
 	AnimalMost = FMath::Max(40, FMath::RoundToInt(12.f * AnimalHelp * Long) * 10);
 	HunterRate *= FMath::Clamp(3.2f / AnimalsAtStart, .3f, .8f);   // many animals mean many hits and catches
 	HunterCoins = AnimalCoins = HunterEarned = AnimalEarned = 0;
 	Part[0] = Part[1] = 0.f;
+	bOwnCoins = bOwnCoinsNext;
+	for (APlayerState* S : PlayerArray) if (AHuntPlayerState* P = Cast<AHuntPlayerState>(S)) { P->Coins = 0; P->CoinPart = 0.f; }
 	UE_LOG(LogHunt, Log, TEXT("Coins: %d hunters can earn %d (rate %.2f), %d animals can earn %d (food %.2f)"), Hunters, HunterMost, HunterRate, Animals, AnimalMost, FoodRate);
 }
 
-void AHuntGameState::Earn(bool bHunters, float Coins)
+void AHuntGameState::Earn(bool bHunters, float Coins, AHuntPlayerState* Who)
 {
-	float& Rest = Part[bHunters];
 	int32& Sum = bHunters ? HunterEarned : AnimalEarned;
-	Rest += Coins * (bHunters ? HunterRate : 1.f);   // food already grows with its rate
-	const int32 Whole = FMath::FloorToInt(Rest + .001f), Get = FMath::Min(Whole, Most(bHunters) - Sum);
-	Rest -= Whole;
-	if (Get <= 0) return;
-	Sum += Get;
-	Purse(bHunters) += Get;
+	Coins *= bHunters ? HunterRate : 1.f;   // food already grows with its rate
+	auto Put = [&](float& Rest, int32& Into, float N)
+	{
+		Rest += N;
+		const int32 Whole = FMath::FloorToInt(Rest + .001f), Get = FMath::Min(Whole, Most(bHunters) - Into);
+		Rest -= Whole;
+		if (Get <= 0) return;
+		Sum += Get;
+		Into += Get;
+	};
+	if (!bOwnCoins) { Put(Part[bHunters], Purse(bHunters), Coins); return; }
+	// Everybody for themselves: nobody can put coins together, so each one gets some more.
+	TArray<AHuntPlayerState*> Team;
+	for (APlayerState* S : PlayerArray) if (AHuntPlayerState* P = Cast<AHuntPlayerState>(S)) if (P->Team == (bHunters ? EHuntTeam::Hunters : EHuntTeam::Animals)) Team.Add(P);
+	const float More = FMath::Sqrt(float(FMath::Max(1, Team.Num())));
+	if (Who) Put(Who->CoinPart, Who->Coins, Coins * More);
+	else for (AHuntPlayerState* P : Team) Put(P->CoinPart, P->Coins, Coins * More / Team.Num());
 }
 
 void AHuntPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -64,6 +122,8 @@ void AHuntPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AHuntPlayerState, Rescues);
 	DOREPLIFETIME(AHuntPlayerState, bOut);
 	DOREPLIFETIME(AHuntPlayerState, bSoup);
+	DOREPLIFETIME(AHuntPlayerState, Coins);
+	DOREPLIFETIME(AHuntPlayerState, Anger);
 }
 
 void AHuntGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -105,6 +165,15 @@ void AHuntGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AHuntGameState, BeastWho);
 	DOREPLIFETIME(AHuntGameState, BeastChoiceEnds);
 	DOREPLIFETIME(AHuntGameState, BeastFrom);
+	DOREPLIFETIME(AHuntGameState, BeastCount);
+	DOREPLIFETIME(AHuntGameState, bOwnCoins);
+	DOREPLIFETIME(AHuntGameState, bOwnCoinsNext);
+	DOREPLIFETIME(AHuntGameState, Escape);
+	DOREPLIFETIME(AHuntGameState, EscapeOpens);
+	DOREPLIFETIME(AHuntGameState, PartsIn);
+	DOREPLIFETIME(AHuntGameState, EscapeHeld);
+	DOREPLIFETIME(AHuntGameState, Holders);
+	DOREPLIFETIME(AHuntGameState, ExitSpot);
 }
 
 void AHuntGameState::Announce_Implementation(const FString& Text, FName Sound)
@@ -124,6 +193,16 @@ void AHuntGameState::NewRound_Implementation()
 void AHuntGameState::WildDown_Implementation(int32 Index, float Until)
 {
 	if (AWildWorld* W = AWildWorld::Get(this)) if (W->Herd) W->Herd->Down(Index, Until);
+}
+
+void AHuntGameState::WildCharge_Implementation(int32 Herd, AActor* Who, float From)
+{
+	if (AWildWorld* W = AWildWorld::Get(this)) if (W->Herd) W->Herd->Charge(Herd, Who, From);
+}
+
+void AHuntGameState::Boom_Implementation(FVector_NetQuantize Where, float Size)
+{
+	if (ABoom* B = GetWorld()->SpawnActor<ABoom>(Where, FRotator::ZeroRotator)) B->Size = Size;
 }
 
 int32 AHuntGameState::HuntersFor(int32 Players) const

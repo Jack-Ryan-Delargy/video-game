@@ -20,9 +20,9 @@ static const TCHAR* Tips[] = {
 	TEXT("Hunters earn coins for as long as an animal sits in a cage."),
 	TEXT("Animals: steal the lunch at the camp and get far away with it. Every hunter sees the thief."),
 	TEXT("Animals: knock over the cooking pot, and the hunters cannot cook for a while."),
-	TEXT("In a cage? Press the keys in order to loosen the bolts. Your friends then need fewer pins."),
+	TEXT("Animals can fix the hunters' old truck: find three parts, then hold it for 25 seconds."),
 	TEXT("Outnumbered? Your side earns more coins for everything it does."),
-	TEXT("Press {Shop} to open the shop. Everybody on your team spends from the same purse."),
+	TEXT("Press {Shop} to open the shop. A full purse earns nothing, so spend your coins."),
 	TEXT("Hunters can carry a caged animal to the cooking pot. Bump into them and it gets away."),
 	TEXT("An animal in the pot is soup when the time runs out. Get it out first!"),
 	TEXT("Darts fly straight to the crosshair, but a running animal needs you to aim ahead of it."),
@@ -38,7 +38,7 @@ static const TCHAR* MapTips[][4] = {
 	{TEXT("Water hides an otter's tracks. Bubbles give away one that is diving."), TEXT("Deep water slows hunters down and makes a lot of noise."), TEXT("A slap with a fish leaves a hunter dizzy."), TEXT("An otter can only hold its breath for a few seconds.")},
 	{TEXT("Monkeys: look at a tree and press {Jump} to swing there."), TEXT("Hunters: listen for rustling, and look up."), TEXT("A dart knocks a monkey out of its tree."), TEXT("If you cannot see anything, a monkey has good aim.")},
 	{TEXT("Dragons can wade through lava, but after ten seconds it gets too hot, even for them."), TEXT("Wizards: press {Special} to turn lava into rock. A dragon inside is stuck up to its neck."), TEXT("A dragon that got too hot leaves glowing prints wherever it goes."), TEXT("Dragons: hold {Jump} in the air to glide, and let go above a wizard to land on them.")},
-	{TEXT("Groundhogs: dig with {Trick}, and pop up right under a hunter. The gun goes flying."), TEXT("Hunters: when the dirt shakes, shoot it, and the groundhog jumps out."), TEXT("Small tunnels are for groundhogs only. Hunters: aim into one and press {Taunt} to smoke them out."), TEXT("Groundhogs dive into a hole and come out somewhere else. Hunters can board it up with {Special}.")},
+	{TEXT("Groundhogs: dig with {Trick}, and pop up right under a hunter."), TEXT("Hunters: when the dirt shakes, shoot it, and the groundhog jumps out."), TEXT("Small tunnels are for groundhogs only. Hunters: aim into one and press {Taunt} to smoke them out."), TEXT("Groundhogs dive into a hole and come out somewhere else. Hunters can board it up with {Special}.")},
 };
 static_assert(UE_ARRAY_COUNT(MapTips) == WildCount, "Every map needs its tips");
 

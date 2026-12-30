@@ -83,7 +83,7 @@ void AHuntPlayerController::TickBoards()
 	bShop = bShop && !bAskLeave && CanShop();
 	static const bool bTestShop = FParse::Param(FCommandLine::Get(), TEXT("HuntShopOpen"));   // for test pictures
 	if (bTestShop) bShop = CanShop();
-	ShowBoard(Setup, bReady && !bKeys && (GS->Phase == EHuntPhase::Lobby ? bHost || !bAskLeave : bHost && bAskLeave), [&] { return SNew(SHuntSetup, this, bHost); });
+	ShowBoard(Setup, bReady && !bKeys && (GS->Phase == EHuntPhase::Lobby ? GS->StartsAt >= 0.f && (bHost || !bAskLeave) : bHost && bAskLeave), [&] { return SNew(SHuntSetup, this, bHost); });
 	ShowBoard(ShopBoard, bReady && bShop, [&] { return SNew(SHuntShop, this, Cast<AHunterCharacter>(GetPawn()) != nullptr); });
 	ShowBoard(KeysBoard, bReady && bKeys, [&]() -> TSharedRef<SWidget>
 	{
@@ -344,7 +344,7 @@ void AHuntPlayerController::TestDrive(float Dt)
 		return;
 	}
 	static const bool bBuyAll = FParse::Param(FCommandLine::Get(), TEXT("HuntShop"));   // buys everything in turn
-	if (bBuyAll && FMath::Fmod(Now, 6.f) < Dt) ServerBuy(int32(Now / 6.f) % WareCount);
+	if (bBuyAll && FMath::Fmod(Now, 6.f) < Dt) ServerBuy(int32(Now / 6.f) % WareCount(Cast<AHunterCharacter>(Me) != nullptr));
 	static const bool bPranks = FParse::Param(FCommandLine::Get(), TEXT("HuntPranks"));   // steals the lunch, then breaks the pot, then frees somebody
 	if (AAnimalCharacter* Joker = bPranks && HasAuthority() ? Cast<AAnimalCharacter>(Me) : nullptr; Joker && Joker->State == EAnimalState::Free)
 	{

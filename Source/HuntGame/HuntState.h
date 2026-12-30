@@ -4,6 +4,7 @@
 #include "GameFramework/PlayerState.h"
 #include "AnimalCharacter.h"
 #include "LowPoly.h"
+#include "WildBurrow.h"
 #include "HuntState.generated.h"
 
 UENUM()
@@ -12,17 +13,23 @@ enum class EHuntPhase : uint8 { Lobby, Hide, Hunt, FinalPush, Results };
 UENUM()
 enum class EHuntTeam : uint8 { None, Hunters, Animals };
 
-/** Once a round the animals can fill a meter, and one of them turns into the beast of the map. */
+/** Twice a round the animals can fill a meter, and one of them turns into the beast of the map. */
 UENUM()
 enum class EBeast : uint8 { Filling, Choosing, Loose, Done };
 
 enum class ETimes : uint8 { Hide, Round, Final, Cook };
 /** What coins buy in the shop. */
 struct FWare { EIcon Icon; const TCHAR* Name; int32 Price; const TCHAR* Tip; };
-static constexpr int32 WareCount = 4;
-enum class EHunterWare : uint8 { Whistle, Trap, Uav, Reload };
+static constexpr int32 MostWares = 7;
+/** How many things a team can buy on this map. The last one of the hunters, dynamite, is only for the groundhogs' hill. */
+int32 WareCount(bool bHunter);
+enum class EHunterWare : uint8 { Whistle, Trap, Uav, Reload, NetGun, Rocket, Dynamite };
 enum class EAnimalWare : uint8 { Key, Decoy, Boost, Smoke };
 const FWare& Ware(bool bHunter, int32 Index);
+
+/** The animals' way to win early: bring three parts to the hunters' truck, then hold it while its alarm goes off. */
+UENUM()
+enum class EEscape : uint8 { Closed, Parts, Hold, Away };
 
 /** What a player did this round, for the silly awards. Only the host counts. */
 struct FHuntTally { int32 Shots = 0, Hits = 0, Shoves = 0, Food = 0, Lunches = 0, Pots = 0, Taunts = 0, Caught = 0, Downs = 0, Breakouts = 0, Spent = 0, Fooled = 0, PointsBefore = 0, RescuesBefore = 0; };
@@ -45,7 +52,7 @@ public:
 	AHuntPlayerState() { NetUpdateFrequency = 10.f; }
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	void AddPoints(int32 N) { Points += N; }
-	/** Into the purse of this player's team. */
+	/** Into the purse of this player's team, or of the player. */
 	void AddCoins(float N);
 
 	UPROPERTY(Replicated) EHuntTeam Team = EHuntTeam::None;
@@ -56,6 +63,12 @@ public:
 	UPROPERTY(Replicated) int32 Catches = 0;
 	UPROPERTY(Replicated) int32 Rescues = 0;
 	UPROPERTY(Replicated) bool bOut = false;
+	/** Coins of this player alone, when the host chose that. */
+	UPROPERTY(Replicated) int32 Coins = 0;
+	float CoinPart = 0.f;
+	/** Wild animals shot within the last minute. At five the herd has had enough. */
+	UPROPERTY(Replicated) int32 Anger = 0;
+	TArray<float> WildShots;
 	/** Out because nobody came to the pot in time. */
 	UPROPERTY(Replicated) bool bSoup = false;
 	// Server only
@@ -86,6 +99,21 @@ public:
 	UFUNCTION(NetMulticast, Reliable) void NewRound();
 	/** Someone shot a wild kangaroo. */
 	UFUNCTION(NetMulticast, Reliable) void WildDown(int32 Index, float Until);
+	/** A herd runs over this hunter, once. */
+	UFUNCTION(NetMulticast, Reliable) void WildCharge(int32 Herd, AActor* Who, float From);
+	/** A big bang, with smoke, on every PC. */
+	UFUNCTION(NetMulticast, Reliable) void Boom(FVector_NetQuantize Where, float Size);
+
+	// ---- The Great Escape
+	UPROPERTY(Replicated) EEscape Escape = EEscape::Closed;
+	UPROPERTY(Replicated) float EscapeOpens = 0.f;
+	UPROPERTY(Replicated) int32 PartsIn = 0;
+	/** 0 to 1, how many animals are at it, and where. */
+	UPROPERTY(Replicated) float EscapeHeld = 0.f;
+	UPROPERTY(Replicated) int32 Holders = 0;
+	UPROPERTY(Replicated) FVector_NetQuantize ExitSpot;
+	static constexpr int32 EscapeParts = 3;
+	static constexpr float EscapeSeconds = 25.f, EscapeReach = 480.f;
 
 	UPROPERTY(Replicated) float BeastMeter = 0.f;
 	UPROPERTY(Replicated) EBeast BeastStage = EBeast::Filling;
@@ -94,14 +122,27 @@ public:
 	UPROPERTY(Replicated) float BeastChoiceEnds = 0.f;
 	/** Not before this time. */
 	UPROPERTY(Replicated) float BeastFrom = 0.f;
-	static constexpr float BeastChoice = 9.f, BeastWait = 120.f;
+	static constexpr float BeastChoice = 9.f, BeastWait = 120.f, BeastPause = 45.f;
+	/** How many beasts there were this round. */
+	UPROPERTY(Replicated) int32 BeastCount = 0;
+	static constexpr int32 MostBeasts = 2;
+	/** Host: this one is gone. The meter starts again if there can be another. */
+	void BeastGone();
 
-	/** Coins belong to the whole team. Both start every round with nothing. */
+	/** Coins belong to the whole team, or to each player: the host decides, and it counts from the next round. Everybody starts every round with nothing. */
+	UPROPERTY(Replicated) bool bOwnCoins = false;
+	UPROPERTY(Replicated) bool bOwnCoinsNext = false;
+	/** What this player can spend, and whether there is no room for more. */
+	int32 CoinsOf(const APlayerState* Who) const;
+	bool IsFull(const APlayerState* Who) const;
+	int32& PurseOf(AHuntPlayerState* Who);
+	/** Is anybody's purse on this team not full yet? */
+	bool HasRoom(bool bHunters) const;
 	UPROPERTY(Replicated) int32 HunterCoins = 0;
 	UPROPERTY(Replicated) int32 AnimalCoins = 0;
 	int32 Purse(bool bHunters) const { return bHunters ? HunterCoins : AnimalCoins; }
 	int32& Purse(bool bHunters) { return bHunters ? HunterCoins : AnimalCoins; }
-	/** What each team earned this round, spent or not, and the most it can earn. */
+	/** What each team earned this round, spent or not, and the most a purse can hold. */
 	UPROPERTY(Replicated) int32 HunterEarned = 0;
 	UPROPERTY(Replicated) int32 AnimalEarned = 0;
 	UPROPERTY(Replicated) int32 HunterMost = 150;
@@ -120,12 +161,12 @@ public:
 	bool ShowsPodium() const { return Phase == EHuntPhase::Results && Podium.Num() > 0 && SecondsLeft() > 9.f; }
 	int32 Earned(bool bHunters) const { return bHunters ? HunterEarned : AnimalEarned; }
 	int32 Most(bool bHunters) const { return bHunters ? HunterMost : AnimalMost; }
-	/** What something costs now. The UAV takes about three quarters of all that the hunters can earn in a round, so they get it once at most. */
-	int32 Price(bool bHunters, int32 Index) const { return bHunters && Index == int32(EHunterWare::Uav) ? FMath::RoundToInt(HunterMost * .73f / 5.f) * 5 : Ware(bHunters, Index).Price; }
+	/** What something costs now. The UAV takes about three quarters of a full purse, and the rocket almost all of it. */
+	int32 Price(bool bHunters, int32 Index) const;
 	/** Host: empties both purses and works out the limits and rates that keep these team sizes even. */
 	void NewPurses(int32 Hunters, int32 Animals, float Seconds);
-	/** Host: into the purse, up to the limit. Parts of a coin are kept until they make a whole one. */
-	void Earn(bool bHunters, float Coins);
+	/** Host: into the purse, up to what it can hold. Parts of a coin are kept until they make a whole one. Without Who it is for the whole team. */
+	void Earn(bool bHunters, float Coins, AHuntPlayerState* Who = nullptr);
 	// Host only
 	float HunterRate = 1.f;
 	int32 HuntersAtStart = 1, AnimalsAtStart = 4;
@@ -147,7 +188,8 @@ public:
 	UPROPERTY(Replicated) TArray<float> WallsUntil;
 	UPROPERTY(Replicated) TArray<float> PlugsUntil;
 	static constexpr float WallSeconds = 22.f, PlugSeconds = 25.f;
-	bool IsWallOpen(int32 Wall, float Margin = 0.f) const { return WallsUntil.IsValidIndex(Wall) && float(GetServerWorldTimeSeconds()) < WallsUntil[Wall] - Margin; }
+	bool IsWallOpen(int32 Wall, float Margin = 0.f) const { return WallsUntil.IsValidIndex(Wall) ? float(GetServerWorldTimeSeconds()) < WallsUntil[Wall] - Margin : Wall >= Burrow::DirtWalls; }
+	static constexpr float StaysOpen = 1e8f;
 	bool IsPlugged(int32 Hole) const { return PlugsUntil.IsValidIndex(Hole) && float(GetServerWorldTimeSeconds()) < PlugsUntil[Hole]; }
 	/** Time limits in seconds, in the order of ETimes. The host changes them, and they count from the next round. */
 	UPROPERTY(Replicated) TArray<int32> Times;

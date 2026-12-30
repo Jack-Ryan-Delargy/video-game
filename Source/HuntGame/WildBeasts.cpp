@@ -45,12 +45,12 @@ void AHuntGameMode::OfferBeast(float Now)
 {
 	AHuntGameState* GS = State();
 	AHuntPlayerState* Best = nullptr;
-	for (int32 Turn = 0; Turn < 2 && !Best; ++Turn)   // nobody two rounds in a row, unless there is no one else
+	for (int32 Turn = 0; Turn < 2 && !Best; ++Turn)   // nobody twice in a round or two rounds in a row, unless there is no one else
 		for (APlayerState* S : GS->PlayerArray)
 		{
 			AHuntPlayerState* P = Cast<AHuntPlayerState>(S);
 			const AAnimalCharacter* Body = P && P->Team == EHuntTeam::Animals ? BodyOf(P) : nullptr;
-			if (!Body || Body->State != EAnimalState::Free || P->bBeastPass || (!Turn && P->LastBeastRound == GS->Round - 1)) continue;
+			if (!Body || Body->State != EAnimalState::Free || P->bBeastPass || (!Turn && P->LastBeastRound >= GS->Round - 1)) continue;
 			// People before computer players, then whoever did the most for it.
 			auto Rank = [](const AHuntPlayerState* Q) { return Q->BeastFill + (Q->IsABot() ? 0.f : .001f); };
 			if (!Best || Rank(P) > Rank(Best)) Best = P;
@@ -88,6 +88,7 @@ void AHuntGameMode::AnswerBeast(APlayerState* Who, bool bYes)
 	Beast->NextGrowl = GetWorld()->GetTimeSeconds() + 4.f;
 	P->LastBeastRound = GS->Round;
 	GS->BeastStage = EBeast::Loose;
+	++GS->BeastCount;
 	GS->Announce(FString::Printf(TEXT("%s turned into the %s! %d darts will stop it"), *Beast->PlayerLabel(), *BeastName(AWildWorld::Kind), Beast->DartsAll), "S_Horn");
 	Beast->MulticastVoice(.85f);
 	GS->ForceNetUpdate();
@@ -132,8 +133,7 @@ void AHuntGameMode::EndBeast(AAnimalCharacter* Beast)
 {
 	const FString Name = FString(Beast->Species().Name).ToLower();
 	AAnimalCharacter* Animal = ChangeBody(Beast, AWildWorld::Kind);
-	State()->BeastStage = EBeast::Done;
-	State()->ForceNetUpdate();
+	State()->BeastGone();
 	if (!Animal) return;
 	Animal->SafeUntil = Animal->ServerNow() + 2.5f;
 	State()->Announce(FString::Printf(TEXT("The %s is gone. %s is back to normal"), *Name, *Animal->PlayerLabel()), "S_Poof");
@@ -157,7 +157,7 @@ void AHuntGameMode::TickBeast(float Now)
 	else if (GS->BeastStage == EBeast::Loose)
 	{
 		const AAnimalCharacter* Body = BodyOf(GS->BeastWho);
-		if (!Body || !Body->IsBeast()) GS->BeastStage = EBeast::Done;   // left the game
+		if (!Body || !Body->IsBeast()) GS->BeastGone();   // left the game
 	}
 }
 
@@ -280,6 +280,7 @@ void AAnimalCharacter::BeastMove(const FVector& Aim)
 		return;
 	}
 	TrickReady = ServerNow() + TrickSeconds();
+	HitYaw = Aim.Rotation().Yaw;
 	switch (Kind)
 	{
 	case EWild::Bear:
@@ -350,6 +351,7 @@ void AAnimalCharacter::ServerPounce_Implementation(FVector_NetQuantizeNormal Aim
 	TrickReady = ServerNow() + TrickSeconds();   // the roar and the pounce share it
 	HitKind = EHit::Beast;
 	HitUntil = GetWorld()->GetTimeSeconds() + .95f;
+	HitYaw = FVector(Aim).Rotation().Yaw;
 	LaunchCharacter(FVector(Aim).GetSafeNormal2D() * 1350.f + FVector(0, 0, 430), true, true);
 	MulticastAct(false);
 }
@@ -378,11 +380,13 @@ void AAnimalCharacter::BeastRules(float Dt)
 		}
 	}
 	else if (Now < GrabUntil)
+	{
+		const float R = Species().Radius;
+		const FBox Box(FVector(-R - 60.f, -R - 110.f, -270.f), FVector(R + 190.f, R + 110.f, 240.f));
+		if (GetVelocity().SizeSquared2D() > FMath::Square(350.f)) HitYaw = GetVelocity().Rotation().Yaw;
 		for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It)
-		{
-			const FVector To = It->GetActorLocation() - GetActorLocation();
-			if (To.Size2D() < Species().Radius + 135.f && FMath::Abs(To.Z) < 230.f && !It->IsDazed() && Server > It->SafeUntil) { Grab(*It); break; }
-		}
+			if (!It->IsDazed() && Server > It->SafeUntil && InBox(*It, Box, HitYaw)) { Grab(*It); break; }
+	}
 	if (Now < HitUntil) GM->SmashCage(this);
 	if (State == EAnimalState::Free && Now > NextGrowl) { NextGrowl = Now + FMath::FRandRange(5.f, 7.f); MulticastVoice(.8f); }
 	if (Server > BeastEnds && State == EAnimalState::Free) GM->EndBeast(this);

@@ -89,6 +89,7 @@ void AHunterCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAction("Fire", IE_Pressed, this, &AHunterCharacter::Fire);
 	Input->BindAction("Trick", IE_Pressed, this, &AHunterCharacter::PlaceTrap);
 	Input->BindAction("Taunt", IE_Pressed, this, &AHunterCharacter::ThrowSmoke);
+	Input->BindAction("SwapGun", IE_Pressed, this, &AHunterCharacter::SwapGun);
 	Input->BindAction("Zoom", IE_Pressed, this, &AHunterCharacter::ZoomOn);
 	Input->BindAction("Zoom", IE_Released, this, &AHunterCharacter::ZoomOff);
 }
@@ -122,6 +123,13 @@ float AHunterCharacter::ReloadFraction() const { return FMath::Clamp((GetWorld()
 
 void AHunterCharacter::Fire()
 {
+	if (InHand != EGun::Rifle)
+	{
+		if (IsFrozen() || Carried || ShotsOf(InHand) <= 0 || GetWorld()->GetTimeSeconds() < ArmsAt + .9f) return;
+		ServerArms(Camera->GetComponentLocation(), GetBaseAimRotation().Vector(), InHand);
+		if (!HasAuthority()) ArmsAt = GetWorld()->GetTimeSeconds();
+		return;
+	}
 	if (IsFrozen() || !bArmed || Carried || ReloadFraction() < 1.f) return;
 	ShotEffects();
 	// From the camera itself, so that the dart follows the crosshair exactly, also while crouching.
@@ -143,6 +151,60 @@ void AHunterCharacter::ServerFire_Implementation(FVector_NetQuantize From, FVect
 	MulticastFired();
 	if (AHuntPlayerState* Me = GetPlayerState<AHuntPlayerState>()) ++Me->Tally.Shots;
 }
+
+void AHunterCharacter::ServerArms_Implementation(FVector_NetQuantize From, FVector_NetQuantizeNormal Direction, EGun Which)
+{
+	if (FVector::Dist(From, GetActorLocation()) < 300.f) ShootArms(From, FVector(Direction), Which);
+}
+
+void AHunterCharacter::ShootArms(const FVector& From, const FVector& Way, EGun Which)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (!HasAuthority() || Which == EGun::Rifle || IsFrozen() || Carried || ShotsOf(Which) <= 0 || Now < ArmsAt + .8f) return;
+	ArmsAt = Now;
+	int32& Left = Which == EGun::Net ? Nets : Which == EGun::Rocket ? Rockets : Sticks;
+	--Left;
+	InHand = Left > 0 ? Which : EGun::Rifle;
+	const FTransform T(Way.Rotation(), From + Way * 45.f);
+	if (AGunShot* Shot = GetWorld()->SpawnActorDeferred<AGunShot>(AGunShot::StaticClass(), T, this, this, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+	{
+		Shot->Sort = Which;
+		Shot->FinishSpawning(T);
+	}
+	MulticastArms(Which);
+	ForceNetUpdate();
+	UE_LOG(LogHunt, Log, TEXT("%s used %s, %d left"), *PlayerLabel(), Which == EGun::Net ? TEXT("the net gun") : Which == EGun::Rocket ? TEXT("the RPG") : TEXT("dynamite"), Left);
+}
+
+void AHunterCharacter::MulticastArms_Implementation(EGun Which)
+{
+	Kick = Which == EGun::Rocket ? 2.f : 1.f;
+	if (UHuntArt* Art = UHuntArt::Get(this)) Art->PlayAt(this, Which == EGun::Net ? "S_Boing" : Which == EGun::Rocket ? "S_Shot" : "S_Leap", GetActorLocation(), 1.f, Which == EGun::Rocket ? 9000.f : 3500.f, Which == EGun::Rocket ? .6f : 1.2f);
+}
+
+void AHunterCharacter::Arm(EGun Which, int32 Shots)
+{
+	(Which == EGun::Net ? Nets : Which == EGun::Rocket ? Rockets : Sticks) += Shots;
+	InHand = Which;
+	MulticastPickedUp();
+	ForceNetUpdate();
+}
+
+void AHunterCharacter::SwapGun()
+{
+	for (int32 i = 1; i <= 4; ++i)
+	{
+		const EGun Next = EGun((int32(InHand) + i) % 4);
+		if (Next != EGun::Rifle && ShotsOf(Next) <= 0) continue;
+		if (Next == InHand) return;
+		if (UHuntArt* Art = UHuntArt::Get(this)) Art->Play2D(this, "S_Tick", .6f);
+		InHand = Next;
+		if (!HasAuthority()) ServerSwap(Next);
+		return;
+	}
+}
+
+void AHunterCharacter::ServerSwap_Implementation(EGun Which) { if (Which == EGun::Rifle || ShotsOf(Which) > 0) InHand = Which; }
 
 void AHunterCharacter::ClientHit_Implementation(bool bHead) { LastHit = GetWorld()->GetTimeSeconds(); if (bHead) LastHead = LastHit; }
 
@@ -171,6 +233,10 @@ void AHunterCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AHunterCharacter, BurnUntil);
 	DOREPLIFETIME(AHunterCharacter, HeldBy);
 	DOREPLIFETIME(AHunterCharacter, Shake);
+	DOREPLIFETIME(AHunterCharacter, InHand);
+	DOREPLIFETIME(AHunterCharacter, Nets);
+	DOREPLIFETIME(AHunterCharacter, Rockets);
+	DOREPLIFETIME(AHunterCharacter, Sticks);
 }
 
 void AHunterCharacter::MulticastShoved_Implementation()
@@ -361,9 +427,17 @@ AHuntCharacter* AHunterCharacter::FindInteractTarget() const
 	return nullptr;
 }
 
+bool AHunterCharacter::CanFixPot() const
+{
+	const AWildWorld* W = AWildWorld::Get(this);
+	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
+	return W && GS && GS->IsRoundRunning() && GS->IsPotBroken() && FVector::Dist2D(W->PotSpot(), GetActorLocation()) < 330.f && (Carried || !FindInteractTarget());
+}
+
 void AHunterCharacter::FinishInteract(AHuntCharacter* Target)
 {
 	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
+	if (!Target) { if (GM && CanFixPot()) GM->FixPot(this); return; }
 	AAnimalCharacter* Animal = CastChecked<AAnimalCharacter>(Target);
 	if (!GM) return;
 	if (Animal == Carried) GM->Cook(this, Animal);
@@ -443,7 +517,14 @@ void AHunterCharacter::Tick(float Dt)
 	Stars->SetVisibility(IsDazed() || GetWorld()->GetTimeSeconds() < SparkUntil);
 	if (HasAuthority() && AWildWorld::Kind == EWild::Ruins && Traps < FreeBlinks && GetWorld()->GetTimeSeconds() > NextBlink) { ++Traps; NextBlink = GetWorld()->GetTimeSeconds() + BlinkSeconds; }
 	Stars->SetRelativeRotation(FRotator(0, GetWorld()->GetTimeSeconds() * 220.f, 0));
-	HeldRifle->SetVisibility(bArmed);
+	const EGun Best = InHand != EGun::Rifle && ShotsOf(InHand) > 0 ? InHand : EGun::Rifle;
+	if (Best != Shown)
+	{
+		Shown = Best;
+		if (UHuntArt* Art = UHuntArt::Get(this)) for (UStaticMeshComponent* C : {HeldRifle.Get(), ViewRifle.Get()}) C->SetStaticMesh(Art->Mesh(Best == EGun::Net ? "NetGun" : Best == EGun::Rocket ? "Rpg" : Best == EGun::Dynamite ? "Dynamite" : "Rifle"));
+		ViewRifle->SetRelativeScale3D(FVector(Best == EGun::Dynamite ? .3f : Best == EGun::Rocket ? .6f : .7f));
+	}
+	HeldRifle->SetVisibility(ShotsOf(Shown) > 0);
 	AirBlend = FMath::FInterpTo(AirBlend, bAir ? 1.f : 0.f, Dt, 11.f);
 	const float Ground = 1.f - AirBlend, Go = FMath::Clamp(Gait.Reach / 60.f, 0.f, 1.f), Quick = FMath::Clamp((Speed - 440.f) / 250.f, 0.f, 1.f);
 	// The hips turn the way it walks, so that nobody slides sideways.
@@ -479,7 +560,7 @@ void AHunterCharacter::Tick(float Dt)
 
 	if (IsLocallyControlled())
 	{
-		const float Fov = FMath::FInterpTo(Camera->FieldOfView, (bZoom ? 28.f : 95.f) + WoozyBlend * FMath::Sin(Clock * 3.7f) * (bZoom ? 4.f : 13.f), Dt, 12.f);
+		const float Fov = FMath::FInterpTo(Camera->FieldOfView, (bZoom && Shown == EGun::Rifle ? 28.f : 95.f) + WoozyBlend * FMath::Sin(Clock * 3.7f) * (bZoom && Shown == EGun::Rifle ? 4.f : 13.f), Dt, 12.f);
 		Camera->SetFieldOfView(Fov);
 		LookScale = Fov / 95.f;
 		if (WoozyBlend > .02f) { AddControllerYawInput(FMath::Sin(Clock * 1.7f) * WoozyBlend * 16.f * Dt); AddControllerPitchInput(FMath::Sin(Clock * 2.3f) * WoozyBlend * 7.f * Dt); }
@@ -488,7 +569,7 @@ void AHunterCharacter::Tick(float Dt)
 		const float Lower = (1.f - ReloadFraction()) * 9.f;   // the rifle dips while reloading
 		ViewRifle->SetRelativeLocation(FVector(30 - Kick * 9.f, 13 + FMath::Cos(Stride) * Swing * .05f - Gait.Turn * .008f, -15 - Lower + FMath::Cos(2.f * Stride) * Swing * .025f - Gait.Sink * .22f + AirBlend * (.5f - Rising) * 3.f));
 		ViewRifle->SetRelativeRotation(FRotator(Kick * 7.f - Lower * 1.5f + (AWildWorld::Kind == EWild::Ruins ? 12.f : 0.f) - Gait.Sink * .35f + Gait.Nod * .25f, Gait.Turn * -.012f, Gait.Turn * .02f + FMath::Cos(Stride) * Swing * .04f));
-		ViewRifle->SetVisibility(!bZoom && bArmed && !Carried);
+		ViewRifle->SetVisibility((!bZoom || Shown != EGun::Rifle) && ShotsOf(Shown) > 0 && !Carried);
 	}
 }
 
@@ -577,10 +658,7 @@ void ADart::Tick(float Dt)
 		SetActorLocation(FMath::Lerp(From, To, Wild));
 		if (!HasAuthority()) return;
 		SetLifeSpan(.05f);
-		AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
-		const AHuntCharacter* Oops = Cast<AHuntCharacter>(GetInstigator());
-		GS->WildDown(Beast, GS->GetServerWorldTimeSeconds() + 18.f);
-		if (Oops) GS->Announce(Oops->PlayerLabel() + TEXT(" shot a wild kangaroo!"), "S_Boing");
+		if (AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>()) GM->ShotWild(Cast<AHuntCharacter>(GetInstigator()), Beast);
 		return;
 	}
 	if (bWild && bWall && !Body && Bounces < MaxBounces)

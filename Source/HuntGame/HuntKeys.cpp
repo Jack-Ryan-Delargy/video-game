@@ -31,7 +31,7 @@ static const FKeyRow& KeyRow(int32 i)
 		{TEXT("Trick"), TEXT("Trick, trap or teleport"), TEXT("Trick"), 0.f, EKeys::Q}, {TEXT("Special"), TEXT("Freeze lava, or swap trick"), TEXT("SwitchTrick"), 0.f, EKeys::R},
 		{TEXT("Taunt"), TEXT("Taunt, or smoke bomb"), TEXT("Taunt"), 0.f, EKeys::G}, {TEXT("Spectate"), TEXT("Watch others when caged"), TEXT("Spectate"), 0.f, EKeys::F},
 		{TEXT("Shop"), TEXT("Open the shop"), TEXT("Shop"), 0.f, EKeys::CapsLock}, {TEXT("Scores"), TEXT("Scores"), TEXT("Scores"), 0.f, EKeys::Tab},
-		{TEXT("Team"), TEXT("Choose a team"), TEXT("SwitchTeam"), 0.f, EKeys::T}};
+		{TEXT("Team"), TEXT("Choose a team"), TEXT("SwitchTeam"), 0.f, EKeys::T}, {TEXT("Swap"), TEXT("Swap guns"), TEXT("SwapGun"), 0.f, EKeys::X}};
 	return Rows[i];
 }
 
@@ -64,7 +64,7 @@ static void ApplyKeys()
 	}
 	// Second keys, for as long as nobody wants them for something else.
 	struct FSpare { const TCHAR* Input; FKey Key; };
-	for (const FSpare& S : {FSpare{TEXT("Sneak"), EKeys::C}, FSpare{TEXT("TurnSlower"), EKeys::Left}, FSpare{TEXT("TurnSlower"), EKeys::LeftBracket}, FSpare{TEXT("TurnFaster"), EKeys::Right}, FSpare{TEXT("TurnFaster"), EKeys::RightBracket}})
+	for (const FSpare& S : {FSpare{TEXT("Sneak"), EKeys::C}, FSpare{TEXT("SwapGun"), EKeys::MouseScrollUp}, FSpare{TEXT("SwapGun"), EKeys::MouseScrollDown}, FSpare{TEXT("TurnSlower"), EKeys::Left}, FSpare{TEXT("TurnSlower"), EKeys::LeftBracket}, FSpare{TEXT("TurnFaster"), EKeys::Right}, FSpare{TEXT("TurnFaster"), EKeys::RightBracket}})
 	{
 		const FInputActionKeyMapping M(FName(S.Input), S.Key);
 		In->RemoveActionMapping(M, false);

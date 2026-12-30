@@ -38,13 +38,16 @@ B      computer players on or off (host)
 Enter  start the round, or the playlist (host)
 Mouse  at the bottom, the host drags the sliders to set the time limits, and
        clicks maps to make a playlist. The rounds then follow in that order,
-       on their own. The same map can be in the list more than once.
+       on their own, straight after each other. The same map can be in the
+       list more than once. One button there decides if a team shares its
+       coins or everyone has their own.
 
 IN THE GAME, FOR EVERYONE
-Caps Lock    open the shop. Click what you want, or press 1 to 4. Your whole
-             team shares the same coins. Both teams start every round with
-             none, and can earn about the same worth of things. A side that is
-             badly outnumbered earns more for everything it does.
+Caps Lock    open the shop. Click what you want, or press its number. The host
+             picks if a team shares its coins or everyone has their own.
+             Everybody starts every round with none. A purse can get full:
+             buy something, and you can earn again, all round long.
+Top left     your objective: what your side has to do right now.
 Left, right  mouse speed
 Esc          mouse speed, your own keys (press K) and leaving. The host can
              also change the map, the playlist and the time limits here, and
@@ -65,23 +68,37 @@ E      climb a tree, or pick a lock
 - Shop: a lock that needs one pin, a decoy, a speed boost, a smoke bomb.
 - Knock a lone hunter down and they drop their dart gun. Run over it to steal
   it: you have ten seconds for one wild shot and one good throw.
-- Caged? Press the keys on the screen in order to loosen the bolts. Each bolt
-  is one pin less for the friend who picks your lock.
+- One animal that is still free when the time runs out is enough to win.
+- THE GREAT ESCAPE: after a third of the round, the hunters' broken truck shows
+  up. Three parts for it lie around the map. Pick one up with E and bring it
+  to the truck. You are a bit slower, and the hunters only see the part when
+  they are close. Get caught, and it stays where you were. With all three in,
+  stay beside the truck for 25 seconds while its alarm goes off. More animals
+  make it faster. If you all get chased off, it waits where it was.
 - The only animal of a round gets one chance to break out alone: loosen three
   bolts in 25 seconds.
 - You can also press F to watch the other players while you wait. Out for the round?
   Then you watch them anyway. Click for the next player.
-- Being carried to the pot? Tap Space to wriggle free. Friends can also bump
-  the hunter, or pull you out of the soup before the timer ends.
+- Being carried to the pot? Only your friends can help: one bump into the
+  hunter gets you out. They can also pull you out of the soup in time.
+- Knock hunters down: three hits in a short time do it anywhere outside the
+  camp, or two if one of them is your big trick (drop kick, ram or fish).
+  Far from the other hunters, one big trick is enough.
+- A gun you throw flies 15 meters at most.
 
 HUNTERS
 Click  fire a dart          Right click  scope
 Q      lay a net trap       E      hold to catch, carry and cook
+X      swap guns (or the mouse wheel)
 - Head: asleep at once, and the most coins. Body: two darts. Foot: a limp.
 - You earn coins for as long as an animal sits in a cage.
 - Shop: a whistle that makes animals yelp, an extra trap, a UAV that puts
   every animal on a map for a few seconds (it takes most of the coins you can
-  earn in a round), faster reloading.
+  hold), faster reloading, a net gun with three shots, and a very expensive RPG
+  with one rocket. The rocket puts every animal near the bang to sleep.
+- The animals broke the pot? Hold E at it to fix it.
+- Wild animals live on every map. Shoot five of them within a minute and the
+  herd runs you over, once.
 - Hold E at a cage to carry the animal to the cooking pot. If nobody saves it
   in time, it is out for the round.
 
@@ -93,8 +110,8 @@ THE BEAST (came with version 11)
   and every catch takes a bit off.
 - When it is full, and at least two minutes of the hunt have passed, the animal
   that did the most may turn into the beast of the map for 45 seconds. Press R
-  to do it, or T to leave it to a friend. It happens once per round, and
-  nobody gets it two rounds in a row if there is somebody else.
+  to do it, or T to leave it to a friend. It can happen twice per round, and
+  nobody gets it twice in a round or two rounds in a row if there is somebody else.
 - A beast cannot hide, pick locks, use the shop or be missed. It knocks hunters
   down with a click, and it can smash one cage open.
 - Q is its special move:
@@ -112,7 +129,8 @@ THE BEAST (came with version 11)
   fast to shake loose. The freeze spell knocks a phoenix out of the air.
 
 VOLCANO
-- Dragons can hold Space in the air to glide, and Q breathes smoke. They can
+- Dragons can hold Space in the air to glide. After that their wings need a
+  rest. Q breathes smoke. They can
   bathe in lava, but only for ten seconds. Then they get too hot, shoot out
   with their tail on fire, and leave glowing prints that wizards can follow.
 - Hunters are wizards here. Q teleports a short way instead of laying a trap.
@@ -125,7 +143,7 @@ GROUNDHOG HILL
   a big cave. On top there is a farm, with the best food.
 - Groundhogs press Q to dig. Only a heap of shaking dirt shows. A dart into it
   makes them jump out, but does not hurt. Press Q again under a hunter to
-  launch them and make them drop the gun. Digging also breaks the walls of
+  launch them. No single hit knocks a hunter down on this map. Digging also breaks the walls of
   loose dirt that block some tunnels.
 - E at a hole dives through it to the other side: up to the farm or down again.
   Small tunnels are for groundhogs only.
@@ -133,6 +151,8 @@ GROUNDHOG HILL
   free, but takes a while to come back. Groundhogs in the smoke cough, which
   shows the hunters where they are. They have 4 seconds to run out of it or
   dig, or they tumble out dizzy.
+- Tunnels cave in while you play. Dig through, or blow them open: every hunter
+  has one stick of dynamite here, and the shop sells more.
 - Hunters follow the wide tunnels. The signs with an arrow show the way up. R
   boards up a hole for a while. A groundhog that falls asleep in a small tunnel
   rolls out to where you can reach it.
@@ -140,7 +160,7 @@ GROUNDHOG HILL
 Every map has its own bad weather that makes it hard for hunters to see.
 
 IF IT DOES NOT WORK
-- The main menu must say "version 12" for everyone. An older version cannot
+- The main menu must say "version 13" for everyone. An older version cannot
   join a newer one.
 - "Steam is not open": close the game, start Steam, open the game again.
 - Joining fails: check the code, check that everyone has the same version,

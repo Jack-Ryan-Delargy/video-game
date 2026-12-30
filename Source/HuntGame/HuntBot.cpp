@@ -6,6 +6,7 @@
 #include "HunterCharacter.h"
 #include "HuntGame.h"
 #include "Herd.h"
+#include "HuntEscape.h"
 #include "HuntItems.h"
 #include "HuntCamp.h"
 #include "HuntState.h"
@@ -34,7 +35,7 @@ bool AHuntBot::Shop(AHuntCharacter* Me, int32 Index)
 	const AHuntPlayerState* P = GetPlayerState<AHuntPlayerState>();
 	const AHuntGameState* GS = GetWorld()->GetGameState<AHuntGameState>();
 	const bool bHunter = Cast<AHunterCharacter>(Me) != nullptr;
-	if (Now < NextShop || !P || !GS || GS->Purse(bHunter) < GS->Price(bHunter, Index)) return false;
+	if (Now < NextShop || !P || !GS || GS->CoinsOf(P) < GS->Price(bHunter, Index)) return false;
 	for (const APlayerState* Mate : GS->PlayerArray) if (const AHuntPlayerState* M = Cast<AHuntPlayerState>(Mate)) if (!M->IsABot() && M->Team == P->Team) return false;   // people decide what their team buys
 	NextShop = Now + FMath::FRandRange(6.f, 15.f);
 	AHuntGameMode* GM = GetWorld()->GetAuthGameMode<AHuntGameMode>();
@@ -372,7 +373,7 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 		}
 		return;
 	}
-	const bool bHunted = Danger && (Closest < (bBurrow ? 450.f : 900.f) || (Closest < 2600.f && CanSee(Me, Danger)) || (Me->IsSlowed() && Closest < 5000.f));
+	const bool bHunted = Danger && (Closest < (bBurrow ? 450.f : 900.f) || (Closest < 3100.f && CanSee(Me, Danger)) || (Me->IsSlowed() && Closest < 5000.f));
 	if (bHunted) AlertUntil = Now + 2.5f;
 
 	if (Danger && Now < AlertUntil)
@@ -448,7 +449,28 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 
 	// Run off with the lunch, or steal it when nobody is at home.
 	const AHuntGameState* Game = GetWorld()->GetGameState<AHuntGameState>();
-	const bool bPoor = Game->Earned(false) < Game->Most(false);
+	const bool bPoor = !Game->IsFull(Me->GetPlayerState<AHuntPlayerState>());
+	// The Great Escape: fetch a part, or sit in the truck.
+	if (Me->Loot || (Game->Escape == EEscape::Parts && !Me->LootHere()) || Game->Escape == EEscape::Hold)
+	{
+		FVector To = Game->ExitSpot;
+		bool bGo = Me->Loot || Game->Escape == EEscape::Hold;
+		if (!bGo)
+		{
+			float Least = 1e9f;
+			for (TActorIterator<AEscapePart> It(GetWorld()); It; ++It)
+				if (It->IsFree() && FVector::Dist2D(It->Rest, Here) < Least) { Least = FVector::Dist2D(It->Rest, Here); To = It->Rest; bGo = true; }
+		}
+		if (bGo)
+		{
+			if (Me->bIsCrouched) Me->UnCrouch();
+			if (Me->bBush) Me->DoTrick();
+			Me->SetSprint(true);
+			if (FVector::Dist2D(Here, To) > 330.f || !Me->Loot && Game->Escape == EEscape::Parts) Steer(Me, To, Dt);
+			return;
+		}
+	}
+	else if (Me->LootHere()) { Me->TakeLoot(); return; }
 	if (const ALunch* Lunch = ALunch::Get(GetWorld()))
 	{
 		const FVector Home = ALunch::Table();
@@ -525,8 +547,8 @@ void AHuntBot::PlayDeer(AAnimalCharacter* Me, float Dt)
 		if (W && W->Herd && FMath::FRand() < .7f) Goal = RandomSpot(W->Herd->Nearest(Here), 450.f);   // graze with the wild ones
 		else if (!bWantsTree && W) W->FindBush(Goal, 1200.f, Goal);   // otherwise rest inside a bush
 		if (bWantsTree) Goal = Trunk + (Here - Trunk).GetSafeNormal2D() * 110.f;
-		PauseUntil = Now + FMath::FRandRange(3.f, 9.f);
-		if (W && W->Herd && W->Herd->IsAmong(Here)) PauseUntil = Now + FMath::FRandRange(8.f, 16.f);
+		PauseUntil = Now + FMath::FRandRange(8.f, 20.f);
+		if (W && W->Herd && W->Herd->IsAmong(Here)) PauseUntil = Now + FMath::FRandRange(12.f, 24.f);
 		if (bBurrow && FMath::FRand() < .65f)   // rest where hunters do not fit
 			for (int32 i = 0; i < 14; ++i) { const FVector Try = RandomSpot(Here, 3000.f); if (Burrow::IsSmall(Try)) { Goal = Try; break; } }
 		if (bBurrow && Burrow::IsSmall(Here)) PauseUntil = Now + FMath::FRandRange(8.f, 18.f);
@@ -584,7 +606,7 @@ void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
 	}
 	if (const AWildWorld* W = Me->Carried ? AWildWorld::Get(this) : nullptr)
 	{
-		if (Me->FindInteractTarget()) { Me->SetInteracting(true); return; }
+		if (Me->FindInteractTarget() || Me->CanFixPot()) { Me->SetInteracting(true); return; }
 		Me->SetInteracting(false);
 		Steer(Me, W->PotSpot(), Dt);
 		SetControlRotation(FMath::RInterpTo(GetControlRotation(), (W->PotSpot() + FVector(0, 0, 100) - Here).Rotation(), Dt, 5.f));
@@ -607,8 +629,8 @@ void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
 			const bool bCovered = !It->bInTree && !It->bBush && W && W->IsCovered(It->GetActorLocation());
 			const bool bBlended = W && W->Herd && It->GetVelocity().Size2D() < 520.f && W->Herd->IsAmong(It->GetActorLocation());
 			const float Eyes = (W ? W->Clearness() : 1.f) * (Now < Me->SplatUntil ? .15f : 1.f);
-			const float Range = Eyes * (bBlended ? 450.f : bCovered ? (It->GetVelocity().Size2D() > 60.f ? 1500.f : 550.f) : It->bInTree ? 750.f : It->bBush ? (It->GetVelocity().Size2D() > 60.f ? 1000.f : 350.f) : It->IsDigging() ? 1000.f : It->bIsCrouched ? (bDark ? 800.f : 1100.f) : bDark ? 2700.f : 3800.f);
-			if (D > Range || (D > 500.f && (To.GetSafeNormal2D() | Facing.GetSafeNormal2D()) < .35f) || !CanSee(Me, *It)) continue;
+			const float Range = Eyes * (bBlended ? 450.f : bCovered ? (It->GetVelocity().Size2D() > 60.f ? 1500.f : 550.f) : It->bInTree ? 750.f : It->bBush ? (It->GetVelocity().Size2D() > 60.f ? 1000.f : 350.f) : It->IsDigging() ? 1000.f : It->bIsCrouched ? (bDark ? 800.f : 1100.f) : bDark ? 2400.f : 3000.f);
+			if (D > Range || (D > 500.f && (To.GetSafeNormal2D() | Facing.GetSafeNormal2D()) < .5f) || !CanSee(Me, *It)) continue;
 		}
 		if (D < Best) { Best = D; Seen = *It; }
 	}
@@ -639,9 +661,24 @@ void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
 				SetControlRotation((Seen->GetActorLocation() - Me->GetPawnViewLocation()).Rotation());
 				Me->CastFreeze();
 			}
-			if (D < 2600.f && Now - AimSince > (bTunnel ? 1.1f : .7f) && Now > NextShot && Me->ReloadFraction() >= 1.f)
+			// Something better than darts, if there is any.
+			if (D < 1900.f) Shop(Me, FMath::RandRange(int32(EHunterWare::Reload), WareCount(true) - 1));
+			if (Now - AimSince > 1.4f && Now > NextShot && CanSee(Me, Seen))
 			{
-				const float Miss = (D * .035f + Seen->GetVelocity().Size() * .07f) * (bTunnel ? 1.7f : 1.f);   // roughly a casual player's aim
+				const EGun With = Me->Nets > 0 && D < 1300.f ? EGun::Net : Me->Rockets > 0 && D > 750.f && D < 2600.f ? EGun::Rocket : Me->Sticks > 0 && D > 500.f && D < 1200.f && FMath::FRand() < .3f ? EGun::Dynamite : EGun::Rifle;
+				if (With != EGun::Rifle)
+				{
+					const float T = D / (With == EGun::Net ? 4300.f : With == EGun::Rocket ? 4800.f : 1200.f);
+					const FVector Aim = Seen->GetActorLocation() + Seen->GetVelocity() * T + FVector(0, 0, With == EGun::Rocket ? -20.f : 0.f) + FMath::VRand() * D * .07f;
+					SetControlRotation((Aim - Me->GetPawnViewLocation()).Rotation());
+					Me->ShootArms(Me->GetPawnViewLocation(), GetControlRotation().Vector(), With);
+					NextShot = Now + FMath::FRandRange(1.f, 2.2f);
+					return;
+				}
+			}
+			if (D < 2600.f && Now - AimSince > (bTunnel ? 1.6f : 1.3f) && Now > NextShot && Me->ReloadFraction() >= 1.f)
+			{
+				const float Miss = (D * .075f + Seen->GetVelocity().Size() * .22f) * (bTunnel ? 1.6f : 1.f);   // roughly a casual player's aim
 				const FVector Aim = LookAt + FMath::VRand() * FMath::FRandRange(0.f, Miss);
 				SetControlRotation((Aim - Me->GetPawnViewLocation()).Rotation());
 				Me->Fire();
@@ -656,11 +693,22 @@ void AHuntBot::PlayHunter(AHunterCharacter* Me, float Dt)
 		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 			if (Me->ServerNow() < It->YelpUntil) { LastSeen = It->YelpAt; LastSeenTime = Now; }
 			else if (Me->ServerNow() < GetWorld()->GetGameState<AHuntGameState>()->UavUntil && It->State == EAnimalState::Free && Now - LastSeenTime > 4.f) { LastSeen = It->GetActorLocation(); LastSeenTime = Now; }
-		// Nobody in sight: put a caged one in the pot.
+		const AHuntGameState* Game = GetWorld()->GetGameState<AHuntGameState>();
+		if (Game->Escape == EEscape::Hold && Game->Holders > 0) { LastSeen = Game->ExitSpot; LastSeenTime = Now; }   // everybody hears that alarm
+		// Nobody in sight: fix the pot when it is near.
+		if (const AWildWorld* W = AWildWorld::Get(this); W && Now - LastSeenTime > 5.f && Game->IsPotBroken() && FVector::Dist2D(W->PotSpot(), Here) < 3200.f)
+		{
+			if (Me->CanFixPot()) { Me->SetInteracting(true); return; }
+			Me->SetInteracting(false);
+			Steer(Me, W->PotSpot() + (Here - W->PotSpot()).GetSafeNormal2D() * 200.f, Dt);
+			return;
+		}
+		// Or put a caged one in the pot.
 		if (Now - LastSeenTime > 6.f)
 		{
 			bool bFull = false;
 			AAnimalCharacter* Meal = nullptr;
+			bFull |= Game->IsPotBroken();
 			for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) { bFull |= It->IsLifted(); if (It->State == EAnimalState::Caged) Meal = *It; }
 			if (Meal && !bFull)
 			{
