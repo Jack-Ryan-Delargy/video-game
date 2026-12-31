@@ -140,8 +140,8 @@ void AWildWorld::SetMood()
 		{FRotator(-29, -140, 0), 5.2f, FLinearColor(1.f, .93f, .84f), 1.4f, .012f, .75f, .05f, FLinearColor(.5f, .58f, .7f), .1f, FLinearColor(1.3f, 1.55f, 1.9f)},
 		{FRotator(-38, 60, 0), 3.8f, FLinearColor(1.f, .94f, .72f), 3.4f, .17f, .96f, .1f, FLinearColor(.24f, .3f, .2f), .6f, FLinearColor::White},
 		{FRotator(-52, 50, 0), 7.6f, FLinearColor(1.f, .92f, .74f), 2.f, .02f, .75f, .1f, FLinearColor(.26f, .38f, .28f), .45f, FLinearColor(1.4f, 1.7f, 2.1f)},
-		{FRotator(-24, 150, 0), 6.6f, FLinearColor(1.f, .74f, .56f), 3.6f, .009f, .6f, .1f, FLinearColor(.26f, .085f, .05f), 1.05f, FLinearColor(1.15f, .5f, .42f)},
-		{FRotator(-40, 125, 0), 7.f, FLinearColor(1.f, .9f, .7f), 2.2f, .008f, .6f, .1f, FLinearColor(.5f, .5f, .44f), .45f, FLinearColor(1.3f, 1.6f, 2.f)},
+		{FRotator(-24, 150, 0), 6.6f, FLinearColor(1.f, .74f, .56f), 3.6f, .009f, .6f, .1f, FLinearColor(.26f, .085f, .05f), 1.15f, FLinearColor(1.15f, .5f, .42f)},
+		{FRotator(-40, 125, 0), 7.f, FLinearColor(1.f, .9f, .7f), 2.2f, .008f, .6f, .1f, FLinearColor(.5f, .5f, .44f), .55f, FLinearColor(1.3f, 1.6f, 2.f)},
 	};
 	const FMood& M = Moods[int32(Kind)];
 	Sun->SetRelativeRotation(M.Sun);

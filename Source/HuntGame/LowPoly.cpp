@@ -408,6 +408,9 @@ UStaticMesh* UHuntArt::Build(const FLowPoly& Data, FName MaterialName)
 	const FPolygonGroupID Leaves = Data.Cards.Num() ? NewGroup("M_Leaves") : FPolygonGroupID();
 	for (const FLowPoly::FCard& C : Data.Cards)
 	{
+		// Light gathers at the tips and on top. Underneath, and where blades leave the ground, it is darker and cooler.
+		const float Foot = FMath::Min(FMath::Min(C.P[0].Z, C.P[1].Z), FMath::Min(C.P[2].Z, C.P[3].Z)), Head = FMath::Max(FMath::Max(C.P[0].Z, C.P[1].Z), FMath::Max(C.P[2].Z, C.P[3].Z));
+		const bool bBlades = Foot < 12.f && Head - Foot > 40.f && C.N[0].Z > .8f;
 		FVertexInstanceID Ids[4];
 		for (int32 i = 0; i < 4; ++i)
 		{
@@ -418,7 +421,11 @@ UStaticMesh* UHuntArt::Build(const FLowPoly& Data, FName MaterialName)
 			const FVector Along = (C.P[1] - C.P[0]).GetSafeNormal();
 			Tangents[Ids[i]] = FVector3f((Along - C.N[i] * (Along | C.N[i])).GetSafeNormal(1e-4f, FVector::ForwardVector));
 			Signs[Ids[i]] = 1.f;
-			Cols[Ids[i]] = FVector4f(FLinearColor(C.Color));
+			const float Lit = bBlades ? float((C.P[i].Z - Foot) / (Head - Foot)) : Head - Foot < 12.f ? .75f : FMath::SmoothStep(-.75f, .85f, float(C.N[i].Z));
+			const float Snowy = FMath::SmoothStep(145.f, 185.f, float(C.Color.B));   // white animals hide in white bushes
+			const float Bright = FMath::Lerp(1.12f, FMath::Lerp(bBlades ? .58f : .7f, 1.13f, Lit), 1.f - .8f * Snowy), Warm = FMath::Lerp(-.05f, .04f, Lit);
+			auto Part = [Bright](uint8 V, float Tint) { return uint8(FMath::Clamp(FMath::RoundToInt32(V * Bright * (1.f + Tint)), 0, 255)); };
+			Cols[Ids[i]] = FVector4f(FLinearColor(FColor(Part(C.Color.R, Warm), Part(C.Color.G, Warm * .5f), Part(C.Color.B, -Warm), C.Color.A)));
 			UVs.Set(Ids[i], 0, C.UV[i]);
 		}
 		MD.CreateTriangle(Leaves, {Ids[0], Ids[1], Ids[2]});
@@ -935,6 +942,12 @@ UStaticMesh* UHuntArt::Mesh(FName Asked)
 	else if (N == TEXT("Hoofprint")) for (int32 S = -1; S <= 1; S += 2) M.Tube(FVector(-7, S * 4.5f, 1.5f), FVector(9, S * 3.2f, 1.5f), 4.2f, 1.6f, 5, FColor(54, 36, 26));
 	else if (N == TEXT("DartDrop")) { Mat = "M_Glow"; M.Blob(FVector(0, 0, 3), FVector(8, 8, 3), FColor(70, 210, 230), .2f, 1); }
 	else UE_LOG(LogHunt, Error, TEXT("Unknown mesh %s"), *N);
+
+	// Bark and stone have a relief of their own.
+	static const TCHAR* Barks[] = {TEXT("Maple"), TEXT("Pine"), TEXT("SnowPine"), TEXT("Acacia"), TEXT("Baobab"), TEXT("Cypress"), TEXT("Kapok"), TEXT("Palm"), TEXT("Log")};
+	static const TCHAR* Stones[] = {TEXT("Rock"), TEXT("SnowRock"), TEXT("Mound"), TEXT("Basalt"), TEXT("Pillar"), TEXT("RuinWall"), TEXT("Tower")};
+	for (const TCHAR* B : Barks) if (N.StartsWith(B)) Mat = "M_Bark";
+	for (const TCHAR* B : Stones) if (N.StartsWith(B) && !N.StartsWith(TEXT("Rocket"))) Mat = "M_Stone";
 
 	if (Look > 0) HuntLooks::Paint(M, N, Look);
 	if (bKeepShapes) { TArray<FVector>& Keep = Shapes.Add(Name); for (const FVector& P : M.Verts) Keep.Add(P); }

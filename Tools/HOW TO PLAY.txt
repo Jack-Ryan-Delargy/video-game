@@ -176,7 +176,7 @@ GROUNDHOG HILL
 Every map has its own bad weather that makes it hard for hunters to see.
 
 IF IT DOES NOT WORK
-- The main menu must say "version 14.2" for everyone. An older version cannot
+- The main menu must say "version 14.3" for everyone. An older version cannot
   join a newer one.
 - "Steam is not open": close the game, start Steam, open the game again.
 - Joining fails: check the code, check that everyone has the same version,

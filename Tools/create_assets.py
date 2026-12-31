@@ -11,7 +11,12 @@ mel = unreal.MaterialEditingLibrary
 P = unreal.MaterialProperty
 
 
+ONLY = [n for n in os.environ.get("HUNT_ONLY", "").split(",") if n]   # to redo a few materials quickly
+
+
 def material(name):
+    if ONLY and name not in ONLY:
+        return tools.create_asset("Unused_" + name, "/Game/Temp", unreal.Material, unreal.MaterialFactoryNew())
     path = "/Game/Art/" + name
     if lib.does_asset_exist(path):
         lib.delete_asset(path)
@@ -46,6 +51,8 @@ def custom(m, names, floats, x, y, code):
 
 
 def finish(m):
+    if m.get_name().startswith("Unused_"):
+        return
     mel.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
     mel.recompile_material(m)
     lib.save_loaded_asset(m)
@@ -63,11 +70,57 @@ for shiny, matte, prop, y in ((.22, .95, P.MP_ROUGHNESS, 250), (.6, .15, P.MP_SP
     mel.connect_material_property(mix, "", prop)
 finish(m)
 
+# Painted bark and stone, with a relief that catches the light. "height" is 0 in the cracks and 1 on top.
+NOISE = """struct F {
+  float h(float3 p) { p = frac(p * float3(.1031, .1030, .0973)); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+  float n(float3 p) { float3 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f); float2 e = float2(0, 1);
+    return lerp(lerp(lerp(h(i), h(i + e.yxx), f.x), lerp(h(i + e.xyx), h(i + e.yyx), f.x), f.y),
+      lerp(lerp(h(i + e.xxy), h(i + e.yxy), f.x), lerp(h(i + e.xyy), h(i + 1), f.x), f.y), f.z); }
+} f;
+float3 p = W + 20000;
+float near = saturate(1 - D / FAR);
+"""
+BARK = """float2 round = normalize(N.xy + 1e-4);
+float3 q = float3(round * 5.5 + 40, p.z / 95) + .35 * f.n(float3(round * 3 + 9, p.z / 40));
+float ridge = abs(f.n(q) - .5) * 2;
+float fine = f.n(float3(round * 17 + 70, p.z / 26));
+float height = saturate(smoothstep(.02, .34, ridge) * .8 + fine * .35);
+"""
+STONE = """float big = f.n(p / float3(46, 46, 20) + 2 * f.n(p / 70));
+float chip = smoothstep(.36, .5, f.n(p / 15 + 11));
+float height = saturate(big * .6 + chip * .28 + f.n(p / 5) * .16);
+"""
+RELIEF = """float3 dx = ddx(W), dy = ddy(W), n = normalize(N);
+float3 rx = cross(dy, n), ry = cross(n, dx);
+float det = dot(dx, rx), hx = ddx(height) * DEEP * near, hy = ddy(height) * DEEP * near;
+float3 slope = sign(det) * (hx * rx + hy * ry);
+return normalize(max(abs(det), 1e-5) * n - slope);"""
+for name, shape, far, deep, paint in (
+        ("M_Bark", BARK, "4200", "3.2", "c *= lerp(1, lerp(.5, 1.2, height), near * .85 + .15); c = lerp(c, c * float3(1.1, 1.02, .9), fine * near);"),
+        ("M_Stone", STONE, "4200", "2.2", "c *= lerp(1, lerp(.62, 1.16, height), near * .8 + .2);")):
+    m = material(name)
+    m.set_editor_property("tangent_space_normal", False)
+    start = NOISE.replace("FAR", far) + shape
+    colour = custom(m, ("C", "W", "N", "D"), 3, -200, 0, start + "float3 c = C; " + paint + " return c;")
+    relief = custom(m, ("W", "N", "D"), 3, -200, 400, start + RELIEF.replace("DEEP", deep))
+    mel.connect_material_expressions(vertex_colour(m), "", colour, "C")
+    where = mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -700, 200)
+    facing = mel.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -700, 300)
+    depth = mel.create_material_expression(m, unreal.MaterialExpressionPixelDepth, -700, 400)
+    for e in (colour, relief):
+        for source, pin in ((where, "W"), (facing, "N"), (depth, "D")):
+            mel.connect_material_expressions(source, "", e, pin)
+    mel.connect_material_property(colour, "", P.MP_BASE_COLOR)
+    mel.connect_material_property(relief, "", P.MP_NORMAL)
+    constant(m, .9, P.MP_ROUGHNESS)
+    constant(m, .2, P.MP_SPECULAR)
+    finish(m)
 # The same, with soft brush strokes and small blades of colour painted over the ground.
 m = material("M_Ground")
+m.set_editor_property("tangent_space_normal", False)
 paint = mel.create_material_expression(m, unreal.MaterialExpressionCustom, -200, 0)
 inputs = []
-for name in ("C", "W", "D"):
+for name in ("C", "W", "D", "N"):
     i = unreal.CustomInput()
     i.set_editor_property("input_name", name)
     inputs.append(i)
@@ -86,14 +139,27 @@ float blade = f.n(float2(q.x / 3.2, q.y / 15)) * f.n(p / 52 + 3);
 float3 c = C * (1 + .26 * (smoothstep(.42, .56, big) - .5));
 c *= 1 + .42 * near * smoothstep(.40, .52, blade);
 c *= 1 - .22 * near * smoothstep(.62, .70, f.n(float2(q.y / 4, q.x / 13) + 50));
-return c;""")
+float steep = smoothstep(.3, .55, 1 - N.z);
+c *= lerp(1, lerp(.66, 1.2, STEEPHEIGHT), steep * saturate(1.15 - D / 4200));
+return c;""".replace("STEEPHEIGHT", "saturate((f.n(float2(W.x + W.y * .7, W.z * 1.6) / 40 + 300) * .6 + f.n(float2(W.x - W.y, W.z * 2) / 13 + 300) * .4) * 1.4 - .2)"))
 mel.connect_material_expressions(vertex_colour(m), "", paint, "C")
 mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -700, 200), "", paint, "W")
 mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionPixelDepth, -700, 300), "", paint, "D")
+facing = mel.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -700, 400)
+mel.connect_material_expressions(facing, "", paint, "N")
 mel.connect_material_property(paint, "", P.MP_BASE_COLOR)
+# Cliffs and cave walls are rough stone, flat ground only a little uneven.
+relief = custom(m, ("W", "N", "D"), 3, -200, 400, NOISE.replace("FAR", "4200") + STONE +
+    "float steep = smoothstep(.3, .55, 1 - N.z); height = lerp(f.n(p / 11) * .3, height, steep);" + RELIEF.replace("DEEP", "3"))
+mel.connect_material_expressions(facing, "", relief, "N")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -700, 500), "", relief, "W")
+mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionPixelDepth, -700, 600), "", relief, "D")
+mel.connect_material_property(relief, "", P.MP_NORMAL)
 constant(m, .95, P.MP_ROUGHNESS)
 constant(m, .15, P.MP_SPECULAR)
 finish(m)
+if ONLY and set(ONLY) <= {"M_LowPoly", "M_Ground", "M_Bark", "M_Stone"}:
+    raise SystemExit
 
 m = material("M_Glow")
 colour = vertex_colour(m)

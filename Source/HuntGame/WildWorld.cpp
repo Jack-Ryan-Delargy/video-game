@@ -103,6 +103,11 @@ AWildWorld::AWildWorld()
 	Sun->SetAtmosphereSunLight(true);
 	Sun->DynamicShadowDistanceMovableLight = 9000.f;
 	Sun->DynamicShadowCascades = 4;
+	Sun->ContactShadowLength = .035f;            // plants touch the ground
+	Sun->SetEnableLightShaftBloom(true);        // rays between the trees
+	Sun->SetBloomScale(.09f);
+	Sun->SetBloomThreshold(.6f);
+	Sun->SetBloomTint(FColor(255, 214, 160));
 
 	Atmosphere = CreateDefaultSubobject<USkyAtmosphereComponent>("Atmosphere");
 	Atmosphere->SetupAttachment(RootComponent);
@@ -129,6 +134,9 @@ AWildWorld::AWildWorld()
 	Post->Settings.AutoExposureBias = .45f;
 	Post->Settings.bOverride_VignetteIntensity = true;
 	Post->Settings.VignetteIntensity = .3f;
+	Post->Settings.bOverride_AmbientOcclusionIntensity = Post->Settings.bOverride_AmbientOcclusionRadius = true;
+	Post->Settings.AmbientOcclusionIntensity = .65f;
+	Post->Settings.AmbientOcclusionRadius = 110.f;
 
 	FireLight = CreateDefaultSubobject<UPointLightComponent>("FireLight");
 	FireLight->SetupAttachment(RootComponent);
