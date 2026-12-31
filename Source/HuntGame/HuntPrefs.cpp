@@ -23,7 +23,7 @@ const FString& HuntPrefs::File()
 			for (const TCHAR* Part : {TEXT("HuntGame"), TEXT("HuntKeys")})   // from older versions, which kept them in the game's folder
 			{
 				GConfig->SetString(Part, TEXT("Made"), TEXT("14"), Mine);
-				if (const FConfigSection* Old = GConfig->GetSectionPrivate(Part, false, true, GGameUserSettingsIni))
+				if (const FConfigSection* Old = GConfig->GetSection(Part, false, GGameUserSettingsIni))
 					for (const auto& Row : *Old) GConfig->SetString(Part, *Row.Key.ToString(), *Row.Value.GetValue(), Mine);
 			}
 			GConfig->Flush(false, Mine);

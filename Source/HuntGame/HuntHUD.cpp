@@ -24,7 +24,7 @@
 #include "Rendering/SlateRenderer.h"
 #include "Styling/CoreStyle.h"
 
-static const FLinearColor HudCream(1.f, .87f, .66f), HuntOrange(1.f, .24f, .03f), DeerGreen(.36f, .74f, .12f), Blue(.12f, .68f, .9f), Dim(.56f, .44f, .31f), Gold(1.f, .58f, .06f), Ink(.012f, .006f, .004f);
+static const FLinearColor HudCream(1.f, .87f, .66f), HuntOrange(1.f, .24f, .03f), DeerGreen(.36f, .74f, .12f), Blue(.12f, .68f, .9f), HudDim(.56f, .44f, .31f), Gold(1.f, .58f, .06f), Ink(.012f, .006f, .004f);
 
 AHuntHUD::AHuntHUD()
 {
@@ -149,7 +149,7 @@ void AHuntHUD::Slot(float X, float Y, EIcon Which, const FString& KeyName, const
 	Icon(Which, X + (Count < 0 ? 56 : 46), Y + (Count < 0 ? 53 : 46), Count < 0 ? 76 : 60, bReady ? Color : FLinearColor(.17f, .13f, .11f));
 	if (Ready < 1.f) Bar(X + 14, Y + 82, 84, 18, Ready, Blue);
 	if (Count >= 0) Text(FString::Printf(TEXT("x%d"), Count), X + 66, Y + 62, 19, HudCream);
-	Text(Label, X + 56, Y - 30, 14, bReady ? HudCream : Dim, true);
+	Text(Label, X + 56, Y - 30, 14, bReady ? HudCream : HudDim, true);
 	const float Long = FMath::Max(40.f, Wide(KeyName, 15.2f, true) + 22.4f);
 	Key(KeyName, X + 56 - Long * .5f, Y + 100, 40);
 }
@@ -205,7 +205,7 @@ void AHuntHUD::DrawPause()
 	if (Cast<AHuntPlayerController>(PlayerOwner)->bKeys) return;
 	const float Y = bHost ? 8 : 380, X = W * .5f - 340;
 	Board(X - 60, Y, 800, bHost ? 632 : 310);
-	Text(TEXT("The game goes on while this is open"), W * .5f, Y + 34, 16, Dim, true);
+	Text(TEXT("The game goes on while this is open"), W * .5f, Y + 34, 16, HudDim, true);
 	DrawTurning(Y + 78);
 	float Y1 = Y + (bHost ? 192 : 204);
 	if (bHost)
@@ -217,7 +217,7 @@ void AHuntHUD::DrawPause()
 			const bool bHere = EWild(i) == AWildWorld::Kind;
 			const float X1 = X + 10 + (i % 2) * 350, Y2 = Y1 + 38 + (i / 2) * 76;
 			Key(FString::FromInt(i + 1), X1, Y2, 50);
-			Icon(Sp.Icon, X1 + 86, Y2 + 25, 52, bHere ? Dim : DeerGreen);
+			Icon(Sp.Icon, X1 + 86, Y2 + 25, 52, bHere ? HudDim : DeerGreen);
 			Text(Sp.MapTitle, X1 + 120, Y2 + 10, 19, HudCream);
 		}
 		Y1 += 38 + (WildCount + 1) / 2 * 76 + 2;
@@ -256,15 +256,15 @@ void AHuntHUD::DrawScores(float Y)
 	const float X = W * .5f - 410.f;
 	const float Row = FMath::Min(50.f, 400.f / FMath::Max(1, All.Num())), Fit = Row / 50.f, Size = FMath::Max(14.f, 19.f * Fit);   // twelve still fit above the text at the bottom
 	Board(X - 50, Y, 920, 130 + All.Num() * Row);
-	Text(TEXT("Player"), X + 52, Y + 36, 16, Dim);
-	Text(TEXT("Catches"), X + 480, Y + 36, 16, Dim, true); Text(TEXT("Rescues"), X + 610, Y + 36, 16, Dim, true); Text(TEXT("Points"), X + 740, Y + 36, 16, Dim, true);
+	Text(TEXT("Player"), X + 52, Y + 36, 16, HudDim);
+	Text(TEXT("Catches"), X + 480, Y + 36, 16, HudDim, true); Text(TEXT("Rescues"), X + 610, Y + 36, 16, HudDim, true); Text(TEXT("Points"), X + 740, Y + 36, 16, HudDim, true);
 	Y += 78;
 	for (const AHuntPlayerState* P : All)
 	{
 		const bool bHunter = P->Team == EHuntTeam::Hunters, bMe = P == PlayerOwner->PlayerState;
 		if (bMe) Pill(X - 16, Y - 3 * Fit, 850, 46 * Fit, 1.f);
 		const FLinearColor Side = bHunter ? HuntOrange : DeerGreen;
-		if (P->Team != EHuntTeam::None) Icon(bHunter ? EIcon::Hunter : Beast(), X + 20, Y + 20 * Fit, 44 * Fit, P->bOut ? Dim : Side);
+		if (P->Team != EHuntTeam::None) Icon(bHunter ? EIcon::Hunter : Beast(), X + 20, Y + 20 * Fit, 44 * Fit, P->bOut ? HudDim : Side);
 		Text(P->GetPlayerName().Left(22) + (P->bOut ? FString(P->bSoup ? TEXT("  (soup)") : TEXT("  (out)")) : FString()), X + 52, Y + 5 * Fit, Size, bMe ? FLinearColor::White : HudCream);
 		Text(FString::FromInt(P->Catches), X + 480, Y + 5 * Fit, Size, HudCream, true); Text(FString::FromInt(P->Rescues), X + 610, Y + 5 * Fit, Size, HudCream, true); Text(FString::FromInt(P->Points), X + 740, Y + 5 * Fit, Size, Gold, true);
 		Y += Row;
@@ -284,7 +284,7 @@ void AHuntHUD::DrawLobby()
 		Icon(Beast(), W * .5f, 380, 190, DeerGreen);
 		Text(WildRig::Species(AWildWorld::Kind).MapTitle, W * .5f, 500, 58, HudCream, true);
 		if (GS->Playlist.Num()) Text(FString::Printf(TEXT("Round %d of %d"), GS->PlayPos + 1, GS->Playlist.Num()), W * .5f, 596, 27, Gold, true);
-		Text(FString::Printf(TEXT("Starting as soon as everyone is here (%d so far)"), Here), W * .5f, 660, 20, Dim, true);
+		Text(FString::Printf(TEXT("Starting as soon as everyone is here (%d so far)"), Here), W * .5f, 660, 20, HudDim, true);
 		return;
 	}
 	const float Logo = FMath::Min(600.f, W - 1380.f);
@@ -296,7 +296,7 @@ void AHuntHUD::DrawLobby()
 	float Y = 152;
 	int32 InCamp = 0, Seat = 0;
 	for (const APlayerState* P : GS->PlayerArray) InCamp += Cast<AHuntPlayerState>(P) && !P->IsABot();
-	Text(FString::Printf(TEXT("%d of 12"), InCamp), 640 - Wide(TEXT("12 of 12"), 19, true), 78, 19, Dim);
+	Text(FString::Printf(TEXT("%d of 12"), InCamp), 640 - Wide(TEXT("12 of 12"), 19, true), 78, 19, HudDim);
 	for (APlayerState* P : GS->PlayerArray)
 	{
 		const AHuntPlayerState* HP = Cast<AHuntPlayerState>(P);
@@ -317,21 +317,21 @@ void AHuntHUD::DrawLobby()
 		if (HP->Wish == EHuntTeam::None) { Icon(EIcon::Hunter, 128, Y + 19, 36, HuntOrange); Icon(Beast(), 162, Y + 19, 36, DeerGreen); }
 		else Icon(HP->Wish == EHuntTeam::Hunters ? EIcon::Hunter : Beast(), 145, Y + 19, 46, HP->Wish == EHuntTeam::Hunters ? HuntOrange : DeerGreen);
 		Text(HP->GetPlayerName().Left(20), 194, Y + 4, 20, HudCream);
-		Text(HP->Wish == EHuntTeam::Hunters ? TEXT("Hunter") : HP->Wish == EHuntTeam::Animals ? TEXT("Animal") : TEXT("Either"), 530, Y + 6, 17, Dim);
+		Text(HP->Wish == EHuntTeam::Hunters ? TEXT("Hunter") : HP->Wish == EHuntTeam::Animals ? TEXT("Animal") : TEXT("Either"), 530, Y + 6, 17, HudDim);
 		Y += 48;
 	}
 	const int32 Total = GS->NextPlayers(), Hunt = GS->HuntersFor(Total);
 	Text(FString::Printf(TEXT("Next round: %d %s against %d %s"), Hunt, Hunt == 1 ? TEXT("hunter") : TEXT("hunters"), Total - Hunt, Total - Hunt == 1 ? TEXT("animal") : TEXT("animals")), 370, 446, 17, Gold, true);
 	if (!GS->HostAddress.IsEmpty())
 	{
-		Text(GS->HostAddress.Contains(TEXT(".")) ? TEXT("Friends on the same Wi-Fi can join at") : TEXT("Friends can join with this code"), 370, 490, 15, Dim, true);
+		Text(GS->HostAddress.Contains(TEXT(".")) ? TEXT("Friends on the same Wi-Fi can join at") : TEXT("Friends can join with this code"), 370, 490, 15, HudDim, true);
 		Text(GS->HostAddress, 370, 512, GS->HostAddress.Contains(TEXT(".")) ? 20 : 28, Blue, true);
 	}
 
 	Board(W - 670, 34, 600, 560);
 	const FSpecies& Here = WildRig::Species(AWildWorld::Kind);
 	Icon(Here.Icon, W - 590, 102, 74, DeerGreen);
-	Text(Here.MapTitle, W - 540, 68, 27, HudCream); Text(Here.Name, W - 538, 106, 17, Dim);
+	Text(Here.MapTitle, W - 540, 68, 27, HudCream); Text(Here.Name, W - 538, 106, 17, HudDim);
 	const TCHAR* Wish = !Me || Me->Wish == EHuntTeam::None ? TEXT("Either team") : Me->Wish == EHuntTeam::Hunters ? TEXT("Hunters") : TEXT("Animals");
 	const float X = W - 620, KeyCol = 130;
 	const bool bList = GS->Playlist.Num() > 0;
@@ -343,8 +343,8 @@ void AHuntHUD::DrawLobby()
 	if (bHost) { Key(TEXT("Enter"), X, 196, 58); Text(GS->StartsAt ? TEXT("Start now") : bList ? TEXT("Start the playlist") : TEXT("Start the round"), X + KeyCol, 206, 25, HuntOrange); }
 	else if (!GS->StartsAt) Text(TEXT("Waiting for the host to start"), X, 206, 23, HuntOrange);
 	float Y1 = 274;
-	Key(KeyFor(EAct::Team), X, Y1, 54); Text(TEXT("Play as"), X + KeyCol, Y1 + 10, 20, HudCream); Text(Wish, X + 290, Y1 + 10, 20, !Me || Me->Wish == EHuntTeam::None ? Dim : Me->Wish == EHuntTeam::Hunters ? HuntOrange : DeerGreen);
-	if (bHost && !bList) { Key(TEXT("M"), W - 172, 74, 54); Text(TEXT("Next map"), W - 145, 130, 13, Dim, true); }
+	Key(KeyFor(EAct::Team), X, Y1, 54); Text(TEXT("Play as"), X + KeyCol, Y1 + 10, 20, HudCream); Text(Wish, X + 290, Y1 + 10, 20, !Me || Me->Wish == EHuntTeam::None ? HudDim : Me->Wish == EHuntTeam::Hunters ? HuntOrange : DeerGreen);
+	if (bHost && !bList) { Key(TEXT("M"), W - 172, 74, 54); Text(TEXT("Next map"), W - 145, 130, 13, HudDim, true); }
 	Y1 += 66;
 	if (AWildWorld::Kind == EWild::Forest)
 	{
@@ -353,7 +353,7 @@ void AHuntHUD::DrawLobby()
 		Y1 += 66;
 	}
 	if (bHost) Key(TEXT("B"), X, Y1, 54);
-	Text(TEXT("Computers"), X + KeyCol, Y1 + 10, 20, HudCream); Text(GS->bBots ? TEXT("On") : TEXT("Off"), X + 290, Y1 + 10, 20, GS->bBots ? DeerGreen : Dim);
+	Text(TEXT("Computers"), X + KeyCol, Y1 + 10, 20, HudCream); Text(GS->bBots ? TEXT("On") : TEXT("Off"), X + 290, Y1 + 10, 20, GS->bBots ? DeerGreen : HudDim);
 	Y1 += 66;
 	Key(TEXT("Esc"), X, Y1, 54); Text(TEXT("Back to the menu"), X + KeyCol, Y1 + 10, 20, HudCream);
 }
@@ -405,7 +405,7 @@ void AHuntHUD::DrawAim(const AHunterCharacter* Hunter)
 	}
 	else
 	{
-		const FLinearColor C = R < 1.f ? Dim.CopyWithNewOpacity(.55f) : FLinearColor(1, 1, 1, .95f);
+		const FLinearColor C = R < 1.f ? HudDim.CopyWithNewOpacity(.55f) : FLinearColor(1, 1, 1, .95f);
 		for (const FVector2D& D : {FVector2D(1, 0), FVector2D(-1, 0), FVector2D(0, 1), FVector2D(0, -1)})
 		{
 			Line(Middle + D * 8, Middle + D * 21, 5.5f, FLinearColor(.01f, .006f, .004f, C.A * .8f));
@@ -452,9 +452,9 @@ void AHuntHUD::DrawRound()
 		{
 			Shade(0, 0, W, 84, FLinearColor(.008f, .004f, .003f)); Shade(0, 830, W, H - 830, FLinearColor(.008f, .004f, .003f));
 			Text(TEXT("The animals are hiding"), Mid, 850, 40, HudCream, true);
-			Text(AHideShow::Title, Mid, 28, 27, Dim, true);
+			Text(AHideShow::Title, Mid, 28, 27, HudDim, true);
 			Text(FString::FromInt(Left), Mid, 906, 74, HuntOrange, true);
-			Text(TEXT("Head: asleep in one dart.  Body: two darts.  Foot: a limp.  Carry caged animals to the pot!"), Mid, 1022, 19, Dim, true);
+			Text(TEXT("Head: asleep in one dart.  Body: two darts.  Foot: a limp.  Carry caged animals to the pot!"), Mid, 1022, 19, HudDim, true);
 			return;
 		}
 		if (Hunter->ShotsOf(Hunter->InHand) > 0 && !Hunter->Carried && !Hunter->IsDazed()) DrawAim(Hunter);
@@ -617,7 +617,7 @@ void AHuntHUD::DrawRound()
 			Text(TEXT("Steal it!"), P.X / S, P.Y / S, 15, HuntOrange, true);
 		}
 		if (Deer->Kind == EWild::Ruins && Deer->GetCharacterMovement()->IsFalling() && Deer->CanAct() && !Deer->IsHurt() && Deer->GlideLeft > 0.f && Deer->WingsWait() <= 0.f) { Prompt(KeyFor(EAct::Jump), TEXT("Hold to glide"), 800); Bar(Mid - 110, 868, 220, 24, Deer->GlideLeft / AAnimalCharacter::GlideSeconds, DeerGreen); }
-		else if (Deer->Kind == EWild::Ruins && Deer->WingsWait() > 0.f && Deer->State == EAnimalState::Free) { Text(TEXT("Your wings are resting"), Mid, 840, 15, Dim, true); Bar(Mid - 110, 868, 220, 24, 1.f - Deer->WingsWait() / FMath::Max(1.f, Deer->WingsRest), Blue); }
+		else if (Deer->Kind == EWild::Ruins && Deer->WingsWait() > 0.f && Deer->State == EAnimalState::Free) { Text(TEXT("Your wings are resting"), Mid, 840, 15, HudDim, true); Bar(Mid - 110, 868, 220, 24, 1.f - Deer->WingsWait() / FMath::Max(1.f, Deer->WingsRest), Blue); }
 		if (Deer->IsDressed()) Banner(TEXT("Wrong costume! You are stuck in it for a moment."), 660, 24, HuntOrange, EIcon::Hunter);
 		else if (Deer->Gun) Banner(FString::Printf(TEXT("%s (%d)"), Deer->Gun == 2 ? TEXT("You have a dart gun! One shot, and it kicks") : TEXT("Empty! Throw it at a hunter"), FMath::Max(0, FMath::CeilToInt32(Deer->GunSlipsAt - Deer->ServerNow()))), 660, 24, HuntOrange, EIcon::Aim);
 		if (GS->Phase == EHuntPhase::Hide && Deer->Kind == EWild::Forest) Prompt(KeyFor(EAct::Special), Deer->Trick == ETrick::Bush ? TEXT("Swap your trick for the mega bounce") : TEXT("Swap your trick for the bush costume"), 300);
@@ -682,11 +682,11 @@ void AHuntHUD::DrawRound()
 		const AAnimalCharacter* Soup = nullptr;
 		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->State == EAnimalState::Cooking) Soup = *It;
 		if (Soup && Soup != Deer) Marker(Pot, EIcon::Food, FString::Printf(TEXT("%s %d:%02d"), Hunter ? TEXT("Soup in") : TEXT("Save your friend!"), FMath::Max(0, FMath::CeilToInt32(Soup->CookedAt - Me->ServerNow())) / 60, FMath::Max(0, FMath::CeilToInt32(Soup->CookedAt - Me->ServerNow())) % 60), HuntOrange);
-		else if (Hunter && !Soup) Marker(Pot, EIcon::Food, bBroken ? FString::Printf(TEXT("Broken (%d)"), FMath::CeilToInt32(GS->PotFixedAt - Me->ServerNow())) : FString(TEXT("Pot")), Hunter->Carried ? HuntOrange : Dim);
+		else if (Hunter && !Soup) Marker(Pot, EIcon::Food, bBroken ? FString::Printf(TEXT("Broken (%d)"), FMath::CeilToInt32(GS->PotFixedAt - Me->ServerNow())) : FString(TEXT("Pot")), Hunter->Carried ? HuntOrange : HudDim);
 		if (Deer && !Soup && !bBroken && Deer->State == EAnimalState::Free && !Deer->bPicking && !Deer->IsBeast() && (GS->Phase == EHuntPhase::Hunt || bFinal) && Deer->ServerNow() > GS->PotFixedAt + AHuntGameState::PotRest)
 		{
 			if (Deer->CanSabotage()) Prompt(KeyFor(EAct::Interact), TEXT("Knock over the cooking pot"), 620);
-			else if (!GS->IsFull(PS) && (!Lunch || !Lunch->bServed || Lunch->Thief || FVector::Dist2D(World->PotSpot(), Deer->GetActorLocation()) < 4000.f)) Marker(Pot, EIcon::Food, FString::Printf(TEXT("Break the pot  +%d"), FMath::RoundToInt32(AHuntGameState::PotPays * GS->FoodRate)), Dim);
+			else if (!GS->IsFull(PS) && (!Lunch || !Lunch->bServed || Lunch->Thief || FVector::Dist2D(World->PotSpot(), Deer->GetActorLocation()) < 4000.f)) Marker(Pot, EIcon::Food, FString::Printf(TEXT("Break the pot  +%d"), FMath::RoundToInt32(AHuntGameState::PotPays * GS->FoodRate)), HudDim);
 		}
 		if (Hunter && Hunter->Carried && bBroken) Banner(FString::Printf(TEXT("An animal broke the pot! Fix it, or wait %d"), FMath::CeilToInt32(GS->PotFixedAt - Me->ServerNow())), 740, 22, HuntOrange, EIcon::Food);
 		else if (Hunter && Hunter->Carried && !Me->FindInteractTarget()) Banner(Soup ? TEXT("The pot is full. Wait for it!") : TEXT("Take it to the pot. One hit and it gets away!"), 740, 22, Gold, EIcon::Food);
@@ -729,14 +729,14 @@ void AHuntHUD::DrawObjective(const AHuntCharacter* Me)
 		else { Main = TEXT("Catch every animal"); More = bParts ? FString::Printf(TEXT("They fix your truck: %d of %d parts"), GS->PartsIn, AHuntGameState::EscapeParts) : FString(TEXT("If one stays free, they win")); if (bParts) Done = float(GS->PartsIn) / AHuntGameState::EscapeParts; }
 		if (bHold) Marker(Truck, EIcon::Key, bHeld ? TEXT("Alarm!") : TEXT("Your truck"), bHeld ? HuntOrange : Gold);
 		if (bParts) for (TActorIterator<AEscapePart> It(GetWorld()); It; ++It)
-			if (FVector::Dist2D(It->GetActorLocation(), Me->GetActorLocation()) < AEscapePart::SeenFrom && !(IsValid(It->Carrier) && (It->Carrier->IsInHole() || It->Carrier->IsDigging() || It->Carrier->IsDiving()))) Marker(It->GetActorLocation() + FVector(0, 0, 140), EIcon::Star, It->IsFree() ? TEXT("Truck part") : TEXT("Part thief!"), It->IsFree() ? Dim : HuntOrange);
+			if (FVector::Dist2D(It->GetActorLocation(), Me->GetActorLocation()) < AEscapePart::SeenFrom && !(IsValid(It->Carrier) && (It->Carrier->IsInHole() || It->Carrier->IsDigging() || It->Carrier->IsDiving()))) Marker(It->GetActorLocation() + FVector(0, 0, 140), EIcon::Star, It->IsFree() ? TEXT("Truck part") : TEXT("Part thief!"), It->IsFree() ? HudDim : HuntOrange);
 	}
 	const float Beat = bHeld ? .5f + .5f * FMath::Sin(Now * 9.f) : 0.f, X = 34, Y = 12, Room = 340.f;
 	Board(X, Y, 452, Done >= 0.f ? 156 : 124);
 	Icon(bHold || bParts ? EIcon::Key : Hunter ? EIcon::Aim : EIcon::Bush, X + 50, Y + 60, 62, FMath::Lerp(Gold, HuntOrange, Beat));
-	Text(TEXT("Objective"), X + 92, Y + 18, 13, Dim);
+	Text(TEXT("Objective"), X + 92, Y + 18, 13, HudDim);
 	Text(Main, X + 92, Y + 37, FMath::Clamp(22.f * Room / FMath::Max(1.f, Wide(Main, 22, true)), 14.f, 22.f), FMath::Lerp(HudCream, HuntOrange, Beat));
-	Text(More, X + 92, Y + 74, FMath::Clamp(15.f * Room / FMath::Max(1.f, Wide(More, 15, true)), 11.f, 15.f), Dim);
+	Text(More, X + 92, Y + 74, FMath::Clamp(15.f * Room / FMath::Max(1.f, Wide(More, 15, true)), 11.f, 15.f), HudDim);
 	if (Done >= 0.f) Bar(X + 92, Y + 106, Room - 10.f, 26, Done, Hunter ? HuntOrange : DeerGreen);
 }
 
@@ -755,14 +755,14 @@ void AHuntHUD::DrawBeast(const AHuntCharacter* Me, const AAnimalCharacter* Deer)
 	const float X = Mid + 150, Y = 18;
 	const bool bLoose = GS->BeastStage == EBeast::Loose && It, bFull = GS->BeastMeter >= 1.f;
 	Board(X, Y, 310, 94);
-	Icon(Sp.Icon, X + 52, Y + 47, 72, GS->BeastStage == EBeast::Done ? Dim : bLoose ? FMath::Lerp(HuntOrange, Red, Beat) : bFull ? FMath::Lerp(Gold, HuntOrange, Beat) : HudCream);
+	Icon(Sp.Icon, X + 52, Y + 47, 72, GS->BeastStage == EBeast::Done ? HudDim : bLoose ? FMath::Lerp(HuntOrange, Red, Beat) : bFull ? FMath::Lerp(Gold, HuntOrange, Beat) : HudCream);
 	if (bLoose)
 	{
 		Text(It->State == EAnimalState::Asleep ? FString(TEXT("Asleep!")) : FString::Printf(TEXT("%s: %d"), *Name, FMath::Max(0, FMath::CeilToInt32(It->BeastEnds - Now))), X + 94, Y + 14, 19, HuntOrange);
 		Bar(X + 94, Y + 46, 190, 28, It->DartsAll ? float(It->DartsLeft) / It->DartsAll : 0.f, Red);
 	}
-	else if (GS->BeastStage == EBeast::Filling && GS->BeastCount && Now < GS->BeastFrom) { Text(Name, X + 94, Y + 14, 19, Dim); Text(FString::Printf(TEXT("Once more, from %d s on"), FMath::CeilToInt32(GS->BeastFrom - Now)), X + 94, Y + 46, 15, Dim); }
-	else if (GS->BeastStage == EBeast::Done) { Text(Name, X + 94, Y + 14, 19, Dim); Text(TEXT("Gone for this round"), X + 94, Y + 46, 15, Dim); }
+	else if (GS->BeastStage == EBeast::Filling && GS->BeastCount && Now < GS->BeastFrom) { Text(Name, X + 94, Y + 14, 19, HudDim); Text(FString::Printf(TEXT("Once more, from %d s on"), FMath::CeilToInt32(GS->BeastFrom - Now)), X + 94, Y + 46, 15, HudDim); }
+	else if (GS->BeastStage == EBeast::Done) { Text(Name, X + 94, Y + 14, 19, HudDim); Text(TEXT("Gone for this round"), X + 94, Y + 46, 15, HudDim); }
 	else
 	{
 		Text(GS->BeastStage == EBeast::Choosing ? TEXT("Waking up...") : TEXT("Beast meter"), X + 94, Y + 14, 19, bFull ? Gold : HudCream);
@@ -839,7 +839,7 @@ void AHuntHUD::DrawWatch(const AAnimalCharacter* Mine)
 		const float Long = FMath::Max(330.f, Wide(Name, 26, true) + 150.f), X = W * .5f - Long * .5f;
 		Board(X - 40, 900, Long + 80, 124);
 		Icon(bHunter ? EIcon::Hunter : Face(Cast<AAnimalCharacter>(Watched)), X + 40, 962, 74, bHunter ? HuntOrange : DeerGreen);
-		Text(TEXT("Watching"), X + 94, 922, 15, Dim);
+		Text(TEXT("Watching"), X + 94, 922, 15, HudDim);
 		Text(Name, X + 94, 944, 26, HudCream);
 		float X1 = W * .5f - 212;
 		X1 += Key(KeyFor(EAct::Fire), X1, 1032, 40) + 10; Text(TEXT("Next"), X1, 1039, 16, HudCream); X1 += 80;
@@ -969,7 +969,7 @@ void AHuntHUD::DrawCage(const AAnimalCharacter* Deer)
 		else { const FString Name = KeyFor(EAct(int32(EAct::Forward) + Deer->Moves[i])); Key(Name, X - FMath::Max(48.f, Wide(Name, 18.f, true) + 27.f) * .5f, Y + 68, 48); }
 	}
 	if (Deer->MoveAt > 0) Bar(Mid - 160, Y + 142, 320, 24, FMath::Clamp((Deer->MovesEnd - Now) / AAnimalCharacter::MovesSeconds, 0.f, 1.f), Gold);
-	else Text(bMissed ? TEXT("Clang! Start again") : TEXT("Press these keys in order"), Mid + Shake, Y + 144, 17, bMissed ? HuntOrange : Dim, true);
+	else Text(bMissed ? TEXT("Clang! Start again") : TEXT("Press these keys in order"), Mid + Shake, Y + 144, 17, bMissed ? HuntOrange : HudDim, true);
 	const int32 All = AAnimalCharacter::BoltsAlone;
 	for (int32 i = 0; i < All; ++i) Icon(EIcon::Lock, Mid + (i - (All - 1) * .5f) * 56, Y + 200, 48, i < Deer->Bolts ? DeerGreen : FLinearColor(.17f, .13f, .1f));
 }
@@ -984,7 +984,7 @@ void AHuntHUD::DrawFame(bool bPodium)
 	Board(X, Y, 440, High);
 	Text(FString::Printf(TEXT("+%d fame"), PC->FameWon), X + 30, Y + 18, 22, Gold);
 	for (int32 i = 0; i < Lines; ++i) Text(PC->NewLooks[i], X + 30, Y + 54 + i * 38, 18, DeerGreen);
-	Text(Next ? FString::Printf(TEXT("Next look: %d of %d"), Have, Next) : FString(TEXT("You have every look")), X + 30, Y + High - 50, 15, Dim);
+	Text(Next ? FString::Printf(TEXT("Next look: %d of %d"), Have, Next) : FString(TEXT("You have every look")), X + 30, Y + High - 50, 15, HudDim);
 }
 
 /** What the tutorial wants now, and where. */
@@ -1006,8 +1006,8 @@ void AHuntHUD::DrawLesson(const AHuntLesson* Lesson)
 	Icon(Task.bHunter ? EIcon::Hunter : EIcon::Deer, X + 78, Y + High * .5f, 92, Side);
 	Text(Task.Title, X + 146, Y + 26, 28, Side);
 	for (int32 i = 0; i < Lines.Num(); ++i) Text(Lines[i], X + 146, Y + 70 + i * 32, 20, HudCream);
-	Text(Lesson->IsOver() ? TEXT("Press Enter to go back to the menu") : TEXT("Enter: skip this"), X + 146, Y + High - 44, 15, Lesson->IsOver() ? Gold : Dim);
-	Text(FString::Printf(TEXT("%d of %d"), Lesson->At + 1, AHuntLesson::Tasks().Num()), X + Long - 110, Y + 32, 16, Dim);
+	Text(Lesson->IsOver() ? TEXT("Press Enter to go back to the menu") : TEXT("Enter: skip this"), X + 146, Y + High - 44, 15, Lesson->IsOver() ? Gold : HudDim);
+	Text(FString::Printf(TEXT("%d of %d"), Lesson->At + 1, AHuntLesson::Tasks().Num()), X + Long - 110, Y + 32, 16, HudDim);
 	if (Done < 1.1f) { const float Pop = 1.f + .5f * FMath::Square(FMath::Max(0.f, 1.f - Done * 4.f)); Icon(EIcon::Star, W * .5f, 330, 120 * Pop, Gold); Text(TEXT("Done!"), W * .5f, 396, 34 * Pop, Gold, true); return; }
 	FVector Where;
 	if (Lesson->Spot(Where)) Marker(Where, EIcon::Star, TEXT("Here"), Gold);
@@ -1029,7 +1029,7 @@ void AHuntHUD::DrawAwards()
 		const float Long = FMath::Max(Wide(Name, i ? 20 : 26, true), 110.f) + 56.f;
 		Pill(P.X / S - Long * .5f, P.Y / S - 14, Long, 72, 1.f);
 		Text(Name, P.X / S, P.Y / S - 6, i ? 20 : 26, i ? HudCream : Gold, true);
-		Text(GS->Podium[i].Detail, P.X / S, P.Y / S + (i ? 22 : 30), 15, Dim, true);
+		Text(GS->Podium[i].Detail, P.X / S, P.Y / S + (i ? 22 : 30), 15, HudDim, true);
 	}
 	// One award after the other
 	const float Age = APodium::Seconds - (GS->SecondsLeft() - 9.f);
@@ -1043,7 +1043,7 @@ void AHuntHUD::DrawAwards()
 		Icon(A.bHunter ? EIcon::Hunter : Beast(), X + 82, Y + 78, 80, A.bHunter ? HuntOrange : DeerGreen);
 		Text(A.Title, X + 140, Y + 26, 25, Gold);
 		Text(A.Who.Left(24), X + 140, Y + 66, 20, HudCream);
-		Text(A.Detail, X + 140, Y + 100, 15, Dim);
+		Text(A.Detail, X + 140, Y + 100, 15, HudDim);
 	}
 }
 
@@ -1059,5 +1059,5 @@ void AHuntHUD::DrawLock(const AAnimalCharacter* Deer)
 	Box("T_BarFill", X + (Deer->PickZone - Deer->PickWidth() * .5f) * Long, Y + 3, Deer->PickWidth() * Long, 30, 12, .25f, DeerGreen);
 	Box("T_BarFill", X + Deer->PickMarker() * Long - 7, Y - 14, 14, 64, 7, .25f, FLinearColor::White);
 	for (int32 i = 0; i < Deer->PinsNeeded(); ++i) Icon(EIcon::Lock, Mid - (Deer->PinsNeeded() - 1) * 30 + i * 60, Y + 84, 54, i < Deer->Pin ? DeerGreen : FLinearColor(.17f, .13f, .1f));
-	Key(KeyFor(EAct::Jump), X + Long - 96, Y + 66, 38); Text(TEXT("Stop"), X + Long - 148, Y + 72, 15, Dim);
+	Key(KeyFor(EAct::Jump), X + Long - 96, Y + 66, 38); Text(TEXT("Stop"), X + Long - 148, Y + 72, 15, HudDim);
 }
