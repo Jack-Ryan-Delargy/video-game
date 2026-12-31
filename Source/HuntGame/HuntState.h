@@ -50,7 +50,7 @@ class AHuntPlayerState : public APlayerState
 {
 	GENERATED_BODY()
 public:
-	AHuntPlayerState() { NetUpdateFrequency = 10.f; }
+	AHuntPlayerState() { SetNetUpdateFrequency(10.f); }
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	void AddPoints(int32 N) { Points += N; }
 	/** Into the purse of this player's team, or of the player. */

@@ -31,7 +31,7 @@ void AHuntGameMode::FillBeast(AAnimalCharacter* Who, float Part)
 	const float Before = GS->BeastMeter;
 	GS->BeastMeter = FMath::Min(1.f, Before + Part);
 	P->BeastFill += Part;
-	UE_LOG(LogHunt, Log, TEXT("Meter: +%d%% from %s, now %d%% at %d s"), FMath::RoundToInt(Part * 100), *P->GetPlayerName(), FMath::RoundToInt(GS->BeastMeter * 100), FMath::RoundToInt(GS->RoundEnds - GS->GetServerWorldTimeSeconds()));
+	UE_LOG(LogHunt, Log, TEXT("Meter: +%d%% from %s, now %d%% at %d s"), FMath::RoundToInt32(Part * 100), *P->GetPlayerName(), FMath::RoundToInt32(GS->BeastMeter * 100), FMath::RoundToInt32(GS->RoundEnds - GS->GetServerWorldTimeSeconds()));
 	if (Before < 1.f && GS->BeastMeter >= 1.f && GS->GetServerWorldTimeSeconds() < GS->BeastFrom) GS->Announce(FString::Printf(TEXT("The beast meter is full! The %s comes soon"), *BeastName(AWildWorld::Kind)), "S_Horn");
 }
 
@@ -82,7 +82,7 @@ void AHuntGameMode::AnswerBeast(APlayerState* Who, bool bYes)
 	if (!Beast) return;
 	int32 Hunters = 0;
 	for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) Hunters += It->GetController() != nullptr;
-	Beast->DartsAll = Beast->DartsLeft = FMath::Clamp(FMath::RoundToInt(2.f + 1.4f * Hunters), 3, 16);
+	Beast->DartsAll = Beast->DartsLeft = FMath::Clamp(FMath::RoundToInt32(2.f + 1.4f * Hunters), 3, 16);
 	Beast->BeastEnds = Now + AAnimalCharacter::BeastSeconds;
 	Beast->SafeUntil = Now + 1.5f;
 	Beast->NextGrowl = GetWorld()->GetTimeSeconds() + 4.f;
@@ -92,7 +92,7 @@ void AHuntGameMode::AnswerBeast(APlayerState* Who, bool bYes)
 	GS->Announce(FString::Printf(TEXT("%s turned into the %s! %d darts will stop it"), *Beast->PlayerLabel(), *BeastName(AWildWorld::Kind), Beast->DartsAll), "S_Horn");
 	Beast->MulticastVoice(.85f);
 	GS->ForceNetUpdate();
-	UE_LOG(LogHunt, Log, TEXT("Beast: %s, %d darts, %d s left in the round"), *Beast->PlayerLabel(), Beast->DartsAll, FMath::RoundToInt(GS->RoundEnds - Now));
+	UE_LOG(LogHunt, Log, TEXT("Beast: %s, %d darts, %d s left in the round"), *Beast->PlayerLabel(), Beast->DartsAll, FMath::RoundToInt32(GS->RoundEnds - Now));
 }
 
 AAnimalCharacter* AHuntGameMode::ChangeBody(AAnimalCharacter* Old, EWild Kind)

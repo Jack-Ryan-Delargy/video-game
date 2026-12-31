@@ -6,7 +6,7 @@ public class HuntGame : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[] {
-			"Core", "RHI", "CoreUObject", "Engine", "InputCore", "AIModule", "Slate", "SlateCore",
+			"Core", "RHI", "CoreUObject", "CoreOnline", "Engine", "InputCore", "AIModule", "Slate", "SlateCore",
 			"ProceduralMeshComponent", "MeshDescription", "StaticMeshDescription", "MoviePlayer", "Sockets", "NetCore", "OnlineSubsystem"
 		});
 		DynamicallyLoadedModuleNames.Add("OnlineSubsystemSteam");

@@ -64,9 +64,9 @@ float UHuntMovement::GetMaxSpeed() const
 	return C ? (C->IsFrozen() ? 0.f : C->SpeedFor(bWantsSprint, IsCrouching())) : Super::GetMaxSpeed();
 }
 
-bool UHuntMovement::DoJump(bool bReplayingMoves)
+bool UHuntMovement::DoJump(bool bReplayingMoves, float DeltaTime)
 {
-	if (!Super::DoJump(bReplayingMoves)) return false;
+	if (!Super::DoJump(bReplayingMoves, DeltaTime)) return false;
 	const AHuntCharacter* C = Cast<AHuntCharacter>(CharacterOwner);
 	if (C && Velocity.SizeSquared2D() > 250.f * 250.f) Velocity += Velocity.GetSafeNormal2D() * C->LeapBoost();
 	return true;

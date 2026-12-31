@@ -20,7 +20,7 @@ public:
 	static constexpr float GlideFall = 150.f, GlideSpeed = 1080.f;
 	virtual FVector NewFallVelocity(const FVector& Before, const FVector& Gravity, float Dt) const override;
 	virtual float GetMaxSpeed() const override;
-	virtual bool DoJump(bool bReplayingMoves) override;
+	virtual bool DoJump(bool bReplayingMoves, float DeltaTime) override;
 	virtual void UpdateFromCompressedFlags(uint8 Flags) override;
 	virtual FNetworkPredictionData_Client* GetPredictionData_Client() const override;
 };

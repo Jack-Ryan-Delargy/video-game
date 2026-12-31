@@ -53,9 +53,9 @@ void AHuntCameraManager::UpdateViewTarget(FTViewTarget& Out, float Dt)
 	Super::UpdateViewTarget(Out, Dt);
 	Trauma = FMath::Max(0.f, Trauma - Dt * 1.5f);
 	// A spring, in small steps so that slow PCs get the same swing.
-	for (float Left = FMath::Min(Dt, .1f); Left > 0.f; Left -= .008f)
+	for (float Remaining = FMath::Min(Dt, .1f); Remaining > 0.f; Remaining -= .008f)
 	{
-		const float Step = FMath::Min(Left, .008f);
+		const float Step = FMath::Min(Remaining, .008f);
 		Speed += (Off * -260.f + Speed * -22.f) * Step;
 		Off += Speed * Step;
 	}

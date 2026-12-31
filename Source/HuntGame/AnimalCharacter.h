@@ -340,7 +340,7 @@ protected:
 	float IceFrom = 0.f, IceUntil = 0.f, IceShake = 0.f, IceMelt = 0.f, NextSteam = 0.f;
 	virtual void OnFootstep(float Speed) override;
 	virtual void OnJumped_Implementation() override;
-	virtual int32 StepCount() const override { return FMath::FloorToInt(Gait.Stride / (Kind == EWild::Savanna ? 2.f * PI : PI)); }
+	virtual int32 StepCount() const override { return FMath::FloorToInt32(Gait.Stride / (Kind == EWild::Savanna ? 2.f * PI : PI)); }
 	virtual float SprintSeconds() const override { return Species().SprintSeconds; }
 
 	FGait Gait;

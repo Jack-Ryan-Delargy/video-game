@@ -1,12 +1,11 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.2",
+	"EngineAssociation": "5.9",
 	"Category": "Games",
 	"Description": "Hunters versus animals: a team hide-and-chase game for friends.",
 	"Modules": [ { "Name": "HuntGame", "Type": "Runtime", "LoadingPhase": "Default" } ],
 	"Plugins": [
 		{ "Name": "ProceduralMeshComponent", "Enabled": true },
-		{ "Name": "Bridge", "Enabled": false },
 		{ "Name": "OpenImageDenoise", "Enabled": false },
 		{ "Name": "OnlineSubsystemSteam", "Enabled": true },
 		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },

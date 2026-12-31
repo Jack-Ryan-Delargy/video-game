@@ -256,7 +256,7 @@ void AWildWorld::BuildClouds()
 void AWildWorld::BuildGround()
 {
 	const float Half = PlayHalfSize + 3000.f;
-	const int32 N = FMath::RoundToInt(2 * Half / (Kind == EWild::Mountain ? 90.f : Kind == EWild::Burrow ? 80.f : 120.f)), Row = N + 1;
+	const int32 N = FMath::RoundToInt32(2 * Half / (Kind == EWild::Mountain ? 90.f : Kind == EWild::Burrow ? 80.f : 120.f)), Row = N + 1;
 	const float Cell = 2 * Half / N;
 	TArray<FVector> V, Nrm; TArray<int32> T; TArray<FVector2D> UV; TArray<FColor> C; TArray<FProcMeshTangent> Tangents;
 	for (int32 X = 0; X <= N; ++X) for (int32 Y = 0; Y <= N; ++Y)
@@ -281,7 +281,7 @@ void AWildWorld::BuildGround()
 	if (!HasLava())
 	{
 		// Every corner knows how deep the water is there, so that the edges can look shallow.
-		const int32 Nx = FMath::CeilToInt(Area.GetSize().X / 110.f), Ny = FMath::CeilToInt(Area.GetSize().Y / 110.f);
+		const int32 Nx = FMath::CeilToInt32(Area.GetSize().X / 110.f), Ny = FMath::CeilToInt32(Area.GetSize().Y / 110.f);
 		TArray<FVector> Wv, Wn; TArray<int32> Wt; TArray<FVector2D> Wu;
 		for (int32 X = 0; X <= Nx; ++X) for (int32 Y = 0; Y <= Ny; ++Y)
 		{
@@ -792,7 +792,7 @@ void AWildWorld::Parade(float Dt)
 	if (ParadeTime > NextLog && Model)
 	{
 		NextLog = ParadeTime + .4f;
-		UE_LOG(LogHunt, Log, TEXT("Parade %.1f: speed %d, feet on the ground slide %d (animal) and %d (hunter) cm/s"), ParadeTime, FMath::RoundToInt(Model->GetVelocity().Size2D()), FMath::RoundToInt(Skid[0] / FMath::Max(1, Standing[0])), FMath::RoundToInt(Skid[1] / FMath::Max(1, Standing[1])));
+		UE_LOG(LogHunt, Log, TEXT("Parade %.1f: speed %d, feet on the ground slide %d (animal) and %d (hunter) cm/s"), ParadeTime, FMath::RoundToInt32(Model->GetVelocity().Size2D()), FMath::RoundToInt32(Skid[0] / FMath::Max(1, Standing[0])), FMath::RoundToInt32(Skid[1] / FMath::Max(1, Standing[1])));
 		Skid[0] = Skid[1] = 0.f; Standing[0] = Standing[1] = 0;
 	}
 	static const bool bMan = FParse::Param(FCommandLine::Get(), TEXT("HuntMan"));

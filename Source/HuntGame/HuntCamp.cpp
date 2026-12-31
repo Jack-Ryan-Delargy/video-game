@@ -17,7 +17,7 @@ ALunch::ALunch()
 {
 	bReplicates = true;
 	bAlwaysRelevant = true;
-	NetUpdateFrequency = 10.f;
+	SetNetUpdateFrequency(10.f);
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = Visual = CreateDefaultSubobject<UStaticMeshComponent>("Visual");
 	Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);

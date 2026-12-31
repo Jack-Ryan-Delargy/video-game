@@ -262,7 +262,7 @@ namespace Burrow
 	{
 		if (!Free[0].Num()) return true;
 		const float Far = FVector::Dist2D(From, To);
-		const int32 Steps = FMath::CeilToInt(Far / 45.f);
+		const int32 Steps = FMath::CeilToInt32(Far / 45.f);
 		for (int32 i = 1; i <= Steps; ++i)
 		{
 			const int32 C = At(FMath::Lerp(From, To, float(i) / Steps));
@@ -297,7 +297,7 @@ namespace Burrow
 		while (Heap.Num() && ++Turns < 60000)
 		{
 			FNode N;
-			Heap.HeapPop(N, false);
+			Heap.HeapPop(N, EAllowShrinking::No);
 			const float Left = FVector::Dist2D(Mid(N.I), End);
 			if (N.F > Cost[N.I] + .85f * Left + .5f) continue;   // an old, longer way
 			if (Left < Least) { Least = Left; Nearest = N.I; }
@@ -337,7 +337,7 @@ void AWildWorld::BuildBurrow()
 	auto Sheet = [&](int32 Section, FVector2D Low, FVector2D High, float Cell, bool bCeiling)
 	{
 		V.Reset(); Nrm.Reset(); T.Reset(); C.Reset(); Use.Reset();
-		const int32 Nx = FMath::RoundToInt((High.X - Low.X) / Cell), Ny = FMath::RoundToInt((High.Y - Low.Y) / Cell);
+		const int32 Nx = FMath::RoundToInt32((High.X - Low.X) / Cell), Ny = FMath::RoundToInt32((High.Y - Low.Y) / Cell);
 		auto Z = [&](float X, float Y) { return bCeiling ? Ceiling(X, Y) : Cap(X, Y); };
 		for (int32 x = 0; x <= Nx; ++x) for (int32 y = 0; y <= Ny; ++y)
 		{

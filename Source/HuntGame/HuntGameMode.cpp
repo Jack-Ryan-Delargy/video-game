@@ -46,7 +46,7 @@ void AHuntGameMode::SetTime(ETimes Which, float Seconds, bool bSave)
 {
 	TArray<int32>& All = State()->Times;
 	const int32 Step = Which == ETimes::Round ? 30 : 5;
-	All[int32(Which)] = FMath::Clamp(FMath::RoundToInt(Seconds / Step) * Step, int32(TimeLow(Which)), int32(TimeHigh(Which)));
+	All[int32(Which)] = FMath::Clamp(FMath::RoundToInt32(Seconds / Step) * Step, int32(TimeLow(Which)), int32(TimeHigh(Which)));
 	// The round has to hold the hiding, some hunting and the final push.
 	const int32 Least = FMath::DivideAndRoundUp(State()->TimeOf(ETimes::Hide) + State()->TimeOf(ETimes::Final) + 30, 30) * 30;
 	All[int32(ETimes::Round)] = FMath::Max(All[int32(ETimes::Round)], Least);
@@ -200,7 +200,7 @@ void AHuntGameMode::BeginPlay()
 		int32 Saved = 0;
 		if (GConfig->GetInt(TEXT("HuntGame"), TimeNames[i], Saved, HuntPrefs::File()) && Saved > 0) *Limits[i] = FMath::Clamp(Saved, 10, 1800);
 		FParse::Value(Cmd, Switches[i], *Limits[i]);
-		State()->Times.Add(FMath::RoundToInt(*Limits[i]));
+		State()->Times.Add(FMath::RoundToInt32(*Limits[i]));
 	}
 	GConfig->GetBool(TEXT("HuntGame"), TEXT("OwnCoins"), State()->bOwnCoinsNext, HuntPrefs::File());
 	State()->bOwnCoinsNext |= FParse::Param(Cmd, TEXT("HuntOwnCoins"));
@@ -764,7 +764,7 @@ void AHuntGameMode::TickEscape(float Now, float Dt)
 		if (GS->PartsIn >= AHuntGameState::EscapeParts)
 		{
 			GS->Escape = EEscape::Hold;
-			GS->Announce(FString::Printf(TEXT("The truck is ready! Animals, hold it for %d seconds"), FMath::RoundToInt(AHuntGameState::EscapeSeconds)), "S_Horn");
+			GS->Announce(FString::Printf(TEXT("The truck is ready! Animals, hold it for %d seconds"), FMath::RoundToInt32(AHuntGameState::EscapeSeconds)), "S_Horn");
 			GS->ForceNetUpdate();
 		}
 	}
@@ -894,7 +894,7 @@ void AHuntGameMode::Catch(AHunterCharacter* Hunter, AAnimalCharacter* Deer)
 		if (State()->AnimalsAtStart == 1 && State()->Phase == EHuntPhase::Hunt)
 		{
 			Deer->ChanceEnds = State()->GetServerWorldTimeSeconds() + AAnimalCharacter::ChanceSeconds;
-			State()->Announce(FString::Printf(TEXT("%s is caged, but works on the bolts! Guard the cage for %d seconds"), *Deer->PlayerLabel(), FMath::RoundToInt(AAnimalCharacter::ChanceSeconds)), "S_Cage");
+			State()->Announce(FString::Printf(TEXT("%s is caged, but works on the bolts! Guard the cage for %d seconds"), *Deer->PlayerLabel(), FMath::RoundToInt32(AAnimalCharacter::ChanceSeconds)), "S_Cage");
 		}
 		else State()->Announce(Deer->PlayerLabel() + TEXT(" was caught and caged"), "S_Cage");
 	}
@@ -1222,13 +1222,13 @@ void AHuntGameMode::BreakPot(AAnimalCharacter* Animal)
 	State()->PotFixedAt = State()->GetServerWorldTimeSeconds() + AHuntGameState::PotBreak;
 	State()->ForceNetUpdate();
 	if (AHuntPlayerState* P = Animal->GetPlayerState<AHuntPlayerState>()) { P->AddCoins(AHuntGameState::PotPays * State()->FoodRate); P->AddPoints(10); ++P->Tally.Pots; }
-	State()->Announce(FString::Printf(TEXT("%s knocked over the cooking pot! No soup for %d seconds"), *Animal->PlayerLabel(), FMath::RoundToInt(AHuntGameState::PotBreak)), "S_Pot");
+	State()->Announce(FString::Printf(TEXT("%s knocked over the cooking pot! No soup for %d seconds"), *Animal->PlayerLabel(), FMath::RoundToInt32(AHuntGameState::PotBreak)), "S_Pot");
 }
 
 void AHuntGameMode::EndRound(EHuntTeam Winner, const FString& Why)
 {
 	State()->Winner = Winner;
-	UE_LOG(LogHunt, Log, TEXT("Coins at the end: hunters earned %d of %d and have %d, animals earned %d of %d and have %d, %d s left"), State()->HunterEarned, State()->HunterMost, State()->HunterCoins, State()->AnimalEarned, State()->AnimalMost, State()->AnimalCoins, FMath::RoundToInt(State()->RoundEnds - State()->GetServerWorldTimeSeconds()));
+	UE_LOG(LogHunt, Log, TEXT("Coins at the end: hunters earned %d of %d and have %d, animals earned %d of %d and have %d, %d s left"), State()->HunterEarned, State()->HunterMost, State()->HunterCoins, State()->AnimalEarned, State()->AnimalMost, State()->AnimalCoins, FMath::RoundToInt32(State()->RoundEnds - State()->GetServerWorldTimeSeconds()));
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 		if (!It->IsHeld()) if (AHuntPlayerState* P = It->GetPlayerState<AHuntPlayerState>()) P->AddPoints(40);
 	State()->GiveAwards();

@@ -215,7 +215,7 @@ AFood::AFood()
 {
 	bReplicates = true;
 	bAlwaysRelevant = true;
-	NetUpdateFrequency = 2.f;   // it only ever appears and goes away
+	SetNetUpdateFrequency(2.f);   // it only ever appears and goes away
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
 	Visual = CreateDefaultSubobject<UStaticMeshComponent>("Visual");
@@ -252,7 +252,7 @@ AFood* AFood::Grow(UWorld* World, bool bNearCamp)
 		if (!bFree) continue;
 		AFood* F = World->SpawnActor<AFood>(AWildWorld::Surface(P.X, P.Y), FRotator::ZeroRotator);
 		const AHuntGameState* GS = World->GetGameState<AHuntGameState>();
-		if (F) F->Worth = FMath::RoundToInt((bNearCamp ? 6 : Away < 6000.f ? 3 : 2) * (GS ? GS->FoodRate : 1.f));
+		if (F) F->Worth = FMath::RoundToInt32((bNearCamp ? 6 : Away < 6000.f ? 3 : 2) * (GS ? GS->FoodRate : 1.f));
 		if (F) F->bBest = bNearCamp;
 		return F;
 	}

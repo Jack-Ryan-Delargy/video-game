@@ -21,8 +21,8 @@ int32 WareCount(bool bHunter) { return !bHunter ? 4 : AWildWorld::Kind == EWild:
 
 int32 AHuntGameState::Price(bool bHunters, int32 Index) const
 {
-	if (bHunters && Index == int32(EHunterWare::Uav)) return FMath::RoundToInt(HunterMost * .73f / 5.f) * 5;
-	if (bHunters && Index == int32(EHunterWare::Rocket)) return FMath::RoundToInt(HunterMost * .9f / 5.f) * 5;
+	if (bHunters && Index == int32(EHunterWare::Uav)) return FMath::RoundToInt32(HunterMost * .73f / 5.f) * 5;
+	if (bHunters && Index == int32(EHunterWare::Rocket)) return FMath::RoundToInt32(HunterMost * .9f / 5.f) * 5;
 	return Ware(bHunters, Index).Price;
 }
 
@@ -84,8 +84,8 @@ void AHuntGameState::NewPurses(int32 Hunters, int32 Animals, float Seconds)
 	// A small group finds less food, so each piece is worth more to it.
 	// More, because the hiding time has nothing to find and the best food is beside the camp.
 	FoodRate = 1.6f * AnimalHelp * FMath::Max(1.f, FMath::Sqrt(4.f / AnimalsAtStart));
-	HunterMost = FMath::Max(50, FMath::RoundToInt(15.f * HunterRate * Long) * 10);
-	AnimalMost = FMath::Max(40, FMath::RoundToInt(12.f * AnimalHelp * Long) * 10);
+	HunterMost = FMath::Max(50, FMath::RoundToInt32(15.f * HunterRate * Long) * 10);
+	AnimalMost = FMath::Max(40, FMath::RoundToInt32(12.f * AnimalHelp * Long) * 10);
 	HunterRate *= FMath::Clamp(3.2f / AnimalsAtStart, .3f, .8f);   // many animals mean many hits and catches
 	HunterCoins = AnimalCoins = HunterEarned = AnimalEarned = 0;
 	Part[0] = Part[1] = 0.f;
@@ -101,7 +101,7 @@ void AHuntGameState::Earn(bool bHunters, float Coins, AHuntPlayerState* Who)
 	auto Put = [&](float& Rest, int32& Into, float N)
 	{
 		Rest += N;
-		const int32 Whole = FMath::FloorToInt(Rest + .001f), Get = FMath::Min(Whole, Most(bHunters) - Into);
+		const int32 Whole = FMath::FloorToInt32(Rest + .001f), Get = FMath::Min(Whole, Most(bHunters) - Into);
 		Rest -= Whole;
 		if (Get <= 0) return;
 		Sum += Get;

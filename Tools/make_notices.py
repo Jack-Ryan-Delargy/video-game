@@ -8,7 +8,7 @@ and the DLL files in the package. Check it again after a change of Unreal versio
 import pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-UE = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "D:/UE_5.2")
+UE = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "E:/UE_5.9")
 THIRD = UE / "Engine/Source/ThirdParty"
 LICENSES = THIRD / "Licenses"
 

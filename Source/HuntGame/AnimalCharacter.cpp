@@ -944,7 +944,7 @@ bool AAnimalCharacter::InBox(const AHunterCharacter* Hunter, const FBox& Box, fl
 	const FVector Now = Hunter->GetActorLocation(), Then = Now - FVector(Hunter->GetVelocity().X, Hunter->GetVelocity().Y, 0) * Late;
 	const FVector Me = GetActorLocation(), Before = FVector::DistSquared(HitFrom, Me) < FMath::Square(420.f) ? HitFrom : Me;
 	const FRotator Way(0, Yaw, 0);
-	const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector::Dist(Before, Me) / 60.f), 1, 7);
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt32(FVector::Dist(Before, Me) / 60.f), 1, 7);
 	for (int32 i = 1; i <= Steps; ++i)
 	{
 		const FVector From = FMath::Lerp(Before, Me, float(i) / Steps);
@@ -1026,7 +1026,7 @@ void AAnimalCharacter::ServerRules(float Dt)
 	{
 		if (bStone && (!AFrostRock::At(GetWorld(), GetActorLocation(), 200.f) || (State == EAnimalState::Free && !IsTangled())))
 		{
-			UE_LOG(LogHunt, Log, TEXT("%s is out of the rock, %.1f s left, rock %d, height %d"), *PlayerLabel(), TangledUntil - ServerNow(), AFrostRock::At(GetWorld(), GetActorLocation(), 200.f) != nullptr, FMath::RoundToInt(GetActorLocation().Z));
+			UE_LOG(LogHunt, Log, TEXT("%s is out of the rock, %.1f s left, rock %d, height %d"), *PlayerLabel(), TangledUntil - ServerNow(), AFrostRock::At(GetWorld(), GetActorLocation(), 200.f) != nullptr, FMath::RoundToInt32(GetActorLocation().Z));
 			// Out of the rock with a jump, or back in the lava when the rock is gone.
 			TangledUntil = 0.f;
 			if (const AFrostRock* Rock = AFrostRock::At(GetWorld(), GetActorLocation(), 200.f))
@@ -1195,7 +1195,7 @@ void AAnimalCharacter::Tick(float Dt)
 			WingsReady = GetWorld()->GetTimeSeconds() + WingsRest;
 		}
 		else if (!bAir && bRested) GlideLeft = bBird ? FlySeconds : GlideSeconds;
-		if (bGlide && !HuntMove()->bWantsGlide) UE_LOG(LogHunt, Log, TEXT("Gliding at height %d"), FMath::RoundToInt(GetActorLocation().Z - AWildWorld::Height(GetActorLocation().X, GetActorLocation().Y)));
+		if (bGlide && !HuntMove()->bWantsGlide) UE_LOG(LogHunt, Log, TEXT("Gliding at height %d"), FMath::RoundToInt32(GetActorLocation().Z - AWildWorld::Height(GetActorLocation().X, GetActorLocation().Y)));
 		HuntMove()->bWantsGlide = bGlide;
 	}
 	if (HasAuthority() && HuntMove()->bWantsGlide && !IsBeast()) bPouncing = true;   // folding the wings above a wizard hurts, but not the dragon

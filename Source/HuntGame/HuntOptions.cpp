@@ -55,7 +55,7 @@ void SHuntOptions::Construct(const FArguments& Args, UHuntArt* Art, AHuntPlayerC
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(180).HeightOverride(40)
 			[SNew(SSlider).Style(&OptionSlider).IsFocusable(false).IndentHandle(false).Value_Lambda([] { return HuntFeel::Amount(); }).OnValueChanged_Lambda([](float V) { HuntFeel::SetAmount(V, false); }).OnMouseCaptureEnd_Lambda([] { HuntFeel::SetAmount(HuntFeel::Amount(), true); })]]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12, 0, 0, 3)[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(OptionCream)
-			.Text_Lambda([] { return FText::FromString(FString::Printf(TEXT("Screen shake: %d%%"), FMath::RoundToInt(HuntFeel::Amount() * 100.f))); })];
+			.Text_Lambda([] { return FText::FromString(FString::Printf(TEXT("Screen shake: %d%%"), FMath::RoundToInt32(HuntFeel::Amount() * 100.f))); })];
 	TSharedRef<SVerticalBox> All = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight()[First];
 	if (InGame)
 	{

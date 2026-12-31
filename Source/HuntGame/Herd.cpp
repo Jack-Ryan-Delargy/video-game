@@ -83,7 +83,7 @@ void AHerd::FindStops()
 	FRandomStream R(907 + int32(Kind));
 	auto Clear = [](const FVector& A, const FVector& B)
 	{
-		const int32 Steps = FMath::CeilToInt(FVector::Dist2D(A, B) / 140.f);
+		const int32 Steps = FMath::CeilToInt32(FVector::Dist2D(A, B) / 140.f);
 		for (int32 i = 1; i <= Steps; ++i) if (!IsGood(FMath::Lerp(A, B, float(i) / Steps))) return false;
 		return true;
 	};
@@ -115,7 +115,7 @@ FVector AHerd::Place(int32 i, float Time) const
 	const FMember& M = Members[i];
 	const int32 H = i / Each;
 	const float T = (Time + H * 6.7f) / StopSeconds + 10.f;
-	const int32 Stop = FMath::FloorToInt(T);
+	const int32 Stop = FMath::FloorToInt32(T);
 	const float Along = FMath::SmoothStep(0.f, 1.f, FMath::Clamp(((T - Stop) * StopSeconds - M.Delay) / 8.5f, 0.f, 1.f));
 	const FVector Mid = FMath::Lerp(Middle(H, Stop), Middle(H, Stop + 1), Along);
 	FVector P = Mid + M.Offset.RotateAngleAxis(Stop * 40.f + Along * 40.f, FVector::UpVector);
@@ -269,7 +269,7 @@ FVector AHerd::Nearest(const FVector& Near) const
 	for (int32 H = 0; H < Herds; ++H)
 	{
 		const float T = (Time + H * 6.7f + 2.f) / StopSeconds + 10.f;
-		const int32 Stop = FMath::FloorToInt(T);
+		const int32 Stop = FMath::FloorToInt32(T);
 		const FVector P = FMath::Lerp(Middle(H, Stop), Middle(H, Stop + 1), FMath::Clamp((T - Stop) * StopSeconds / 8.5f, 0.f, 1.f));
 		const float D = FVector::Dist2D(P, Near);
 		if (D < Closest) { Closest = D; Best = P; }

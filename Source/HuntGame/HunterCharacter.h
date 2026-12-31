@@ -126,7 +126,7 @@ public:
 
 protected:
 	virtual void OnFootstep(float Speed) override;
-	virtual int32 StepCount() const override { return FMath::FloorToInt(Gait.Stride / PI); }
+	virtual int32 StepCount() const override { return FMath::FloorToInt32(Gait.Stride / PI); }
 	virtual float SprintSeconds() const override { return 12.f; }
 	UFUNCTION(Server, Reliable) void ServerFire(FVector_NetQuantize From, FVector_NetQuantizeNormal Direction);
 	UFUNCTION(Server, Reliable) void ServerArms(FVector_NetQuantize From, FVector_NetQuantizeNormal Direction, EGun Which);

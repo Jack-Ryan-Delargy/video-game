@@ -27,7 +27,7 @@ static FName Costume(FName Name)
 
 static FColor Mix(FColor A, FColor B, float T)
 {
-	auto L = [T](uint8 X, uint8 Y) { return uint8(FMath::Clamp(FMath::RoundToInt(FMath::Lerp(float(X), float(Y), T)), 0, 255)); };
+	auto L = [T](uint8 X, uint8 Y) { return uint8(FMath::Clamp(FMath::RoundToInt32(FMath::Lerp(float(X), float(Y), T)), 0, 255)); };
 	return FColor(L(A.R, B.R), L(A.G, B.G), L(A.B, B.B), A.A);
 }
 
@@ -243,7 +243,7 @@ void FLowPoly::Melt(float Blend, float Cell)
 		else { Room += FBox(S.A - FVector(S.RadiusA), S.A + FVector(S.RadiusA)); Room += FBox(S.B - FVector(S.RadiusB), S.B + FVector(S.RadiusB)); }
 	}
 	Room = Room.ExpandBy(Blend * .25f + Cell * 2.f);
-	const FIntVector N(FMath::CeilToInt(Room.GetSize().X / Cell) + 1, FMath::CeilToInt(Room.GetSize().Y / Cell) + 1, FMath::CeilToInt(Room.GetSize().Z / Cell) + 1);
+	const FIntVector N(FMath::CeilToInt32(Room.GetSize().X / Cell) + 1, FMath::CeilToInt32(Room.GetSize().Y / Cell) + 1, FMath::CeilToInt32(Room.GetSize().Z / Cell) + 1);
 	auto Id = [&](int32 X, int32 Y, int32 Z) { return X + N.X * (Y + N.Y * Z); };
 	auto At = [&](int32 X, int32 Y, int32 Z) { return Room.Min + FVector(X, Y, Z) * Cell; };
 	TArray<float> D;
@@ -388,7 +388,7 @@ UStaticMesh* UHuntArt::Build(const FLowPoly& Data, FName MaterialName)
 		for (int32 i = T; i < T + 3; ++i)
 		{
 			const FVector P = Data.Verts[i] * 200.f, N = Data.Norms[i], Q = N * 500.f;
-			FVertexInstanceID& Id = Shared.FindOrAdd(MakeTuple(FIntVector(FMath::RoundToInt(P.X), FMath::RoundToInt(P.Y), FMath::RoundToInt(P.Z)), FIntVector(FMath::RoundToInt(Q.X), FMath::RoundToInt(Q.Y), FMath::RoundToInt(Q.Z)), Data.Colors[i].DWColor()), FVertexInstanceID(INDEX_NONE));
+			FVertexInstanceID& Id = Shared.FindOrAdd(MakeTuple(FIntVector(FMath::RoundToInt32(P.X), FMath::RoundToInt32(P.Y), FMath::RoundToInt32(P.Z)), FIntVector(FMath::RoundToInt32(Q.X), FMath::RoundToInt32(Q.Y), FMath::RoundToInt32(Q.Z)), Data.Colors[i].DWColor()), FVertexInstanceID(INDEX_NONE));
 			if (Id == FVertexInstanceID(INDEX_NONE))
 			{
 				const FVertexID Vert = MD.CreateVertex();
@@ -507,7 +507,7 @@ USoundBase* UHuntArt::Sound(FName Name)
 
 void UHuntArt::PlayAt(const UObject* Context, FName Name, const FVector& Where, float Volume, float Radius, float Pitch)
 {
-	TObjectPtr<USoundAttenuation>& Att = Attenuations.FindOrAdd(FMath::RoundToInt(Radius));
+	TObjectPtr<USoundAttenuation>& Att = Attenuations.FindOrAdd(FMath::RoundToInt32(Radius));
 	if (!Att)
 	{
 		Att = NewObject<USoundAttenuation>(this);

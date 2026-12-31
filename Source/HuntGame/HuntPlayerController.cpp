@@ -307,7 +307,7 @@ void AHuntPlayerController::PlayerTick(float Dt)
 		if (Watching && GetWorld()->GetTimeSeconds() > NextDriveLog)
 		{
 			NextDriveLog = GetWorld()->GetTimeSeconds() + 3.f;
-			UE_LOG(LogHunt, Log, TEXT("Spectate: %s watches %s from %d cm"), GetPawn() ? TEXT("caged player") : TEXT("player who is out"), *Cast<AHuntCharacter>(Watching)->PlayerLabel(), FMath::RoundToInt(FVector::Dist(PlayerCameraManager->GetCameraLocation(), Watching->GetActorLocation())));
+			UE_LOG(LogHunt, Log, TEXT("Spectate: %s watches %s from %d cm"), GetPawn() ? TEXT("caged player") : TEXT("player who is out"), *Cast<AHuntCharacter>(Watching)->PlayerLabel(), FMath::RoundToInt32(FVector::Dist(PlayerCameraManager->GetCameraLocation(), Watching->GetActorLocation())));
 			NextWatched();
 		}
 	}
@@ -381,9 +381,9 @@ void AHuntPlayerController::TestDrive(float Dt)
 		if (!B || !B->IsBeast() || B->State != EAnimalState::Free) return;
 		const FVector Here = B->GetActorLocation();
 		static FVector Last;
-		if (FVector::Dist(Last, Here) > 300.f) UE_LOG(LogHunt, Log, TEXT("Drive: jumped %d cm in one frame"), FMath::RoundToInt(FVector::Dist(Last, Here)));
+		if (FVector::Dist(Last, Here) > 300.f) UE_LOG(LogHunt, Log, TEXT("Drive: jumped %d cm in one frame"), FMath::RoundToInt32(FVector::Dist(Last, Here)));
 		Last = Here;
-		if (Now > NextDriveLog) { NextDriveLog = Now + 1.f; UE_LOG(LogHunt, Log, TEXT("Drive: speed %d, up %d, trick %.2f, prey %d, darts %d, fly %.1f"), FMath::RoundToInt(B->GetVelocity().Size2D()), FMath::RoundToInt(Here.Z - AWildWorld::Height(Here.X, Here.Y)), B->TrickFraction(), B->Prey != nullptr, B->DartsLeft, B->GlideLeft); }
+		if (Now > NextDriveLog) { NextDriveLog = Now + 1.f; UE_LOG(LogHunt, Log, TEXT("Drive: speed %d, up %d, trick %.2f, prey %d, darts %d, fly %.1f"), FMath::RoundToInt32(B->GetVelocity().Size2D()), FMath::RoundToInt32(Here.Z - AWildWorld::Height(Here.X, Here.Y)), B->TrickFraction(), B->Prey != nullptr, B->DartsLeft, B->GlideLeft); }
 		B->SetSprint(true);
 		if (B->Prey)
 		{
@@ -400,14 +400,14 @@ void AHuntPlayerController::TestDrive(float Dt)
 		{
 			Next = Now + 1.f;
 			FVector Near, Far;
-			for (int32 i = 0; i < 24; ++i) if (ABadgerWay::Find(Here, i * 15.f, Near, Far)) { UE_LOG(LogHunt, Log, TEXT("Drive: digs %d cm"), FMath::RoundToInt(FVector::Dist2D(Near, Far))); SetControlRotation(FRotator(-8, i * 15.f, 0)); B->DoTrick(); return; }
+			for (int32 i = 0; i < 24; ++i) if (ABadgerWay::Find(Here, i * 15.f, Near, Far)) { UE_LOG(LogHunt, Log, TEXT("Drive: digs %d cm"), FMath::RoundToInt32(FVector::Dist2D(Near, Far))); SetControlRotation(FRotator(-8, i * 15.f, 0)); B->DoTrick(); return; }
 		}
 		if (!Foe) return;
 		const FVector To = Foe->GetActorLocation() - Here;
 		SetControlRotation(FRotator(B->Kind == EWild::Yeti ? -4.f + To.Size() * .004f : -10.f, FMath::FixedTurn(GetControlRotation().Yaw, To.Rotation().Yaw, 260.f * Dt), 0));
 		B->AddMovementInput(FRotator(0, GetControlRotation().Yaw, 0).Vector());
 		const float Reach = B->Kind == EWild::Bear ? 1300.f : B->Kind == EWild::Lion ? 1200.f : B->Kind == EWild::Yeti ? 2200.f : 420.f;
-		if (To.Size2D() < Reach && B->TrickFraction() >= 1.f && Now > Next && B->Kind != EWild::Badger) { Next = Now + 1.f; UE_LOG(LogHunt, Log, TEXT("Drive: does its move at %d cm"), FMath::RoundToInt(To.Size2D())); if (B->Kind == EWild::Lion && !Foe->bArmed) B->Pounce(); else B->DoTrick(); }
+		if (To.Size2D() < Reach && B->TrickFraction() >= 1.f && Now > Next && B->Kind != EWild::Badger) { Next = Now + 1.f; UE_LOG(LogHunt, Log, TEXT("Drive: does its move at %d cm"), FMath::RoundToInt32(To.Size2D())); if (B->Kind == EWild::Lion && !Foe->bArmed) B->Pounce(); else B->DoTrick(); }
 		else if (To.Size2D() < 230.f && B->CanHeadbutt() && B->TrickFraction() < .9f) B->Headbutt();
 		return;
 	}
@@ -577,9 +577,9 @@ void AHuntPlayerController::TestDrive(float Dt)
 			if (!D->GetCharacterMovement()->IsFalling() && FMath::Fmod(Now, 4.f) < .3f) D->Jump();
 			else if (FMath::Fmod(Now, 4.f) > 3.7f) D->StopJumping();
 			static FVector Last;
-			if (FVector::Dist(Last, D->GetActorLocation()) > 260.f) UE_LOG(LogHunt, Log, TEXT("Fly: jerked %d cm in one frame"), FMath::RoundToInt(FVector::Dist(Last, D->GetActorLocation())));
+			if (FVector::Dist(Last, D->GetActorLocation()) > 260.f) UE_LOG(LogHunt, Log, TEXT("Fly: jerked %d cm in one frame"), FMath::RoundToInt32(FVector::Dist(Last, D->GetActorLocation())));
 			Last = D->GetActorLocation();
-			if (Now > NextDriveLog) { NextDriveLog = Now + .4f; UE_LOG(LogHunt, Log, TEXT("Fly: up %d, speed %d, left %.1f"), FMath::RoundToInt(Last.Z - AWildWorld::Height(Last.X, Last.Y)), FMath::RoundToInt(D->GetVelocity().Size2D()), D->GlideLeft); }
+			if (Now > NextDriveLog) { NextDriveLog = Now + .4f; UE_LOG(LogHunt, Log, TEXT("Fly: up %d, speed %d, left %.1f"), FMath::RoundToInt32(Last.Z - AWildWorld::Height(Last.X, Last.Y)), FMath::RoundToInt32(D->GetVelocity().Size2D()), D->GlideLeft); }
 			return;
 		}
 		if (FMath::Fmod(Now, 5.f) < Dt) D->Taunt();

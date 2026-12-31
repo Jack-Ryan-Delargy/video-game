@@ -15,7 +15,7 @@ AEscapePart::AEscapePart()
 {
 	bReplicates = true;
 	bAlwaysRelevant = true;
-	NetUpdateFrequency = 10.f;
+	SetNetUpdateFrequency(10.f);
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
 	Visual = CreateDefaultSubobject<UStaticMeshComponent>("Visual");
@@ -116,7 +116,7 @@ AGetaway::AGetaway()
 {
 	bReplicates = true;
 	bAlwaysRelevant = true;
-	NetUpdateFrequency = 2.f;   // it only stands there
+	SetNetUpdateFrequency(2.f);   // it only stands there
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = Body = CreateDefaultSubobject<UStaticMeshComponent>("Body");
 	Body->SetMobility(EComponentMobility::Movable);

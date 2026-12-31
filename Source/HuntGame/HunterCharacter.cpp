@@ -162,9 +162,9 @@ void AHunterCharacter::ShootArms(const FVector& From, const FVector& Way, EGun W
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (!HasAuthority() || Which == EGun::Rifle || IsFrozen() || Carried || ShotsOf(Which) <= 0 || Now < ArmsAt + .8f) return;
 	ArmsAt = Now;
-	int32& Left = Which == EGun::Net ? Nets : Which == EGun::Rocket ? Rockets : Sticks;
-	--Left;
-	InHand = Left > 0 ? Which : EGun::Rifle;
+	int32& Remaining = Which == EGun::Net ? Nets : Which == EGun::Rocket ? Rockets : Sticks;
+	--Remaining;
+	InHand = Remaining > 0 ? Which : EGun::Rifle;
 	const FTransform T(Way.Rotation(), From + Way * 45.f);
 	if (AGunShot* Shot = GetWorld()->SpawnActorDeferred<AGunShot>(AGunShot::StaticClass(), T, this, this, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
 	{
@@ -173,7 +173,7 @@ void AHunterCharacter::ShootArms(const FVector& From, const FVector& Way, EGun W
 	}
 	MulticastArms(Which);
 	ForceNetUpdate();
-	UE_LOG(LogHunt, Log, TEXT("%s used %s, %d left"), *PlayerLabel(), Which == EGun::Net ? TEXT("the net gun") : Which == EGun::Rocket ? TEXT("the RPG") : TEXT("dynamite"), Left);
+	UE_LOG(LogHunt, Log, TEXT("%s used %s, %d left"), *PlayerLabel(), Which == EGun::Net ? TEXT("the net gun") : Which == EGun::Rocket ? TEXT("the RPG") : TEXT("dynamite"), Remaining);
 }
 
 void AHunterCharacter::MulticastArms_Implementation(EGun Which)
@@ -280,7 +280,7 @@ bool AHunterCharacter::FreezeSpot(FVector& Where) const
 		if (It->Kind == EWild::Phoenix && To.Size() < FreezeFar && (To.GetSafeNormal() | Look) > .985f) { Where = It->GetActorLocation(); return true; }
 	}
 	// Walk along the view until it dips into the lava. Looking over it is good enough.
-	FVector Best;
+	FVector Best = FVector::ZeroVector;
 	bool bFound = false;
 	for (float Far = 150.f; Far < FreezeFar; Far += 60.f)
 	{
@@ -403,7 +403,7 @@ void AHunterCharacter::ServerBlink_Implementation(float Yaw)
 void AHunterCharacter::MulticastBlink_Implementation(FVector_NetQuantize From)
 {
 	SparkUntil = GetWorld()->GetTimeSeconds() + .6f;
-	UE_LOG(LogHunt, Log, TEXT("Teleported %d cm, %d left"), FMath::RoundToInt(FVector::Dist2D(From, GetActorLocation())), Traps);
+	UE_LOG(LogHunt, Log, TEXT("Teleported %d cm, %d left"), FMath::RoundToInt32(FVector::Dist2D(From, GetActorLocation())), Traps);
 	if (UHuntArt* Art = UHuntArt::Get(this)) { Art->PlayAt(this, "S_Blink", From, .8f, 3500.f); Art->PlayAt(this, "S_Blink", GetActorLocation(), 1.f, 3500.f, 1.2f); }
 }
 
