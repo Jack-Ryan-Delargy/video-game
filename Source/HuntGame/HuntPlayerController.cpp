@@ -45,7 +45,7 @@ void AHuntPlayerController::SetSensitivity(float Value)
 {
 	Turnspeed() = FMath::Clamp(FMath::RoundToFloat(Value * 20.f) / 20.f, MinSensitivity, MaxSensitivity);
 	GConfig->SetFloat(TEXT("HuntGame"), TEXT("Sensitivity"), Turnspeed(), HuntPrefs::File());
-	GConfig->Flush(false, HuntPrefs::File());
+	HuntPrefs::Save();
 }
 
 void AHuntPlayerController::Turning(float Step)

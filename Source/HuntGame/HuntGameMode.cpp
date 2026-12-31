@@ -54,7 +54,7 @@ void AHuntGameMode::SetTime(ETimes Which, float Seconds, bool bSave)
 	if (State()->StartsAt > 0.f) State()->StartsAt = FMath::Max(State()->StartsAt, float(State()->GetServerWorldTimeSeconds()) + 8.f);
 	if (!bSave) return;
 	for (int32 i = 0; i < 4; ++i) GConfig->SetInt(TEXT("HuntGame"), TimeNames[i], All[i], HuntPrefs::File());   // for the next game too
-	GConfig->Flush(false, HuntPrefs::File());
+	HuntPrefs::Save();
 }
 
 // ---- The list of maps. Changing the map makes a new game mode, so all of this lives outside it.
@@ -127,7 +127,7 @@ void AHuntGameMode::ListChanged()
 	for (const uint8 M : MapList) Line += FString::Printf(TEXT("%d "), M);
 	GConfig->SetString(TEXT("HuntGame"), TEXT("Playlist"), *Line, HuntPrefs::File());
 	GConfig->SetBool(TEXT("HuntGame"), TEXT("PlaylistRepeats"), bListLoop, HuntPrefs::File());
-	GConfig->Flush(false, HuntPrefs::File());
+	HuntPrefs::Save();
 	ShowList();
 }
 
@@ -709,7 +709,7 @@ void AHuntGameMode::SetOwnCoins(bool bOwn)
 	State()->bOwnCoinsNext = bOwn;
 	State()->ForceNetUpdate();
 	GConfig->SetBool(TEXT("HuntGame"), TEXT("OwnCoins"), bOwn, HuntPrefs::File());
-	GConfig->Flush(false, HuntPrefs::File());
+	HuntPrefs::Save();
 }
 
 // ---- The Great Escape

@@ -93,7 +93,7 @@ void HuntKeys::Load()
 static void SaveKeys()
 {
 	for (int32 i = 0; i < ActCount; ++i) GConfig->SetString(TEXT("HuntKeys"), KeyRow(i).Id, *MyKeys[i].ToString(), HuntPrefs::File());
-	GConfig->Flush(false, HuntPrefs::File());
+	HuntPrefs::Save();
 	ApplyKeys();
 }
 
