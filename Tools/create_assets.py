@@ -93,8 +93,18 @@ float height = saturate(big * .6 + chip * .28 + f.n(p / 5) * .16);
 RELIEF = """float3 dx = ddx(W), dy = ddy(W), n = normalize(N);
 float3 rx = cross(dy, n), ry = cross(n, dx);
 float det = dot(dx, rx), hx = ddx(height) * DEEP * near, hy = ddy(height) * DEEP * near;
-float3 slope = sign(det) * (hx * rx + hy * ry);
+float3 slope = sign(det) * (hx * rx + hy * ry) * smoothstep(.12, .4, abs(dot(n, Parameters.CameraVector)));   // calm at the edges
 return normalize(max(abs(det), 1e-5) * n - slope);"""
+
+
+def rough(m, relief):
+    """The relief is only worth its time on a good PC. On low graphics the surface is smooth, in the same colours."""
+    pick = mel.create_material_expression(m, unreal.MaterialExpressionQualitySwitch, 0, 400)
+    mel.connect_material_expressions(relief, "", pick, "Default")
+    mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -200, 700), "", pick, "Low")
+    mel.connect_material_property(pick, "", P.MP_NORMAL)
+
+
 for name, shape, far, deep, paint in (
         ("M_Bark", BARK, "4200", "3.2", "c *= lerp(1, lerp(.5, 1.2, height), near * .85 + .15); c = lerp(c, c * float3(1.1, 1.02, .9), fine * near);"),
         ("M_Stone", STONE, "4200", "2.2", "c *= lerp(1, lerp(.62, 1.16, height), near * .8 + .2);")):
@@ -111,7 +121,7 @@ for name, shape, far, deep, paint in (
         for source, pin in ((where, "W"), (facing, "N"), (depth, "D")):
             mel.connect_material_expressions(source, "", e, pin)
     mel.connect_material_property(colour, "", P.MP_BASE_COLOR)
-    mel.connect_material_property(relief, "", P.MP_NORMAL)
+    rough(m, relief)
     constant(m, .9, P.MP_ROUGHNESS)
     constant(m, .2, P.MP_SPECULAR)
     finish(m)
@@ -154,7 +164,7 @@ relief = custom(m, ("W", "N", "D"), 3, -200, 400, NOISE.replace("FAR", "4200") +
 mel.connect_material_expressions(facing, "", relief, "N")
 mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -700, 500), "", relief, "W")
 mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionPixelDepth, -700, 600), "", relief, "D")
-mel.connect_material_property(relief, "", P.MP_NORMAL)
+rough(m, relief)
 constant(m, .95, P.MP_ROUGHNESS)
 constant(m, .15, P.MP_SPECULAR)
 finish(m)

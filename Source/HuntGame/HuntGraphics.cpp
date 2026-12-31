@@ -35,6 +35,9 @@ static void GfxUse(int32 L)
 	Q.ShadowQuality = FMath::Max(1, GfxLevel);             // a shadow gives an animal away, so everybody has them
 	Q.TextureQuality = 3;                               // the game has almost no textures
 	Scalability::SetQualityLevels(Q, true);
+	// Finishing touches that a weak PC is better off without. They hide and reveal nobody.
+	for (const TCHAR* Name : {TEXT("r.ContactShadows"), TEXT("r.LightShaftQuality")})
+		if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name)) V->Set(GfxLevel >= 2 ? 1 : 0, ECVF_SetByCode);
 	GfxSum = 0.; GfxFrames = GfxSlow = 0; GfxQuiet = 4.;
 	UE_LOG(LogHunt, Log, TEXT("Graphics: %s%s"), HuntGraphics::Name(GfxLevel), GfxWanted == HuntGraphics::Auto ? TEXT(", chosen by itself") : TEXT(""));
 }
