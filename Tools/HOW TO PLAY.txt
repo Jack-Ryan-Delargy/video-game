@@ -63,6 +63,9 @@ Caps Lock    open the shop. Click what you want, or press its number. It goes
 Coins        the host picks if a team shares its coins or everyone has their own.
              Everybody starts every round with none. A purse can get full:
              buy something, and you can earn again, all round long.
+Top          the compass. Hunters see where their camp is. Animals see trapped
+             friends: in a cage, being carried, or in the pot. A faded marker
+             at the end means it is behind you: turn that way.
 Top left     your objective: what your side has to do right now.
 Left, right  mouse speed
 Esc          mouse speed, your own keys (press K) and leaving. The host can
@@ -176,7 +179,7 @@ GROUNDHOG HILL
 Every map has its own bad weather that makes it hard for hunters to see.
 
 IF IT DOES NOT WORK
-- The main menu must say "version 14.4" for everyone. An older version cannot
+- The main menu must say "version 14.5" for everyone. An older version cannot
   join a newer one.
 - "Steam is not open": close the game, start Steam, open the game again.
 - Joining fails: check the code, check that everyone has the same version,

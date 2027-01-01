@@ -48,6 +48,8 @@ private:
 	void DrawShop(const class AHuntCharacter* Me);
 	/** The whole map from above, while a UAV is in the air. */
 	void DrawUav(const class AHunterCharacter* Hunter);
+	/** The strip at the very top: where north is, the camp for hunters, trapped friends for animals. */
+	void DrawCompass(const class AHuntCharacter* Me);
 	int32 CoinsSeen = -1, CoinsMore = 0;
 	float CoinsAt = -10.f;
 	void DrawTurning(float Y);
