@@ -115,6 +115,11 @@ namespace Burrow
 		return FMath::Lerp(High, Solid - 3.f, FMath::SmoothStep(Edge - 260.f, Edge, Y)) + Rise(X, Y);
 	}
 
+	bool IsWall(float X, float Y) { if (Y > Edge + 900.f) return false; const float S = Side(X, Y, true, true); return S > -230.f && S < 230.f; }
+
+	/** The top of a wall and the foot of the ceiling lie in shade, so that one runs into the other. */
+	static float Nook(float X, float Y, float S) { return Y > Edge ? 1.f : 1.f - .5f * FMath::SmoothStep(-190.f, 20.f, S) * (1.f - FMath::SmoothStep(10.f, 210.f, Ceiling(X, Y) - Height(X, Y))); }
+
 	bool IsSmall(const FVector& P) { return IsUnder(P) && Side(P.X, P.Y, false, true) < 0.f && Side(P.X, P.Y, true, false) > 20.f; }
 
 	bool Mouth(const FVector& From, float Reach, const FVector* To, FVector& In)
@@ -163,7 +168,7 @@ namespace Burrow
 		FLinearColor Earth = FMath::Lerp(FLinearColor(122, 82, 52), FLinearColor(92, 62, 44), FMath::SmoothStep(-.2f, .25f, Band + Fine * .4f));
 		Earth = FMath::Lerp(FLinearColor(146, 106, 70), Earth, FMath::SmoothStep(-150.f, 10.f, S));
 		const float Deep = P.Y > Edge ? FMath::SmoothStep(30.f, 130.f, float(Top(P.X, P.Y) - P.Z)) : 1.f;
-		return FMath::Lerp(Grass, Earth, FMath::Max(Deep, P.Y > Edge && S < 0.f ? .85f : 0.f)) * (1.f + Fine * .16f);
+		return FMath::Lerp(Grass, Earth, FMath::Max(Deep, P.Y > Edge && S < 0.f ? .85f : 0.f)) * (1.f + Fine * .16f) * (P.Z < Solid ? Nook(P.X, P.Y, S) : 1.f);
 	}
 
 	int32 NearHole(const FVector& P, float Reach, bool& bUp)
@@ -332,31 +337,21 @@ void AWildWorld::BuildBurrow()
 {
 	using namespace Burrow;
 	UMaterialInterface* Soil = UHuntArt::Get(this)->Material("M_Ground");
-	TArray<FVector> V, Nrm; TArray<int32> T; TArray<FColor> C; TArray<bool> Use;
+	TArray<FVector> V, Nrm; TArray<int32> T; TArray<FColor> C;
 	auto Shade = [](const FLinearColor& Col) { return FColor(FMath::Clamp(Col.R, 0.f, 255.f), FMath::Clamp(Col.G, 0.f, 255.f), FMath::Clamp(Col.B, 0.f, 255.f)); };
 	auto Sheet = [&](int32 Section, FVector2D Low, FVector2D High, float Cell, bool bCeiling)
 	{
-		V.Reset(); Nrm.Reset(); T.Reset(); C.Reset(); Use.Reset();
+		V.Reset(); Nrm.Reset(); T.Reset(); C.Reset();
 		const int32 Nx = FMath::RoundToInt32((High.X - Low.X) / Cell), Ny = FMath::RoundToInt32((High.Y - Low.Y) / Cell);
-		auto Z = [&](float X, float Y) { return bCeiling ? Ceiling(X, Y) : Cap(X, Y); };
-		for (int32 x = 0; x <= Nx; ++x) for (int32 y = 0; y <= Ny; ++y)
+		auto Z = [bCeiling](float X, float Y) { return bCeiling ? Ceiling(X, Y) : Cap(X, Y); };
+		FLowPoly::Lattice(Low, Cell, Nx, Ny, bCeiling ? 3 : 1, V, T, bCeiling, Z, [](const FVector2D& P) { return IsWall(P.X, P.Y); }, [&](const FVector2D& P) { return !bCeiling || Z(P.X, P.Y) > 4.f; });
+		for (const FVector& P : V)
 		{
-			const FVector P(Low.X + x * Cell, Low.Y + y * Cell, 0);
-			const float H = Z(P.X, P.Y);
-			V.Add(FVector(P.X, P.Y, H));
 			const FVector N = FVector(Z(P.X - 60, P.Y) - Z(P.X + 60, P.Y), Z(P.X, P.Y - 60) - Z(P.X, P.Y + 60), 120.f).GetSafeNormal();
 			Nrm.Add(bCeiling ? -N : N);
-			Use.Add(!bCeiling || H > 4.f);
-			FLinearColor Col = Colour(FVector(P.X, P.Y, bCeiling ? H : 5000.f)) * (bCeiling ? .82f : 1.f);
+			FLinearColor Col = Colour(FVector(P.X, P.Y, bCeiling ? P.Z : 5000.f)) * (bCeiling ? .9f : 1.f);
 			if (!bCeiling) { const float F = FMath::PerlinNoise2D(FVector2D(P) / 700.f + 3.f); Col = FMath::Lerp(FLinearColor(112, 138, 52), FLinearColor(150, 146, 62), FMath::SmoothStep(-.25f, .25f, F)); }
 			C.Add(Shade(Col));
-		}
-		auto Tri = [&](int32 a, int32 b, int32 d) { if ((FLowPoly::Normal(V[a], V[b], V[d]).Z < 0) != bCeiling) Swap(b, d); T.Append({a, b, d}); };
-		for (int32 x = 0; x < Nx; ++x) for (int32 y = 0; y < Ny; ++y)
-		{
-			const int32 a = x * (Ny + 1) + y, b = a + Ny + 1, d = b + 1, e = a + 1;
-			if (!Use[a] && !Use[b] && !Use[d] && !Use[e]) continue;
-			if ((x + y) & 1) { Tri(a, b, d); Tri(a, d, e); } else { Tri(a, b, e); Tri(b, d, e); }
 		}
 		Roof->CreateMeshSection(Section, V, T, Nrm, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), bCeiling);
 		Roof->SetMaterial(Section, Soil);

@@ -1,4 +1,5 @@
 #include "HuntGameMode.h"
+#include "HuntRecord.h"
 #include "HuntLesson.h"
 #include "HuntLooks.h"
 #include "AnimalCharacter.h"
@@ -1231,6 +1232,20 @@ void AHuntGameMode::EndRound(EHuntTeam Winner, const FString& Why)
 	UE_LOG(LogHunt, Log, TEXT("Coins at the end: hunters earned %d of %d and have %d, animals earned %d of %d and have %d, %d s left"), State()->HunterEarned, State()->HunterMost, State()->HunterCoins, State()->AnimalEarned, State()->AnimalMost, State()->AnimalCoins, FMath::RoundToInt32(State()->RoundEnds - State()->GetServerWorldTimeSeconds()));
 	for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It)
 		if (!It->IsHeld()) if (AHuntPlayerState* P = It->GetPlayerState<AHuntPlayerState>()) P->AddPoints(40);
+	if (!Lesson)
+	{
+		HuntRecord::FRound R;
+		static const TCHAR* Maps[WildCount] = {TEXT("Forest"), TEXT("Savanna"), TEXT("Mountain"), TEXT("Swamp"), TEXT("Jungle"), TEXT("Ruins"), TEXT("Burrow")};
+		R.Map = Maps[int32(AWildWorld::Kind)];
+		R.Winner = Winner == EHuntTeam::Hunters ? TEXT("Hunters") : TEXT("Animals");
+		R.Why = Why;
+		for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) if (It->GetController()) { ++R.Hunters; R.Bots += !It->IsPlayerControlled(); }
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->GetController()) { ++R.Animals; R.Bots += !It->IsPlayerControlled(); R.Free += !It->IsHeld(); }
+		R.HunterCoins = State()->HunterEarned; R.AnimalCoins = State()->AnimalEarned;
+		R.Limit = FMath::RoundToInt32(RoundSeconds);
+		R.Lasted = FMath::RoundToInt32(RoundSeconds - FMath::Max(0.f, State()->RoundEnds - State()->GetServerWorldTimeSeconds()));
+		HuntRecord::Write(R);
+	}
 	State()->GiveAwards();
 	SetPhase(EHuntPhase::Results, State()->Podium.Num() ? 9.f + APodium::Seconds : 15.f);
 	State()->Announce(FString(Winner == EHuntTeam::Hunters ? TEXT("Hunters win: ") : TEXT("Animals win: ")) + Why, "S_Horn");

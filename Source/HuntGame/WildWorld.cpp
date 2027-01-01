@@ -264,21 +264,16 @@ void AWildWorld::BuildClouds()
 void AWildWorld::BuildGround()
 {
 	const float Half = PlayHalfSize + 3000.f;
-	const int32 N = FMath::RoundToInt32(2 * Half / (Kind == EWild::Mountain ? 90.f : Kind == EWild::Burrow ? 80.f : 120.f)), Row = N + 1;
+	const int32 N = FMath::RoundToInt32(2 * Half / (Kind == EWild::Mountain ? 90.f : Kind == EWild::Burrow ? 80.f : 120.f));
 	const float Cell = 2 * Half / N;
 	TArray<FVector> V, Nrm; TArray<int32> T; TArray<FVector2D> UV; TArray<FColor> C; TArray<FProcMeshTangent> Tangents;
-	for (int32 X = 0; X <= N; ++X) for (int32 Y = 0; Y <= N; ++Y)
+	FLowPoly::Lattice(FVector2D(-Half), Cell, N, N, Kind == EWild::Burrow ? 3 : 1, V, T, false,
+		[](float X, float Y) { return Height(X, Y); }, [](const FVector2D& P) { return Burrow::IsWall(P.X, P.Y); }, [](const FVector2D&) { return true; });
+	for (const FVector& P : V)
 	{
-		const FVector P = Ground(-Half + X * Cell, -Half + Y * Cell);
 		const FLinearColor Col = GroundColour(P);
-		V.Add(P); Nrm.Add(GroundNormal(P.X, P.Y)); UV.Add(FVector2D(P) / 100.f); Tangents.Add(FProcMeshTangent(1, 0, 0));
+		Nrm.Add(GroundNormal(P.X, P.Y)); UV.Add(FVector2D(P) / 100.f); Tangents.Add(FProcMeshTangent(1, 0, 0));
 		C.Add(FColor(FMath::Clamp(Col.R, 0.f, 255.f), FMath::Clamp(Col.G, 0.f, 255.f), FMath::Clamp(Col.B, 0.f, 255.f)));
-	}
-	auto Add = [&](int32 A, int32 B, int32 D) { if (FLowPoly::Normal(V[A], V[B], V[D]).Z < 0) Swap(B, D); T.Append({A, B, D}); };
-	for (int32 X = 0; X < N; ++X) for (int32 Y = 0; Y < N; ++Y)
-	{
-		const int32 A = X * Row + Y, B = A + Row, D = B + 1, E = A + 1;
-		if ((X + Y) & 1) { Add(A, B, D); Add(A, D, E); } else { Add(A, B, E); Add(B, D, E); }
 	}
 	GroundMesh->CreateMeshSection(0, V, T, Nrm, UV, C, Tangents, true);
 	GroundMesh->SetMaterial(0, UHuntArt::Get(this)->Material("M_Ground"));
@@ -290,14 +285,14 @@ void AWildWorld::BuildGround()
 	{
 		// Every corner knows how deep the water is there, so that the edges can look shallow.
 		const int32 Nx = FMath::CeilToInt32(Area.GetSize().X / 110.f), Ny = FMath::CeilToInt32(Area.GetSize().Y / 110.f);
-		TArray<FVector> Wv, Wn; TArray<int32> Wt; TArray<FVector2D> Wu;
+		TArray<FVector> Wv, Wn; TArray<int32> Wt; TArray<FVector2D> Wu; TArray<FColor> Wc;
 		for (int32 X = 0; X <= Nx; ++X) for (int32 Y = 0; Y <= Ny; ++Y)
 		{
 			const FVector2D Q = Area.Min + FVector2D(X * Area.GetSize().X / Nx, Y * Area.GetSize().Y / Ny);
-			Wv.Add(FVector(Q, Z)); Wn.Add(FVector::UpVector); Wu.Add(FVector2D(Z - Height(Q.X, Q.Y), 0));
+			Wv.Add(FVector(Q, Z)); Wn.Add(FVector::UpVector); Wu.Add(FVector2D(Z - Height(Q.X, Q.Y), 0)); Wc.Add((GroundColour(Ground(Q.X, Q.Y)) / 255.f).QuantizeRound());   // the bottom, seen through the water
 			if (X < Nx && Y < Ny) { const int32 a = X * (Ny + 1) + Y, b = a + Ny + 1; Wt.Append({a, b + 1, b, a, a + 1, b + 1}); }
 		}
-		Water->CreateMeshSection(0, Wv, Wt, Wn, Wu, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+		Water->CreateMeshSection(0, Wv, Wt, Wn, Wu, Wc, TArray<FProcMeshTangent>(), false);
 	}
 	else Water->CreateMeshSection(0, {FVector(Area.Min, Z), FVector(Area.Max.X, Area.Min.Y, Z), FVector(Area.Max, Z), FVector(Area.Min.X, Area.Max.Y, Z)}, {0, 2, 1, 0, 3, 2},
 		{FVector::UpVector, FVector::UpVector, FVector::UpVector, FVector::UpVector}, {FVector2D(0, 0), FVector2D(1, 0), FVector2D(1, 1), FVector2D(0, 1)},
@@ -305,7 +300,12 @@ void AWildWorld::BuildGround()
 	if (HasLava()) { Water->SetMaterial(0, UHuntArt::Get(this)->Material("M_Lava")); return; }
 	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(UHuntArt::Get(this)->Material("M_Water"), this);
 	M->SetVectorParameterValue("Colour", Kind == EWild::Savanna ? FLinearColor(.07f, .19f, .2f) : Kind == EWild::Swamp ? FLinearColor(.045f, .075f, .035f) : Kind == EWild::Jungle ? FLinearColor(.03f, .2f, .17f) : FLinearColor(.05f, .16f, .19f));
-	M->SetScalarParameterValue("Shine", Kind == EWild::Swamp ? .09f : Kind == EWild::Savanna ? .3f : .5f);   // murky water mirrors little of the sky
+	// What the water mirrors: the sky and the trees of this map.
+	const bool bMurky = Kind == EWild::Swamp;
+	M->SetScalarParameterValue("Shine", bMurky ? .45f : .8f);
+	M->SetScalarParameterValue("Much", CloudCover);
+	M->SetVectorParameterValue("Sky", Kind == EWild::Savanna ? FLinearColor(.36f, .56f, .8f) : bMurky ? FLinearColor(.32f, .42f, .33f) : FLinearColor(.3f, .52f, .78f));
+	M->SetVectorParameterValue("Trees", Kind == EWild::Savanna ? FLinearColor(.2f, .15f, .05f) : bMurky ? FLinearColor(.07f, .1f, .045f) : Kind == EWild::Jungle ? FLinearColor(.02f, .08f, .025f) : FLinearColor(.16f, .07f, .02f));
 	M->SetScalarParameterValue("Weed", Kind == EWild::Swamp ? .85f : 0.f);
 	Water->SetMaterial(0, M);
 }
@@ -342,6 +342,7 @@ void AWildWorld::BuildCamp()
 	AddInstances("Tent", {At(-620, -150, 20), At(620, -120, 165)}, true, true, 0);
 	AddInstances("Campfire", {At(0, -150, 0)}, false, true, 0);
 	AddInstances("Flame", {At(0, -150, 0)}, false, false, 0);
+	UInstancedStaticMeshComponent* Smoke = AddInstances("Smoke", {At(0, -150, 0)}, false, false, 0);
 	AddInstances("Crate", {At(-330, -330, 12), At(-420, -360, 50), At(380, -330, 30), At(-370, -340, 70, .01f)}, true, true, 0);
 	AddInstances("Log", {At(-190, -130, 5, .5f), At(190, -130, -8, .5f)}, true, true, 0);
 	// The pot goes on the emptiest flat, dry spot in a ring around the camp.
@@ -365,6 +366,10 @@ void AWildWorld::BuildCamp()
 	PotParts[0] = AddInstances("Pot", {FTransform(Pot)}, true, true, 0);
 	PotParts[1] = AddInstances("PotFire", {FTransform(Pot)}, false, true, 0);
 	PotParts[2] = AddInstances("PotFlame", {FTransform(FQuat::Identity, Pot - FVector(0, 0, 6), FVector(1.25f, 1.25f, .72f))}, false, false, 0);
+	PotParts[3] = AddInstances("PotSmoke", {FTransform(Pot + FVector(0, 0, 70))}, false, false, 0);
+	if (Kind != EWild::Burrow)   // brighter in daylight, or nobody would see it
+		for (UInstancedStaticMeshComponent* C : {Smoke, PotParts[3].Get()})
+			if (UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(0)) M->SetVectorParameterValue("Colour", Kind == EWild::Ruins ? FLinearColor(.55f, .42f, .36f) : FLinearColor(.86f, .85f, .83f));
 	FireLight->SetWorldLocation(Ground(Cx, Cy - 150, 90));
 	const FVector Eye = Ground(Cx + 900, Cy + 1050, 330);
 	Overview->SetWorldLocationAndRotation(Eye, (Ground(Cx - 100, Cy - 250, 160) - Eye).Rotation());
@@ -592,6 +597,24 @@ void AWildWorld::NextPhoto()
 		const FVector Look = Ground(Mid.X, Mid.Y, bCoats ? 95 : Sp.Half), Eye = Ground(Mid.X, Mid.Y + (bCoats ? 560 : bFar ? 1500 : 430), bFar ? 165 : 150);
 		Overview->SetWorldLocationAndRotation(Eye, (Look - Eye).Rotation());
 		Overview->SetFieldOfView(bFar ? 45.f : 80.f);
+		return;
+	}
+	static const bool bPond = FParse::Param(FCommandLine::Get(), TEXT("HuntPond"));   // the water from the shore, and the fire
+	if (bPond)
+	{
+		FVector Eye = Ground(Camp.X + 170, Camp.Y + 120, 120), Look = Ground(Camp.X, Camp.Y - 150, 60);
+		if (N % 4 < 3)
+			for (int32 i = 300 + N * 977; i < 200000; i += 7)
+			{
+				const FVector2D P = FVector2D(FRotator(0, i * 2.39996f * 57.29578f, 0).Vector()) * FMath::Sqrt(i * 300.f);
+				const FVector Uphill = GroundNormal(P.X, P.Y).GetSafeNormal2D();
+				const FVector2D In = P + FVector2D(Uphill) * 420.f;
+				if (Depth(P.X, P.Y) > 1.f || Depth(P.X, P.Y) < .1f || Depth(In.X, In.Y) < 30.f) continue;
+				Eye = Ground(P.X, P.Y) - Uphill * 190.f + FVector(0, 0, N % 4 == 1 ? 90.f : 190.f); Look = FVector(P, WaterZ()) + Uphill * (N % 4 == 2 ? 120.f : 700.f);
+				break;
+			}
+		Overview->SetWorldLocationAndRotation(Eye, (Look - Eye).Rotation());
+		Overview->SetFieldOfView(85.f);
 		return;
 	}
 	static const bool bPoster = FParse::Param(FCommandLine::Get(), TEXT("HuntPoster"));   // pictures for the loading screen
@@ -826,7 +849,7 @@ void AWildWorld::Tick(float DeltaSeconds)
 		if (Was != PotFall)
 		{
 			PotParts[0]->UpdateInstanceTransform(0, FTransform(FRotator(0, 20.f, 82.f * PotFall * PotFall), Pot + FVector(0, 0, 92.f * PotFall)), true, true, true);
-			for (int32 i = 1; i < 3; ++i) PotParts[i]->SetVisibility(PotFall <= 0.f);
+			for (int32 i = 1; i < 4; ++i) PotParts[i]->SetVisibility(PotFall <= 0.f);
 		}
 	}
 	for (UStaticMeshComponent* P : Plumes) P->SetWorldRotation(FRotator(0, Now * .7f, 0));

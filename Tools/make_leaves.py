@@ -92,7 +92,7 @@ def blade(d, x, y, lean, height, width, value, warm):
         t = i / 8
         cx = x + lean * t * t
         cy = y - height * (t - .12 * abs(lean) / max(height, 1) * t * t)
-        half = width * (1 - t) ** .75 * .5
+        half = width * (1 - t) ** .75 * .5 * (.35 + .65 * min(1, t / .16))      # thin where it leaves the ground
         left.append((cx - half, cy)); right.append((cx + half, cy))
     d.polygon(left + right[::-1], fill=tone(value, warm))
     d.polygon(left + [((a[0] + b[0]) / 2, a[1]) for a, b in zip(left, right)][::-1], fill=tone(value * .86, warm))
@@ -100,9 +100,10 @@ def blade(d, x, y, lean, height, width, value, warm):
 
 def grass():
     im, d, w, h = cell(512, 512)
-    for i in range(34):
-        t = i / 33
-        blade(d, w * rnd.uniform(.2, .8), h * 1.0, w * rnd.uniform(-.2, .2), h * rnd.uniform(.4, .93), w * rnd.uniform(.03, .055), .62 + .38 * t, rnd.uniform(-1, 1))
+    for i in range(42):
+        t = i / 41
+        x = rnd.uniform(.2, .8)
+        blade(d, w * (.5 + (x - .5) * .9), h * (1 - .11 * (abs(x - .5) / .3) ** 1.6 - .035 * (i * 7 % 5) / 4), w * (rnd.uniform(-.2, .2) * .6 + (x - .5) * .4), h * rnd.uniform(.4, .93), w * rnd.uniform(.03, .055), .62 + .38 * t, rnd.uniform(-1, 1))
     return im
 
 
@@ -130,9 +131,10 @@ def litter():
 
 def reeds():
     im, d, w, h = cell(512, 512)
-    for i in range(13):
+    for i in range(16):
         x, lean, tall = w * rnd.uniform(.25, .75), w * rnd.uniform(-.12, .12), h * rnd.uniform(.6, .95)
-        blade(d, x, h, lean, tall, w * .035, rnd.uniform(.7, 1), 0)
+        foot = h * (1 - .1 * (abs(x / w - .5) / .25) ** 1.6 - .03 * (i * 7 % 5) / 4)
+        blade(d, x, foot, lean, tall - (h - foot), w * .035, rnd.uniform(.7, 1), 0)
         if i % 3 == 0:
             top = (x + lean * .8, h - tall * .9)
             d.rounded_rectangle([top[0] - w * .018, top[1], top[0] + w * .018, top[1] + h * .17], w * .018, fill=(118, 78, 48, 255))

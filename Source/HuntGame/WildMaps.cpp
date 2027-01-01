@@ -124,6 +124,7 @@ FLinearColor AWildWorld::GroundColour(const FVector& P)
 		break;
 	}
 	if (Wet > 0.f) Col *= .8f;
+	else if (!HasLava() && Kind != EWild::Mountain && Above < 40.f) Col *= FMath::Lerp(.8f, 1.f, FMath::SmoothStep(0.f, 40.f, Above));
 	const float Camping = ToCamp(P.X, P.Y);
 	if (Camping < 1300.f) Col = FMath::Lerp(Trodden, Col, FMath::SmoothStep(700.f, 1300.f, Camping));
 	return Col * (1.f + Fine * (Kind == EWild::Mountain ? .06f : .14f));
@@ -191,7 +192,10 @@ struct FPlanter
 	void Put(FName Mesh, const FVector2D& P, float Scale, float Sink = 0.f, bool bTilt = false)
 	{
 		FQuat Q(FVector::UpVector, R.FRandRange(0, 2 * PI));
-		if (bTilt) Q = FQuat::FindBetweenNormals(FVector::UpVector, AWildWorld::GroundNormal(P.X, P.Y)) * Q;
+		const FString Name = Mesh.ToString();
+		if (bTilt || Name.StartsWith(TEXT("Grass")) || Name.StartsWith(TEXT("TallGrass")) || Name.StartsWith(TEXT("Fern")))   // these grow out of the slope
+			Q = FQuat::FindBetweenNormals(FVector::UpVector, AWildWorld::GroundNormal(P.X, P.Y)) * Q;
+		if (Name.StartsWith(TEXT("Reeds"))) Sink += FMath::Min(34.f, 42.f * float(1.f - AWildWorld::GroundNormal(P.X, P.Y).Z) * 2.2f + 3.f);   // these stand straight, so they go deeper into a slope
 		Spots.FindOrAdd(Mesh).Add(FTransform(Q, AWildWorld::Ground(P.X, P.Y, -Sink), FVector(Scale)));
 	}
 	void Block(const FVector2D& P, float Radius) { Solid.Add(FVector(P.X, P.Y, Radius)); }

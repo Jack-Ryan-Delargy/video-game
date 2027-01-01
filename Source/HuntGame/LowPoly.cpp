@@ -311,6 +311,49 @@ void FLowPoly::Card(ELeaf Leaf, const FVector& Center, const FVector& Side, cons
 	Cards.Add(C);
 }
 
+void FLowPoly::Lattice(const FVector2D& Low, float Cell, int32 Nx, int32 Ny, int32 Cut, TArray<FVector>& V, TArray<int32>& T, bool bDown,
+	TFunctionRef<float(float, float)> Z, TFunctionRef<bool(const FVector2D&)> Fine, TFunctionRef<bool(const FVector2D&)> Wanted)
+{
+	auto At = [&](float X, float Y) { return Low + FVector2D(X, Y) * Cell; };
+	TArray<uint8> Kind;   // of every square: 0 is left out, 1 whole, 2 cut
+	Kind.SetNumZeroed(Nx * Ny);
+	TArray<uint8> Corner;
+	Corner.SetNumUninitialized((Nx + 1) * (Ny + 1));
+	for (int32 X = 0; X <= Nx; ++X) for (int32 Y = 0; Y <= Ny; ++Y) { const FVector2D P = At(X, Y); Corner[X * (Ny + 1) + Y] = (Wanted(P) ? 1 : 0) | (Cut > 1 && Fine(P) ? 2 : 0); }
+	for (int32 X = 0; X < Nx; ++X) for (int32 Y = 0; Y < Ny; ++Y)
+	{
+		const int32 A = X * (Ny + 1) + Y, All = Corner[A] | Corner[A + 1] | Corner[A + Ny + 1] | Corner[A + Ny + 2];
+		Kind[X * Ny + Y] = All & 1 ? (All & 2 ? 2 : 1) : 0;
+	}
+	auto IsWhole = [&](int32 X, int32 Y) { return X >= 0 && Y >= 0 && X < Nx && Y < Ny && Kind[X * Ny + Y] == 1; };
+	TMap<int64, int32> Made;
+	// Corners are counted in small squares.
+	auto Point = [&](int32 I, int32 J)
+	{
+		const int64 Key = int64(I) * (int64(Ny) * Cut + 1) + J;
+		if (const int32* Old = Made.Find(Key)) return *Old;
+		const int32 X = I / Cut, Y = J / Cut, Dx = I % Cut, Dy = J % Cut;
+		const FVector2D P = At(float(I) / Cut, float(J) / Cut);
+		float High = Z(P.X, P.Y);
+		// On the side of a whole square the corner lies exactly on that side.
+		if (Dx && !Dy && (IsWhole(X, Y) || IsWhole(X, Y - 1))) { const FVector2D A = At(X, Y), B = At(X + 1, Y); High = FMath::Lerp(Z(A.X, A.Y), Z(B.X, B.Y), float(Dx) / Cut); }
+		if (Dy && !Dx && (IsWhole(X, Y) || IsWhole(X - 1, Y))) { const FVector2D A = At(X, Y), B = At(X, Y + 1); High = FMath::Lerp(Z(A.X, A.Y), Z(B.X, B.Y), float(Dy) / Cut); }
+		return Made.Add(Key, V.Add(FVector(P, High)));
+	};
+	auto Tri = [&](int32 A, int32 B, int32 D) { if ((Normal(V[A], V[B], V[D]).Z < 0) != bDown) Swap(B, D); T.Append({A, B, D}); };
+	for (int32 X = 0; X < Nx; ++X) for (int32 Y = 0; Y < Ny; ++Y)
+	{
+		const int32 Sort = Kind[X * Ny + Y], Parts = Sort == 2 ? Cut : 1, Step = Cut / Parts;
+		if (!Sort) continue;
+		for (int32 i = 0; i < Parts; ++i) for (int32 j = 0; j < Parts; ++j)
+		{
+			const int32 I = X * Cut + i * Step, J = Y * Cut + j * Step;
+			const int32 A = Point(I, J), B = Point(I + Step, J), D = Point(I + Step, J + Step), E = Point(I, J + Step);
+			if ((X + Y + i + j) & 1) { Tri(A, B, D); Tri(A, D, E); } else { Tri(A, B, E); Tri(B, D, E); }
+		}
+	}
+}
+
 void FLowPoly::Crown(ELeaf Leaf, const FVector& Center, const FVector& Radii, int32 Count, float Size, FColor Color, int32 Seed)
 {
 	FRandomStream R(Seed);
@@ -405,7 +448,7 @@ UStaticMesh* UHuntArt::Build(const FLowPoly& Data, FName MaterialName)
 		}
 		if (Ids[0] != Ids[1] && Ids[1] != Ids[2] && Ids[2] != Ids[0]) MD.CreateTriangle(Group, Ids);
 	}
-	const FPolygonGroupID Leaves = Data.Cards.Num() ? NewGroup("M_Leaves") : FPolygonGroupID();
+	const FPolygonGroupID Leaves = Data.Cards.Num() ? NewGroup(Data.CardMaterial) : FPolygonGroupID();
 	for (const FLowPoly::FCard& C : Data.Cards)
 	{
 		// Light gathers at the tips and on top. Underneath, and where blades leave the ground, it is darker and cooler.
@@ -425,7 +468,8 @@ UStaticMesh* UHuntArt::Build(const FLowPoly& Data, FName MaterialName)
 			const float Snowy = FMath::SmoothStep(145.f, 185.f, float(C.Color.B));   // white animals hide in white bushes
 			const float Bright = FMath::Lerp(1.12f, FMath::Lerp(bBlades ? .58f : .7f, 1.13f, Lit), 1.f - .8f * Snowy), Warm = FMath::Lerp(-.05f, .04f, Lit);
 			auto Part = [Bright](uint8 V, float Tint) { return uint8(FMath::Clamp(FMath::RoundToInt32(V * Bright * (1.f + Tint)), 0, 255)); };
-			Cols[Ids[i]] = FVector4f(FLinearColor(FColor(Part(C.Color.R, Warm), Part(C.Color.G, Warm * .5f), Part(C.Color.B, -Warm), C.Color.A)));
+			if (Data.CardMaterial != "M_Leaves") Cols[Ids[i]] = FVector4f(FLinearColor(C.Color));
+			else Cols[Ids[i]] = FVector4f(FLinearColor(FColor(Part(C.Color.R, Warm), Part(C.Color.G, Warm * .5f), Part(C.Color.B, -Warm), C.Color.A)));
 			UVs.Set(Ids[i], 0, C.UV[i]);
 		}
 		MD.CreateTriangle(Leaves, {Ids[0], Ids[1], Ids[2]});
@@ -694,18 +738,16 @@ UStaticMesh* UHuntArt::Mesh(FName Asked)
 	}
 	else if (N == TEXT("Flame") || N == TEXT("PotFlame"))
 	{
-		Mat = "M_Glow";
-		auto Tongue = [&](const FVector& Foot, float High, float Wide, float Lean, FColor C)
-		{
-			M.Sheet([&](float U, float V)
-			{
-				const float A = U * 2 * PI, R = Wide * FMath::Sqrt(1.f - V) * (.55f + 1.5f * V * (1.f - V)) * (1.f + .12f * FMath::Sin(A * 3 + V * 7));
-				return Foot + FVector(FMath::Cos(A) * R + Lean * V * V + 5 * FMath::Sin(V * 6), FMath::Sin(A) * R, High * V);
-			}, 16, 12, Foot + FVector(0, 0, High * .5f), [&](float, float V) { return Mix(FColor(255, 214, 70), C, FMath::SmoothStep(.05f, .8f, V)); });
-		};
-		Tongue(FVector(0, 0, 10), 96, 28, 8, FColor(255, 110, 20));
-		Tongue(FVector(14, 12, 10), 62, 17, 10, FColor(255, 160, 40));
-		Tongue(FVector(-14, -10, 10), 56, 16, -10, FColor(255, 140, 30));
+		// Flat pictures that turn to the camera. See M_Fire for the flames themselves.
+		M.CardMaterial = "M_Fire";
+		struct FTongue { FVector At; uint8 Wide, Own; float High; };
+		for (const FTongue& F : {FTongue{FVector(0, 0, 4), 58, 20, 148.f}, FTongue{FVector(13, 15, 4), 38, 120, 100.f}, FTongue{FVector(-15, -11, 4), 36, 220, 92.f}})
+			M.Card(ELeaf::Maple, F.At + FVector(0, 0, F.High * .5f), FVector(0, F.Wide, 0), FVector(0, 0, F.High * .5f), FColor(F.Own, 0, 0, F.Wide), F.At - FVector(0, 0, 100));
+	}
+	else if (N == TEXT("Smoke") || N == TEXT("PotSmoke"))
+	{
+		M.CardMaterial = "M_Smoke";
+		M.Card(ELeaf::Maple, FVector(0, 0, 290), FVector(0, 130, 0), FVector(0, 0, 220), FColor(0, 0, 0, 130), FVector(0, 0, -100));
 	}
 	else if (N == TEXT("Crate"))
 	{
@@ -943,6 +985,16 @@ UStaticMesh* UHuntArt::Mesh(FName Asked)
 	else if (N == TEXT("DartDrop")) { Mat = "M_Glow"; M.Blob(FVector(0, 0, 3), FVector(8, 8, 3), FColor(70, 210, 230), .2f, 1); }
 	else UE_LOG(LogHunt, Error, TEXT("Unknown mesh %s"), *N);
 
+	// Animals have fur, or scales. Their eyes and noses shine as before.
+	static const TCHAR* Furry[] = {TEXT("Deer"), TEXT("Roo"), TEXT("Goat"), TEXT("Otter"), TEXT("Monkey"), TEXT("Hog"), TEXT("Bear"), TEXT("Lion"), TEXT("Yeti"), TEXT("Gorilla"), TEXT("Badger"), TEXT("Phoenix")};
+	static const TCHAR* Scaly[] = {TEXT("Dragon"), TEXT("Gator")};
+	static const TCHAR* Bare[] = {TEXT("DeerVest"), TEXT("DeerHat"), TEXT("Rooprint"), TEXT("BadgerHole")};
+	if (Mat == "M_LowPoly")
+	{
+		for (const TCHAR* A : Furry) if (N.StartsWith(A, ESearchCase::CaseSensitive)) Mat = "M_Fur";
+		for (const TCHAR* A : Scaly) if (N.StartsWith(A, ESearchCase::CaseSensitive)) Mat = "M_Scale";
+		for (const TCHAR* A : Bare) if (N == A) Mat = "M_LowPoly";
+	}
 	// Bark and stone have a relief of their own.
 	static const TCHAR* Barks[] = {TEXT("Maple"), TEXT("Pine"), TEXT("SnowPine"), TEXT("Acacia"), TEXT("Baobab"), TEXT("Cypress"), TEXT("Kapok"), TEXT("Palm"), TEXT("Log")};
 	static const TCHAR* Stones[] = {TEXT("Rock"), TEXT("SnowRock"), TEXT("Mound"), TEXT("Basalt"), TEXT("Pillar"), TEXT("RuinWall"), TEXT("Tower")};

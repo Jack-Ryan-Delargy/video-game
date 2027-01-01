@@ -80,6 +80,10 @@ NOISE = """struct F {
 float3 p = W + 20000;
 float near = saturate(1 - D / FAR);
 """
+STONES = NOISE.replace("} f;", """  float s(float3 p) { float big = n(p / float3(46, 46, 20) + 2 * n(p / 70)), chip = smoothstep(.36, .5, n(p / 15 + 11));
+    return saturate(big * .6 + chip * .28 + n(p / 5) * .16); }
+  float g(float3 p, float steep) { float flat = (n(float3(p.x * .8 + p.y * .6, p.y * .8 - p.x * .6, p.z) / 13) + n(float3(p.x * .31 - p.y * .95, p.y * .31 + p.x * .95, p.z) / 8.3)) * .15; if (steep < .01) return flat; return lerp(flat, s(p), steep); }
+} f;""")
 BARK = """float2 round = normalize(N.xy + 1e-4);
 float3 q = float3(round * 5.5 + 40, p.z / 95) + .35 * f.n(float3(round * 3 + 9, p.z / 40));
 float ridge = abs(f.n(q) - .5) * 2;
@@ -90,7 +94,11 @@ STONE = """float big = f.n(p / float3(46, 46, 20) + 2 * f.n(p / 70));
 float chip = smoothstep(.36, .5, f.n(p / 15 + 11));
 float height = saturate(big * .6 + chip * .28 + f.n(p / 5) * .16);
 """
-RELIEF = """float3 dx = ddx(W), dy = ddy(W), n = normalize(N);
+RELIEF = """float3 n = normalize(N), t = normalize(cross(n, abs(n.z) < .9 ? float3(0, 0, 1) : float3(1, 0, 0))), b = cross(n, t);
+float E = 1 + D * .0016, here = HEIGHT(W);
+float3 slope = (t * (HEIGHT(W + t * E) - here) + b * (HEIGHT(W + b * E) - here)) * DEEP * near / E;
+return normalize(n - slope);"""
+RIDGES = """float3 dx = ddx(W), dy = ddy(W), n = normalize(N);
 float3 rx = cross(dy, n), ry = cross(n, dx);
 float det = dot(dx, rx), hx = ddx(height) * DEEP * near, hy = ddy(height) * DEEP * near;
 float3 slope = sign(det) * (hx * rx + hy * ry) * smoothstep(.12, .4, abs(dot(n, Parameters.CameraVector)));   // calm at the edges
@@ -107,12 +115,13 @@ def rough(m, relief):
 
 for name, shape, far, deep, paint in (
         ("M_Bark", BARK, "4200", "3.2", "c *= lerp(1, lerp(.5, 1.2, height), near * .85 + .15); c = lerp(c, c * float3(1.1, 1.02, .9), fine * near);"),
-        ("M_Stone", STONE, "4200", "2.2", "c *= lerp(1, lerp(.62, 1.16, height), near * .8 + .2);")):
+        ("M_Stone", STONE, "4200", "2.2", "c *= lerp(1, lerp(.62, 1.16, height), near * .8 + .2);\nfloat snow = smoothstep(.5, .75, C.b), drift = smoothstep(.42, .58, f.n(p / float3(70, 70, 34) + 1.5 * f.n(p / 60)));\nc = lerp(c, C * lerp(float3(.74, .84, .97), 1, drift) * (1 - .1 * smoothstep(.5, .62, f.n(float3(p.x / 5, p.y / 19, p.z / 9))) * near), snow);")):
     m = material(name)
     m.set_editor_property("tangent_space_normal", False)
     start = NOISE.replace("FAR", far) + shape
     colour = custom(m, ("C", "W", "N", "D"), 3, -200, 0, start + "float3 c = C; " + paint + " return c;")
-    relief = custom(m, ("W", "N", "D"), 3, -200, 400, start + RELIEF.replace("DEEP", deep))
+    relief = custom(m, ("W", "N", "D"), 3, -200, 400, start + RIDGES.replace("DEEP", deep) if name == "M_Bark" else
+                    STONES.replace("FAR", far) + RELIEF.replace("HEIGHT(", "f.s(20000 + ").replace("DEEP", deep))
     mel.connect_material_expressions(vertex_colour(m), "", colour, "C")
     where = mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -700, 200)
     facing = mel.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -700, 300)
@@ -127,6 +136,7 @@ for name, shape, far, deep, paint in (
     finish(m)
 # The same, with soft brush strokes and small blades of colour painted over the ground.
 m = material("M_Ground")
+m.set_editor_property("two_sided", True)   # a camera squeezed into a wall must not see out through it
 m.set_editor_property("tangent_space_normal", False)
 paint = mel.create_material_expression(m, unreal.MaterialExpressionCustom, -200, 0)
 inputs = []
@@ -159,8 +169,8 @@ facing = mel.create_material_expression(m, unreal.MaterialExpressionVertexNormal
 mel.connect_material_expressions(facing, "", paint, "N")
 mel.connect_material_property(paint, "", P.MP_BASE_COLOR)
 # Cliffs and cave walls are rough stone, flat ground only a little uneven.
-relief = custom(m, ("W", "N", "D"), 3, -200, 400, NOISE.replace("FAR", "4200") + STONE +
-    "float steep = smoothstep(.3, .55, 1 - N.z); height = lerp(f.n(p / 11) * .3, height, steep);" + RELIEF.replace("DEEP", "3"))
+relief = custom(m, ("W", "N", "D"), 3, -200, 400, STONES.replace("FAR", "4200") + "float steep = smoothstep(.3, .55, 1 - N.z);" +
+    RELIEF.replace("HEIGHT(W)", "f.g(W + 20000, steep)").replace("HEIGHT(W + t * E)", "f.g(W + t * E + 20000, steep)").replace("HEIGHT(W + b * E)", "f.g(W + b * E + 20000, steep)").replace("DEEP", "3"))
 mel.connect_material_expressions(facing, "", relief, "N")
 mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -700, 500), "", relief, "W")
 mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionPixelDepth, -700, 600), "", relief, "D")
@@ -168,8 +178,197 @@ rough(m, relief)
 constant(m, .95, P.MP_ROUGHNESS)
 constant(m, .15, P.MP_SPECULAR)
 finish(m)
-if ONLY and set(ONLY) <= {"M_LowPoly", "M_Ground", "M_Bark", "M_Stone"}:
+
+def wire(m, e, pins, y=200):
+    """Gives a custom node its usual inputs."""
+    kinds = {"W": unreal.MaterialExpressionWorldPosition, "T": unreal.MaterialExpressionTime, "D": unreal.MaterialExpressionPixelDepth, "N": unreal.MaterialExpressionVertexNormalWS,
+             "V": unreal.MaterialExpressionCameraVectorWS, "U": unreal.MaterialExpressionTextureCoordinate, "P": unreal.MaterialExpressionCameraPositionWS}
+    for i, pin in enumerate(pins):
+        source = vertex_colour(m) if pin == "C" else mel.create_material_expression(m, unreal.MaterialExpressionVertexColor if pin == "A" else kinds[pin], -900, y + i * 90)
+        mel.connect_material_expressions(source, "A" if pin == "A" else "", e, pin)
+
+
+def setting(m, e, pin, value, y):
+    """A number or colour that the game can change."""
+    kind = unreal.MaterialExpressionVectorParameter if isinstance(value, tuple) else unreal.MaterialExpressionScalarParameter
+    s = mel.create_material_expression(m, kind, -1200, y)
+    s.set_editor_property("parameter_name", pin)
+    s.set_editor_property("default_value", unreal.LinearColor(*value) if isinstance(value, tuple) else value)
+    mel.connect_material_expressions(s, "", e, pin)
+
+
+FLAT = """struct F {
+  float h(float2 p) { p = frac(p * float2(.1031, .1030)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.x); }
+  float n(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+    return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + 1), f.x), f.y); }
+  // The slope of a few rounds of waves, each running its own way.
+  float2 w(float2 p, float T) { float2 g = 0; float turn = .4, k = .034, a = .1;
+    for (int i = 0; i < 6; ++i) { float2 d = float2(cos(turn), sin(turn)); float s = dot(p, d) * k + T * sqrt(k) * 5.5 + g.x * 3; g += d * cos(s) * a * (.5 + sin(s) * .5); turn += 2.17; k *= 1.42; a *= .84; }
+    return g; }
+  float c(float2 p) { return n(p) * .55 + n(p * 2.3 + 5) * .27 + n(p * 5.1 + 9) * .18; }
+} f;
+float2 p = W.xy + 20000;
+float deep = U.x, far = saturate(D / 6000);
+float calm = .35 + .65 * smoothstep(.3, .65, f.n(p / 420 + T * .05));
+float3 N = normalize(float3(-f.w(p, T) * lerp(1, .3, far) * calm * smoothstep(-2, 30, deep), 1));
+"""
+# Painted water. The bottom shows through where it is shallow, and the sky, clouds and trees are mirrored in it.
+# It is the same for every player: what swims deeper than the shallows can't be seen from above.
+m = material("M_Water")
+m.set_editor_property("tangent_space_normal", False)
+body = custom(m, ("C", "W", "T", "D", "U", "Colour", "Weed"), 3, -300, 0, FLAT + """float near = saturate(1 - D / 5200);
+float2 q = p + 14 * float2(f.n(p / 45), f.n(p / 45 + 9));
+float a = f.n(q / 74 + T * .11) + f.n(q / 52 - float2(T * .13, T * .07));
+float net = smoothstep(.07, .0, abs(a - 1)) * near;
+float clear = exp(-max(deep, 0) / 24);
+float3 bottom = C * (.72 + .55 * net) * lerp(1, Colour.rgb * 5 + .2, .45 * saturate(deep / 30));
+float3 c = lerp(Colour.rgb * lerp(1.0, .4, smoothstep(15, 100, deep)), bottom, clear);
+c += net * smoothstep(.35, .7, f.n(p / 210 + T * .03)) * Colour.rgb * .45 * (1 - clear);
+float edge = 4 + 2.5 * sin(T * .8 + f.n(p / 160) * 9) + 5 * f.n(p / 28);
+c = lerp(c, c * .6 + .32, .55 * (1 - .65 * Weed) * smoothstep(1.8, .4, abs(deep - edge)) * near);
+// Duckweed: small green dots that gather in patches.
+float2 g = p / 9; float2 cell = floor(g);
+float dots = step(length(frac(g) - .5 - .44 * (float2(f.h(cell + 21), f.h(cell + 37)) - .5)), .16 + .16 * f.h(cell)) * step(1 - Weed * smoothstep(.46, .72, f.n(p / 260 + 4)), f.h(cell + 3));
+return lerp(c, float3(.12, .2, .035) * (.7 + .7 * f.h(cell + 11)), dots * saturate(1 - D / 4200));""")
+wire(m, body, "CWTDU")
+setting(m, body, "Colour", (.05, .16, .19, 1), 700)
+setting(m, body, "Weed", 0.0, 800)
+mel.connect_material_property(body, "", P.MP_BASE_COLOR)
+mirror = custom(m, ("W", "T", "D", "U", "V", "Sky", "Cloud", "Trees", "Much", "Shine"), 3, -300, 500, FLAT + """float3 r = reflect(-V, N); r.z = abs(r.z);
+float2 s = r.xy / (r.z + .34) * 1.9 + 50 + T * .006;
+float3 sky = lerp(Sky.rgb, Cloud.rgb, smoothstep(0, .09, f.c(s) - lerp(.8, .36, Much)) * .85 * step(.001, Much));
+float turn = atan2(r.y, r.x) * 9;
+float tops = .10 + .16 * f.n(float2(turn, 3)) + .07 * f.n(float2(turn * 5, 8));
+sky = lerp(sky, Trees.rgb, smoothstep(.035, -.02, r.z - tops));
+float seen = .05 + .95 * pow(1 - saturate(dot(N, V)), 3.2);
+return sky * seen * Shine * smoothstep(0, 22, deep);""")
+wire(m, mirror, "WTDUV", 900)
+setting(m, mirror, "Sky", (.3, .5, .8, 1), 1400)
+setting(m, mirror, "Cloud", (1.0, .97, .9, 1), 1500)
+setting(m, mirror, "Trees", (.03, .05, .02, 1), 1600)
+setting(m, mirror, "Much", .5, 1700)
+setting(m, mirror, "Shine", .7, 1800)
+mel.connect_material_property(mirror, "", P.MP_EMISSIVE_COLOR)
+wave = custom(m, ("W", "T", "D", "U"), 3, -300, 1000, FLAT + "return N;")
+wire(m, wave, "WTDU", 2000)
+mel.connect_material_property(wave, "", P.MP_NORMAL)
+constant(m, .2, P.MP_ROUGHNESS)
+constant(m, .04, P.MP_SPECULAR)
+finish(m)
+
+# Fur and scales. The pattern sticks to the animal, and it is the same on all graphics levels.
+COAT = """struct F {
+  float h(float3 p) { p = frac(p * float3(.1031, .1030, .0973)); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+  float n(float3 p) { float3 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f); float2 e = float2(0, 1);
+    return lerp(lerp(lerp(h(i), h(i + e.yxx), f.x), lerp(h(i + e.xyx), h(i + e.yyx), f.x), f.y),
+      lerp(lerp(h(i + e.xxy), h(i + e.yxy), f.x), lerp(h(i + e.xyy), h(i + 1), f.x), f.y), f.z); }
+} f;
+float near = saturate(1.1 - D / 2600);
+float3 q = L + 500;
+"""
+FUR = COAT + """// Hair lies backwards and down, in soft tufts.
+q += 2.4 * (f.n(q / 9) - .5);
+float along = dot(q, float3(.78, 0, .62)), across = dot(q, float3(-.62, 0, .78));
+float hair = f.n(float3(along / 7, across / 1.15, q.y / 1.15));
+float tuft = f.n(float3(along / 13 + .8 * hair, across / 4.2, q.y / 4.2));
+float coat = smoothstep(.25, .75, tuft) * .6 + hair * .4;
+"""
+SCALES = COAT + """float2 g = float2(q.x / 5.2, (q.z + q.y * .8) / 4.4); g.x += .5 * fmod(floor(g.y), 2);
+float2 k = frac(g) - .5;
+float coat = smoothstep(.62, .2, length(k * float2(1, .9) + float2(.16, 0))) * .8 + .2 * f.h(float3(floor(g), 7));
+"""
+for name, shape, rim in (("M_Fur", FUR, ".55"), ("M_Scale", SCALES, ".2")):
+    m = material(name)
+    m.set_editor_property("tangent_space_normal", False)
+    colour = custom(m, ("C", "L", "D", "N", "V"), 3, -200, 0, shape + "float3 c = C * lerp(1, lerp(.62, 1.26, coat), near);\nfloat edge = pow(1 - saturate(dot(normalize(N), V)), 2.5);\nreturn c * (1 + RIM * edge * (.6 + .8 * coat));".replace("RIM", rim))
+    bend = custom(m, ("L", "D", "N"), 3, -200, 400, shape + "return normalize(normalize(N) + near * .34 * (float3(f.n(q / 2.1), f.n(q / 2.1 + 40), coat) - .5));")
+    place = mel.create_material_expression(m, unreal.MaterialExpressionTransformPosition, -600, 300)
+    place.set_editor_property("transform_source_type", unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD)
+    place.set_editor_property("transform_type", unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_LOCAL)
+    mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -900, 300), "", place, "")
+    for e in (colour, bend):
+        mel.connect_material_expressions(place, "", e, "L")
+    wire(m, colour, "CDNV", 500)
+    wire(m, bend, "DN", 900)
+    mel.connect_material_property(colour, "", P.MP_BASE_COLOR)
+    mel.connect_material_property(bend, "", P.MP_NORMAL)
+    alpha = mel.create_material_expression(m, unreal.MaterialExpressionVertexColor, -700, 1200)
+    for shiny, matte, prop, y in ((.22, .9 if name == "M_Fur" else .6, P.MP_ROUGHNESS, 1200), (.6, .15 if name == "M_Fur" else .35, P.MP_SPECULAR, 1350)):
+        mix = mel.create_material_expression(m, unreal.MaterialExpressionLinearInterpolate, -300, y)
+        mix.set_editor_property("const_a", shiny)
+        mix.set_editor_property("const_b", matte)
+        mel.connect_material_expressions(alpha, "A", mix, "Alpha")
+        mel.connect_material_property(mix, "", prop)
+    finish(m)
+
+# Flames and smoke are flat pictures that always turn to the camera. Alpha is half their width, and red a number of their own.
+TURN = """float side = (U.x * 4 - 1) * A * 255;
+float3 own = TransformLocalVectorToWorld(Parameters, float3(0, side, 0)), up = TransformLocalVectorToWorld(Parameters, float3(0, 0, 1));
+float3 right = normalize(cross(up, P - (W - own)) + float3(1e-4, 0, 0));
+return right * side * length(up) - own;"""
+LICK = """struct F {
+  float h(float2 p) { p = frac(p * float2(.1031, .1030)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.x); }
+  float n(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+    return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + 1), f.x), f.y); }
+} f;
+float x = U.x * 4 - 1, y = 1 - U.y * 2, t = T + C.r * 30;
+float v = y / .66, bent = x + (f.n(float2(v * 2.2 - t * 2.1, 4)) - .5) * .95 * v;
+float wide = .62 * sqrt(saturate(1 - v)) * (.62 + 1.5 * v * (1 - v));
+float heat = 1 - abs(bent) / max(wide, .001) - f.n(float2(bent * 5 + 9, v * 4.5 - t * 3.6)) * (.25 + 1.1 * v) + .22;
+heat = v < 1 ? heat : -1;
+float spark = 0;
+for (int i = 0; i < 7; ++i) { float a = frac(t * (.42 + .05 * i) + i * .381), turn = floor(t * (.42 + .05 * i) + i * .381);
+  float2 at = float2((f.h(float2(i + 3, turn + 7)) - .5) * (.5 + a) + .12 * sin(a * 9 + i), .2 + .78 * a);
+  spark = max(spark, step(length((float2(x, y) - at) * float2(1, 1.9)), .045 * (1 - a))); }
+"""
+m = material("M_Fire")
+m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+m.set_editor_property("two_sided", True)
+glow = custom(m, ("C", "U", "T"), 3, -200, 0, LICK + """float core = heat - .5 * v - .08;
+float3 c = lerp(float3(1.5, .13, .012), float3(2.3, .62, .04), smoothstep(.1, .16, heat));
+c = lerp(c, float3(2.9, 1.35, .14), smoothstep(.4, .46, core));
+c = lerp(c, float3(3.2, 2.4, .8), smoothstep(.78, .86, core));
+return heat > 0 ? c : float3(3.2, 1.1, .1);""")
+shape = custom(m, ("C", "U", "T"), 1, -200, 300, LICK + "return max(step(0, heat), spark);")
+wire(m, glow, "CUT")
+wire(m, shape, "CUT", 600)
+mel.connect_material_property(glow, "", P.MP_EMISSIVE_COLOR)
+mel.connect_material_property(shape, "", P.MP_OPACITY_MASK)
+turn = custom(m, ("U", "A", "P", "W"), 3, -200, 900, TURN)
+wire(m, turn, "UAPW", 1000)
+unreal.HuntArt.connect_wind(m, turn)
+finish(m)
+
+m = material("M_Smoke")
+m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+m.set_editor_property("two_sided", True)
+puff = custom(m, ("C", "U", "T"), 1, -200, 300, """struct F {
+  float h(float2 p) { p = frac(p * float2(.1031, .1030)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.x); }
+  float n(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+    return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + 1), f.x), f.y); }
+} f;
+float x = U.x * 4 - 1, y = 1 - U.y * 2;
+// One soft trail that widens, sways and breaks up into tufts.
+float2 q = float2(x * 1.6 + 7, y * 3.2 - T * .42);
+float curl = f.n(q * 1.3 + 3) * .6 + f.n(q * 2.9) * .4;
+float mid = (sin(y * 5 - T * .9) * .16 + (curl - .5) * .7) * y, wide = .07 + .5 * y;
+float body = 1 - abs(x - mid) / wide;
+return smoothstep(.0, .55, body - (1 - curl) * .55 * (.3 + y)) * smoothstep(0, .3, y) * pow(1 - y, 1.2) * .44;""")
+wire(m, puff, "CUT")
+mel.connect_material_property(puff, "", P.MP_OPACITY)
+shade = mel.create_material_expression(m, unreal.MaterialExpressionVectorParameter, -300, 0)
+shade.set_editor_property("parameter_name", "Colour")
+shade.set_editor_property("default_value", unreal.LinearColor(.46, .43, .41, 1))
+mel.connect_material_property(shade, "", P.MP_EMISSIVE_COLOR)
+turn = custom(m, ("U", "A", "P", "W"), 3, -200, 900, TURN)
+wire(m, turn, "UAPW", 1000)
+unreal.HuntArt.connect_wind(m, turn)
+finish(m)
+if ONLY and set(ONLY) <= {"M_LowPoly", "M_Ground", "M_Bark", "M_Stone", "M_Water", "M_Fur", "M_Scale", "M_Fire", "M_Smoke"}:
     raise SystemExit
+LEAVES = ONLY and "M_Leaves" in ONLY   # only the plants, and nothing that comes after them
 
 m = material("M_Glow")
 colour = vertex_colour(m)
@@ -206,7 +405,7 @@ def picture(path, folder, ui):
 if lib.does_asset_exist("/Game/Art/M_Leaves"):
     lib.delete_asset("/Game/Art/M_Leaves")   # it holds on to the leaf picture
 leaves = None
-for png in glob.glob(os.path.join(os.environ["HUNT_PICTURES"], "*.png")):
+for png in glob.glob(os.path.join(os.environ["HUNT_PICTURES"], "T_Leaves.png" if LEAVES else "*.png")):
     is_leaves = os.path.basename(png) == "T_Leaves.png"
     asset = picture(png, "/Game/Art" if is_leaves else "/Game/UI", not is_leaves)
     leaves = asset if is_leaves else leaves
@@ -270,52 +469,8 @@ vc = mel.create_material_expression(m, unreal.MaterialExpressionVertexColor, -60
 mel.connect_material_expressions(vc, "A", wind, "A")
 unreal.HuntArt.connect_wind(m, wind)
 finish(m)
-
-m = material("M_Water")
-c = mel.create_material_expression(m, unreal.MaterialExpressionVectorParameter, -700, 0)
-c.set_editor_property("parameter_name", "Colour")
-c.set_editor_property("default_value", unreal.LinearColor(.05, .16, .19, 1))
-# Slow painted ripples.
-ripple = custom(m, ("C", "W", "T", "D", "U", "Weed"), 3, -300, 0, """struct F {
-  float h(float2 p) { p = frac(p * float2(.1031, .1030)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.x); }
-  float n(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
-    return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + 1), f.x), f.y); }
-} f;
-float2 p = W.xy + 20000;
-p += 14 * float2(f.n(p / 45), f.n(p / 45 + 9));
-float a = f.n(p / 74 + T * .11) + f.n(p / 52 - float2(T * .13, T * .07));
-float near = saturate(1 - D / 5200);
-float broken = smoothstep(.35, .7, f.n(p / 210 + T * .03));
-float lines = smoothstep(.04, .012, abs(a - 1)) * near * broken;
-// How deep it is here: pale at the edge, dark in the middle, and a line of foam that comes and goes.
-float deep = U.x;
-float3 c = lerp(C.rgb * 1.9 + float3(.03, .026, .012), C.rgb * .72, smoothstep(0, 85, deep));
-c *= 1 + .3 * (f.n(p / 340) - .5);
-c += lines * (C.rgb * .7 + .02);
-float edge = 5 + 4 * sin(T * .8 + f.n(p / 160) * 9) + 7 * f.n(p / 28);
-c = lerp(c, C.rgb * 2.2 + .16, .6 * smoothstep(edge, edge - 3, deep) * near);
-// Duckweed: small green dots that gather in patches.
-float2 g = p / 9; float2 cell = floor(g);
-float dots = step(length(frac(g) - .5), .22 + .26 * f.h(cell)) * step(1 - Weed * smoothstep(.46, .72, f.n(p / 260 + 4)), f.h(cell + 3));
-c = lerp(c, float3(.12, .2, .035) * (.7 + .7 * f.h(cell + 11)), dots * saturate(1 - D / 4200));
-return c;""")
-uv = mel.create_material_expression(m, unreal.MaterialExpressionTextureCoordinate, -700, 500)
-mel.connect_material_expressions(uv, "", ripple, "U")
-weed = mel.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -700, 600)
-weed.set_editor_property("parameter_name", "Weed")
-weed.set_editor_property("default_value", 0)
-mel.connect_material_expressions(weed, "", ripple, "Weed")
-mel.connect_material_expressions(c, "", ripple, "C")
-mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -700, 200), "", ripple, "W")
-mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionTime, -700, 300), "", ripple, "T")
-mel.connect_material_expressions(mel.create_material_expression(m, unreal.MaterialExpressionPixelDepth, -700, 400), "", ripple, "D")
-mel.connect_material_property(ripple, "", P.MP_BASE_COLOR)
-constant(m, .18, P.MP_ROUGHNESS)
-shine = mel.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -300, 400)
-shine.set_editor_property("parameter_name", "Shine")
-shine.set_editor_property("default_value", .5)
-mel.connect_material_property(shine, "", P.MP_SPECULAR)
-finish(m)
+if LEAVES:
+    raise SystemExit
 
 # Painted clouds on a dome around the map.
 m = material("M_Clouds")

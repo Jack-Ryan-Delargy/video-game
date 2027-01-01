@@ -24,6 +24,8 @@ namespace Burrow
 	float Height(float X, float Y);
 	/** The highest point of the tunnel here, or 0 in solid ground. */
 	float Ceiling(float X, float Y);
+	/** Where the floor turns into a wall, and the wall into the ceiling. */
+	bool IsWall(float X, float Y);
 	/** Grass on top of the hill. */
 	float Cap(float X, float Y);
 	FLinearColor Colour(const FVector& P);

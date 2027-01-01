@@ -101,7 +101,7 @@ private:
 
 	FVector Pot = FVector::ZeroVector;
 	/** The pot, its fire and its flame. */
-	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> PotParts[3];
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> PotParts[4];
 	float PotFall = 0.f;
 	TArray<FVector> Trees;   // X, Y, scale
 	TArray<FVector> Bushes;

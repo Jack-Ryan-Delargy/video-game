@@ -24,8 +24,13 @@ struct FLowPoly
 	/** Flat pictures of leaves. Their normals point away from the middle of the plant, which makes a crown look soft and round. */
 	struct FCard { FVector P[4], N[4]; FVector2f UV[4]; FColor Color; };
 	TArray<FCard> Cards;
+	FName CardMaterial = "M_Leaves";
 	/** What stops darts and players: one tight convex shape around each group of corners. */
 	TArray<TArray<FVector>> Hulls;
+
+	/** A sheet of squares over the ground. Squares that touch a Fine place are cut into Cut x Cut smaller ones, without gaps to their neighbours. */
+	static void Lattice(const FVector2D& Low, float Cell, int32 Nx, int32 Ny, int32 Cut, TArray<FVector>& V, TArray<int32>& T, bool bDown,
+		TFunctionRef<float(float, float)> Z, TFunctionRef<bool(const FVector2D&)> Fine, TFunctionRef<bool(const FVector2D&)> Wanted);
 
 	/** Side and Up run from the middle of the card to its edges. The alpha of Color is how much it moves in the wind. */
 	void Card(ELeaf Leaf, const FVector& Center, const FVector& Side, const FVector& Up, FColor Color, const FVector& PlantMiddle);
