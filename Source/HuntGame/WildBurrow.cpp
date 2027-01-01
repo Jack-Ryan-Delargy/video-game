@@ -118,7 +118,7 @@ namespace Burrow
 	bool IsWall(float X, float Y) { if (Y > Edge + 900.f) return false; const float S = Side(X, Y, true, true); return S > -230.f && S < 230.f; }
 
 	/** The top of a wall and the foot of the ceiling lie in shade, so that one runs into the other. */
-	static float Nook(float X, float Y, float S) { return Y > Edge ? 1.f : 1.f - .5f * FMath::SmoothStep(-190.f, 20.f, S) * (1.f - FMath::SmoothStep(10.f, 210.f, Ceiling(X, Y) - Height(X, Y))); }
+	static float Nook(float X, float Y, float S) { return Y > Edge ? 1.f : 1.f - .28f * FMath::SmoothStep(-190.f, 20.f, S) * (1.f - FMath::SmoothStep(10.f, 210.f, Ceiling(X, Y) - Height(X, Y))); }
 
 	bool IsSmall(const FVector& P) { return IsUnder(P) && Side(P.X, P.Y, false, true) < 0.f && Side(P.X, P.Y, true, false) > 20.f; }
 

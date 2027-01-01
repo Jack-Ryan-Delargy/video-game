@@ -368,6 +368,7 @@ void AHuntGameMode::StartRound()
 	if (ALunch* Old = ALunch::Get(GetWorld())) Old->Destroy();
 	GetWorld()->SpawnActor<ALunch>(ALunch::Table(), FRotator::ZeroRotator);
 	State()->NewPurses(Hunters, Everyone.Num() - Hunters, RoundSeconds);
+	BeganHunters = Hunters; BeganAnimals = Everyone.Num() - Hunters; BeganBots = Bots.Num();
 	static int32 Gift = -1;
 	if (Gift < 0) { Gift = 0; FParse::Value(FCommandLine::Get(), TEXT("HuntCoins="), Gift); }   // to test the shops
 	if (Gift) { State()->HunterCoins = State()->AnimalCoins = Gift; for (APlayerState* S : State()->PlayerArray) if (AHuntPlayerState* P = Cast<AHuntPlayerState>(S)) P->Coins = Gift; }
@@ -1239,8 +1240,8 @@ void AHuntGameMode::EndRound(EHuntTeam Winner, const FString& Why)
 		R.Map = Maps[int32(AWildWorld::Kind)];
 		R.Winner = Winner == EHuntTeam::Hunters ? TEXT("Hunters") : TEXT("Animals");
 		R.Why = Why;
-		for (TActorIterator<AHunterCharacter> It(GetWorld()); It; ++It) if (It->GetController()) { ++R.Hunters; R.Bots += !It->IsPlayerControlled(); }
-		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->GetController()) { ++R.Animals; R.Bots += !It->IsPlayerControlled(); R.Free += !It->IsHeld(); }
+		R.Hunters = BeganHunters; R.Animals = BeganAnimals; R.Bots = BeganBots;
+		for (TActorIterator<AAnimalCharacter> It(GetWorld()); It; ++It) if (It->GetController()) R.Free += !It->IsHeld();
 		R.HunterCoins = State()->HunterEarned; R.AnimalCoins = State()->AnimalEarned;
 		R.Limit = FMath::RoundToInt32(RoundSeconds);
 		R.Lasted = FMath::RoundToInt32(RoundSeconds - FMath::Max(0.f, State()->RoundEnds - State()->GetServerWorldTimeSeconds()));

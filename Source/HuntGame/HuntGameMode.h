@@ -136,6 +136,8 @@ private:
 public:
 	/** Set while somebody plays the tutorial. */
 	UPROPERTY() TObjectPtr<class AHuntLesson> Lesson;
+	/** Who began this round. Animals that are cooked are gone before it ends. */
+	int32 BeganHunters = 0, BeganAnimals = 0, BeganBots = 0;
 private:
 	static FString KeepKey(const APlayerState* Who);
 	bool bArrived = false;   // on a map of the list, and nobody has pressed Enter

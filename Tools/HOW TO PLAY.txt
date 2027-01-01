@@ -186,3 +186,6 @@ IF IT DOES NOT WORK
   HuntGame\Saved from the old game folder into the new one before the first
   start.
 - Two people cannot use the same Steam account.
+- Whoever hosts gets one line for every finished round in a small file on
+  their own PC: %LOCALAPPDATA%\WildlyUnfair\Rounds.csv. It holds the map, who
+  won and the team sizes, no names, and the game sends it nowhere.
